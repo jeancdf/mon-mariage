@@ -1582,7 +1582,7 @@ td small {
 .vendor-drawer {
   display: flex;
   flex-direction: column;
-  width: min(400px, 100%);
+  width: min(560px, 100%);
   height: 100%;
   border-left: 1px solid var(--border);
   background: var(--surface);
@@ -1933,7 +1933,7 @@ td small {
   white-space: nowrap;
 }
 .vendor-drawer-form {
-  width: min(460px, 100%);
+  width: min(640px, 100%);
 }
 .vendor-drawer-footer .btn + .btn {
   margin-left: 8px;
