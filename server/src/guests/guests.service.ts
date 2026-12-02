@@ -9,6 +9,10 @@ import { AccountsService, normalizeEmail } from '../auth/accounts.service';
 import { PresenceEntity } from '../final-weeks/entities/presence.entity';
 import { guestPeople, GUEST_PLACEMENT_LOCK } from './guest-people';
 import { HousingStayEntity } from '../housing/housing-stay.entity';
+import { HouseEntity } from '../housing/house.entity';
+import { RoomEntity } from '../housing/room.entity';
+import { SeatingTableEntity } from '../seating/seating-table.entity';
+import { AccountEntity } from '../auth/entities/account.entity';
 
 type GuestInput = Partial<Omit<GuestEntity, 'kids'>> & { kids?: Partial<Kid>[] };
 
@@ -23,6 +27,26 @@ export interface PublicRsvpInput {
   dietary?: string;
   transport?: string;
   needsHousing?: boolean;
+}
+
+export interface GuestPlacements {
+  rooms: { personId: string; night: string | null; room: string; house: string }[];
+  tables: { personId: string; table: string; seat: number | null }[];
+  stays: { personId: string; arrivalDate: string; departureDate: string }[];
+  presences: string[];
+  account: { status: string } | null;
+}
+
+export interface ImportBatchResult {
+  created: GuestEntity[];
+  updated: GuestEntity[];
+}
+
+/** Carries the computed result out of a transaction that must not be committed (dry run). */
+class ImportRollback extends Error {
+  constructor(readonly result: ImportBatchResult) {
+    super('import dry run');
+  }
 }
 
 const RSVP_VALUES: Rsvp[] = ['confirmed', 'pending', 'declined'];
@@ -156,6 +180,67 @@ export class GuestsService {
       }
     }
     return this.findAll();
+  }
+
+  /**
+   * Same merge semantics as importGuests (rows with an id update that household and keep its
+   * invitation token and placements; rows without id create one; nothing is ever deleted), but
+   * reports what was created/updated and can run as a dry run that rolls everything back.
+   */
+  async importBatch(rawGuests: GuestInput[], dryRun = false): Promise<ImportBatchResult> {
+    if (!Array.isArray(rawGuests) || !rawGuests.length || rawGuests.length > 2000) {
+      throw new BadRequestException('Importez entre 1 et 2 000 foyers.');
+    }
+    if (!this.transactionManager) {
+      try {
+        return await this.transaction(service => service.importBatch(rawGuests, dryRun));
+      } catch (error) {
+        if (error instanceof ImportRollback) return error.result;
+        throw error;
+      }
+    }
+    const seen = new Set<string>();
+    const result: ImportBatchResult = { created: [], updated: [] };
+    for (const row of rawGuests) {
+      if (!row || typeof row !== 'object') throw new BadRequestException('Ligne d’import invalide.');
+      if (row.id) {
+        if (seen.has(row.id)) throw new BadRequestException('Un foyer est sélectionné plusieurs fois dans l’import.');
+        seen.add(row.id);
+        result.updated.push(await this.update(row.id, row));
+      } else {
+        result.created.push(await this.create(row));
+      }
+    }
+    if (dryRun) throw new ImportRollback(result);
+    return result;
+  }
+
+  /** Read-only: everything that placing, staying or having an account attaches to these people. */
+  async placementsFor(personIds: string[], accountGuestId?: string): Promise<GuestPlacements> {
+    const manager = this.guestsRepository.manager;
+    const [assignments, rooms, houses, tableAssignments, tables, stays, presences, account] = await Promise.all([
+      manager.getRepository(RoomGuestEntity).find({ where: { guestId: In(personIds) } }),
+      manager.getRepository(RoomEntity).find(),
+      manager.getRepository(HouseEntity).find(),
+      manager.getRepository(TableGuestEntity).find({ where: { guestId: In(personIds) } }),
+      manager.getRepository(SeatingTableEntity).find(),
+      manager.getRepository(HousingStayEntity).find({ where: { guestId: In(personIds) } }),
+      manager.getRepository(PresenceEntity).find({ where: { guestPersonId: In(personIds) } }),
+      accountGuestId ? manager.getRepository(AccountEntity).findOne({ where: { guestId: accountGuestId } }) : null,
+    ]);
+    const houseName = new Map(houses.map(house => [house.id, house.name]));
+    const room = new Map(rooms.map(item => [item.id, item]));
+    const table = new Map(tables.map(item => [item.id, item.name]));
+    return {
+      rooms: assignments.map(item => ({
+        personId: item.guestId, night: item.night,
+        room: room.get(item.roomId)?.name ?? '?', house: houseName.get(room.get(item.roomId)?.houseId ?? '') ?? '?',
+      })),
+      tables: tableAssignments.map(item => ({ personId: item.guestId, table: table.get(item.tableId) ?? '?', seat: item.seat })),
+      stays: stays.map(item => ({ personId: item.guestId, arrivalDate: item.arrivalDate, departureDate: item.departureDate })),
+      presences: presences.map(item => item.guestPersonId),
+      account: account ? { status: account.status } : null,
+    };
   }
 
   async issueInviteToken(id: string, rotate = false): Promise<{ token: string }> {
