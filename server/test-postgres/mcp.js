@@ -207,12 +207,13 @@ async function adminTokens(url, secrets) {
   const cookie = login.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
   const headers = { cookie, 'x-csrf-token': csrfToken, 'content-type': 'application/json' };
   const created = await fetch(route('/api/admin/mcp-tokens'), { method: 'POST', headers,
-    body: JSON.stringify({ label: 'Agent admin', access: 'read-only', expiresInDays: 30 }) });
+    body: JSON.stringify({ label: 'Agent admin', access: 'read-only', expiresInDays: 365 }) });
   assert.equal(created.status, 201);
   const { token, tokens } = await created.json();
   secrets.push(token);
   const row = tokens.find(item => item.label === 'Agent admin');
   assert.deepEqual([row.access, row.state], ['read-only', 'active']);
+  assert.equal(Math.round((new Date(row.expiresAt).getTime() - Date.now()) / 86_400_000), 365, 'A token can last a year');
   assert.ok(!JSON.stringify(tokens).includes('tokenHash'), 'Token list hides hashes');
   const sdk = createClient(url, token);
   try {

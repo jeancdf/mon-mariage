@@ -50,7 +50,10 @@ export class AdminComponent {
   readonly mcpCreated = signal<{ label: string; token: string; config: string } | null>(null);
   readonly activeMcpTokens = computed(() => this.mcpTokens().filter(token => token.state === 'active'));
   readonly inactiveMcpTokens = computed(() => this.mcpTokens().filter(token => token.state !== 'active'));
-  readonly mcpValidityOptions = [30, 60, 90];
+  readonly mcpValidityOptions = [
+    { days: 30, label: '30 jours' }, { days: 60, label: '60 jours' },
+    { days: 90, label: '3 mois' }, { days: 365, label: '1 an' },
+  ];
   mcpLabel = '';
   mcpAccess: McpTokenAccess = 'all';
   mcpDays = 90;

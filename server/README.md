@@ -95,10 +95,10 @@ peuvent être rejoués.
 ### Jetons
 
 Un jeton vaut `mmcp_` suivi de 43 caractères. Seule son empreinte HMAC est stockée :
-il n'est affiché qu'une fois. Il est rattaché au compte organisateur et dure 90 jours au plus.
+il n'est affiché qu'une fois. Il est rattaché au compte organisateur et dure un an au plus (90 jours par défaut).
 
 Le plus simple : la section « Jetons MCP » de la page Administration crée un jeton par assistant
-(lecture et écriture ou lecture seule, 30, 60 ou 90 jours), l'affiche une fois avec la configuration
+(lecture et écriture ou lecture seule ; 30 jours, 60 jours, 3 mois ou 1 an), l'affiche une fois avec la configuration
 du client, liste les jetons et les révoque. Elle n'existe que si le MCP est activé
 (`GET|POST /api/admin/mcp-tokens`, `DELETE /api/admin/mcp-tokens/:id`, organisateurs seulement).
 

@@ -79,3 +79,24 @@ describe('MCP tokens administration', () => {
     await assert.rejects(controller.revoke('not-a-uuid'), error => error.getStatus() === 404);
   });
 });
+
+describe('MCP token validity', () => {
+  const { McpTokensService } = require('../dist/mcp/mcp-tokens.service.js');
+  const service = () => new McpTokensService(
+    { create: value => value, save: async value => value },
+    { findOne: async () => ({ id: 'me', status: 'active', isOrganizer: true }) },
+    { pepper: 'p'.repeat(32) },
+  );
+
+  it('lasts up to a year, 90 days by default', async () => {
+    const days = async expiresInDays => {
+      const { entity } = await service().createToken({ label: 'x', accountId: 'me', scopes: {}, expiresInDays });
+      return Math.round((entity.expiresAt.getTime() - Date.now()) / DAY);
+    };
+    assert.equal(await days(365), 365);
+    assert.equal(await days(undefined), 90);
+    for (const expiresInDays of [0, 366, 1.5]) {
+      await assert.rejects(days(expiresInDays), /entre 1 et 365 jours/);
+    }
+  });
+});

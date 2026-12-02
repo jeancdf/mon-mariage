@@ -259,8 +259,8 @@
             <label class="field">
               <span>Validité</span>
               <select [(ngModel)]="mcpDays" name="mcpDays">
-                @for (days of mcpValidityOptions; track days) {
-                  <option [ngValue]="days">{{ days }} jours</option>
+                @for (option of mcpValidityOptions; track option.days) {
+                  <option [ngValue]="option.days">{{ option.label }}</option>
                 }
               </select>
             </label>

@@ -61,9 +61,10 @@ describe('Administration: MCP tokens', () => {
     const component = await create();
     component.mcpLabel = '  Claude  ';
     component.mcpAccess = 'read-only';
-    component.mcpDays = 30;
+    expect(component.mcpValidityOptions.map(option => option.label)).toEqual(['30 jours', '60 jours', '3 mois', '1 an']);
+    component.mcpDays = 365;
     await component.createMcpToken();
-    expect(api['createMcpToken']).toHaveBeenCalledWith({ label: 'Claude', access: 'read-only', expiresInDays: 30 });
+    expect(api['createMcpToken']).toHaveBeenCalledWith({ label: 'Claude', access: 'read-only', expiresInDays: 365 });
     const created = component.mcpCreated();
     expect(created?.token).toBe('mmcp_secret');
     expect(JSON.parse(created!.config).mcpServers['mon-mariage']).toEqual({

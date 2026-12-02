@@ -4,7 +4,7 @@ import { runCli } from './cli-helpers';
 
 void runCli(async (args, app) => {
   if (!args.label || !args.scopes) {
-    throw new Error('Usage : node dist/mcp/cli/create-token.js --label <libellé> --scopes all|read-only|guests:edit,budget:view [--expires-in-days 90] [--account-email x]');
+    throw new Error('Usage : node dist/mcp/cli/create-token.js --label <libellé> --scopes all|read-only|guests:edit,budget:view [--expires-in-days 1-365, 90 par défaut] [--account-email x]');
   }
   const { token, entity } = await app.get(McpTokensService).createToken({
     label: args.label,

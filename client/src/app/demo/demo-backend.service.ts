@@ -1076,8 +1076,8 @@ export class DemoBackendService {
         throw new DemoHttpError(400, 'Accès inconnu : lecture et écriture, ou lecture seule.');
       }
       const days = payload.expiresInDays ?? 90;
-      if (!Number.isInteger(days) || days < 1 || days > 90) {
-        throw new DemoHttpError(400, 'La durée de validité doit être comprise entre 1 et 90 jours.');
+      if (!Number.isInteger(days) || days < 1 || days > 365) {
+        throw new DemoHttpError(400, 'La durée de validité doit être comprise entre 1 et 365 jours.');
       }
       const bytes = crypto.getRandomValues(new Uint8Array(32));
       const token = `mmcp_${btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;

@@ -10,6 +10,7 @@ import type { McpTokenContext } from './tools/tool.types';
 
 const TOKEN_FORMAT = /^mmcp_[A-Za-z0-9_-]{43}$/;
 const LAST_USED_INTERVAL_MS = 60_000;
+export const MAX_TOKEN_DAYS = 365;
 
 @Injectable()
 export class McpTokensService {
@@ -34,7 +35,9 @@ export class McpTokensService {
     const label = String(input.label ?? '').trim().slice(0, 120);
     if (!label) throw new BadRequestException('Un libellé est obligatoire.');
     const days = input.expiresInDays ?? 90;
-    if (!Number.isInteger(days) || days < 1 || days > 90) throw new BadRequestException("La durée de validité doit être comprise entre 1 et 90 jours.");
+    if (!Number.isInteger(days) || days < 1 || days > MAX_TOKEN_DAYS) {
+      throw new BadRequestException(`La durée de validité doit être comprise entre 1 et ${MAX_TOKEN_DAYS} jours.`);
+    }
     const account = await this.resolveAccount(input);
     if (!account || account.status !== 'active' || !account.isOrganizer) {
       throw new BadRequestException('Le compte doit être un organisateur actif.');
