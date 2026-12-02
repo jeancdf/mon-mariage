@@ -10,6 +10,7 @@ const { RoomGuestEntity } = require('../dist/housing/room-guest.entity');
 const { HouseEntity } = require('../dist/housing/house.entity');
 const { RoomEntity } = require('../dist/housing/room.entity');
 const { HousingStayEntity } = require('../dist/housing/housing-stay.entity');
+const { CivilStayEntity } = require('../dist/civil/civil-stay.entity');
 const { TableGuestEntity } = require('../dist/seating/table-guest.entity');
 const { PresenceEntity } = require('../dist/final-weeks/entities/presence.entity');
 
@@ -94,8 +95,9 @@ describe('guest identity and safe imports', () => {
     f.rows(TableGuestEntity).push({ id: 't', guestId: 'kid' });
     f.rows(PresenceEntity).push({ guestPersonId: 'kid' });
     f.rows(HousingStayEntity).push({ guestId: 'kid' });
+    f.rows(CivilStayEntity).push({ personId: 'kid', roomId: null, arrivalAt: '2027-06-12T15:00', departureAt: null });
     await f.guests.update('g', { kids: [] });
-    for (const entity of [RoomGuestEntity, TableGuestEntity, PresenceEntity, HousingStayEntity]) assert.equal(f.rows(entity).length, 0);
+    for (const entity of [RoomGuestEntity, TableGuestEntity, PresenceEntity, HousingStayEntity, CivilStayEntity]) assert.equal(f.rows(entity).length, 0);
     assert.equal(f.rows(GuestEntity)[0].inviteToken, 'long-token-for-g');
   });
   it('rolls back a guest mutation when account synchronization fails', async () => {

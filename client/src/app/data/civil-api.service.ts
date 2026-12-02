@@ -1,0 +1,42 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+import { BedType } from './types';
+import { GuestPerson } from '../shared/wedding-utils';
+
+export interface CivilVenue { name: string; address: string; notes: string }
+export interface CivilRoom { id: string; building: string; name: string; floor: string; bedType: BedType; beds: number }
+export type CivilRoomInput = Omit<CivilRoom, 'id'>;
+/** Times are local wall-clock values at the venue: "YYYY-MM-DDTHH:mm". */
+export interface CivilStay { personId: string; roomId: string | null; arrivalAt: string | null; departureAt: string | null }
+export interface CivilState { venue: CivilVenue; rooms: CivilRoom[]; stays: CivilStay[]; people: GuestPerson[] }
+
+@Injectable({ providedIn: 'root' })
+export class CivilApiService {
+  private readonly http = inject(HttpClient);
+
+  load(): Promise<CivilState> {
+    return firstValueFrom(this.http.get<CivilState>('/api/civil'));
+  }
+
+  updateVenue(venue: CivilVenue): Promise<CivilState> {
+    return firstValueFrom(this.http.patch<CivilState>('/api/civil/venue', venue));
+  }
+
+  createRoom(room: CivilRoomInput): Promise<CivilState> {
+    return firstValueFrom(this.http.post<CivilState>('/api/civil/rooms', room));
+  }
+
+  updateRoom(id: string, room: CivilRoomInput): Promise<CivilState> {
+    return firstValueFrom(this.http.patch<CivilState>(`/api/civil/rooms/${encodeURIComponent(id)}`, room));
+  }
+
+  deleteRoom(id: string): Promise<CivilState> {
+    return firstValueFrom(this.http.delete<CivilState>(`/api/civil/rooms/${encodeURIComponent(id)}`));
+  }
+
+  /** Sends only the fields to change; a person left with no room and no dates is dropped. */
+  saveStay(personId: string, patch: Partial<Omit<CivilStay, 'personId'>>): Promise<CivilState> {
+    return firstValueFrom(this.http.put<CivilState>(`/api/civil/stays/${encodeURIComponent(personId)}`, patch));
+  }
+}

@@ -59,15 +59,16 @@ export const THEMES: Record<ThemeKey, ThemeDef> = {
   },
 };
 
-export type PageId = 'dashboard' | 'guests' | 'housing' | 'seating' | 'budget' | 'todos' | 'vendors' | 'final_weeks';
+export type PageId = 'dashboard' | 'guests' | 'housing' | 'civil' | 'seating' | 'budget' | 'todos' | 'vendors' | 'final_weeks';
 export type IconName = 'dashboard' | 'guests' | 'housing' | 'seating' | 'budget' | 'todo' | 'vendors' | 'plus' | 'x' | 'edit' | 'trash' | 'bed' | 'chevron' | 'check' | 'menu' | 'calendar' | 'logout' | 'shield' | 'link' | 'heart' | 'search';
-export type PagePath = '/dashboard' | '/invites' | '/prestataires' | '/hebergement' | '/plan-de-table' | '/budget' | '/a-faire' | '/dernieres-semaines';
+export type PagePath = '/dashboard' | '/invites' | '/prestataires' | '/hebergement' | '/mariage-civil' | '/plan-de-table' | '/budget' | '/a-faire' | '/dernieres-semaines';
 
 export const NAV_ITEMS: { id: PageId; label: string; icon: IconName; path: PagePath; section: SectionKey }[] = [
   { id: 'dashboard', label: "Vue d'ensemble", icon: 'dashboard', path: '/dashboard', section: 'dashboard' },
   { id: 'guests', label: 'Invités', icon: 'guests', path: '/invites', section: 'guests' },
   { id: 'vendors', label: 'Prestataires', icon: 'vendors', path: '/prestataires', section: 'vendors' },
   { id: 'housing', label: 'Hébergement', icon: 'housing', path: '/hebergement', section: 'housing' },
+  { id: 'civil', label: 'Mariage civil', icon: 'heart', path: '/mariage-civil', section: 'housing' },
   { id: 'seating', label: 'Plan de table', icon: 'seating', path: '/plan-de-table', section: 'seating' },
   { id: 'budget', label: 'Budget', icon: 'budget', path: '/budget', section: 'budget' },
   { id: 'todos', label: 'À faire', icon: 'todo', path: '/a-faire', section: 'todos' },

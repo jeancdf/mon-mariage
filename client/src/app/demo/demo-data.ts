@@ -4,6 +4,7 @@ import { EventConfiguration } from '../data/event-config.service';
 import { FinalWeeksMeal, FinalWeeksTask, MealKind } from '../data/final-weeks-api.service';
 import { Budget, Guest, House, Table, TodoGroup, Vendor, VendorCategoryKey, VendorDetails } from '../data/types';
 import { defaultDetailsFor } from '../data/vendor-categories';
+import { CivilState } from '../data/civil-api.service';
 
 /** Presence record keyed by guest person id, mirroring the server `presences` table. */
 export interface DemoPresence {
@@ -17,6 +18,8 @@ export interface DemoDataset {
   eventConfig: EventConfiguration;
   guests: Guest[];
   houses: House[];
+  /** Civil wedding venue, rooms and stays; people are derived from the guests. */
+  civil: Omit<CivilState, 'people'>;
   tables: Table[];
   budget: Budget;
   todos: TodoGroup[];
@@ -118,6 +121,35 @@ const buildHouses = (): House[] => [
     { id: 'dr13', name: 'Tente Lodge 2', bedType: 'double', beds: 2, guestIds: [] },
   ]},
 ];
+
+/** A fictional venue: the civil wedding takes place a few weeks before the main day. */
+const CIVIL_DAY = shiftDays(WEDDING_DATE, -28);
+const buildCivil = (): Omit<CivilState, 'people'> => ({
+  venue: {
+    name: 'Moulin de la Sablière',
+    address: '12 chemin du Moulin, 21000 Dijon',
+    notes: 'Deux maisons et deux roulottes, linge fourni.\nArrivée à partir de 16 h, départ avant 11 h.\nParking dans la cour, clés remises par le gardien.',
+  },
+  rooms: [
+    { id: 'dcr1', building: 'Maison du meunier', name: 'Chambre 1', floor: 'Rez-de-chaussée', bedType: 'double', beds: 1 },
+    { id: 'dcr2', building: 'Maison du meunier', name: 'Chambre 2', floor: '1er étage', bedType: 'double', beds: 1 },
+    { id: 'dcr3', building: 'Maison du meunier', name: 'Chambre 3', floor: '1er étage', bedType: 'single', beds: 3 },
+    { id: 'dcr4', building: 'Grange', name: 'Chambre Est', floor: '1er étage', bedType: 'double', beds: 1 },
+    { id: 'dcr5', building: 'Grange', name: 'Chambre Ouest', floor: '1er étage', bedType: 'single', beds: 2 },
+    { id: 'dcr6', building: 'Roulottes', name: 'Roulotte 1', floor: '', bedType: 'double', beds: 1 },
+    { id: 'dcr7', building: 'Roulottes', name: 'Roulotte 2', floor: '', bedType: 'double', beds: 1 },
+  ],
+  stays: [
+    { personId: 'dg1', roomId: 'dcr1', arrivalAt: `${shiftDays(CIVIL_DAY, -1)}T16:00`, departureAt: `${shiftDays(CIVIL_DAY, 1)}T11:00` },
+    { personId: 'dg2', roomId: 'dcr1', arrivalAt: `${shiftDays(CIVIL_DAY, -1)}T16:00`, departureAt: `${shiftDays(CIVIL_DAY, 1)}T11:00` },
+    { personId: 'dg3', roomId: 'dcr2', arrivalAt: `${shiftDays(CIVIL_DAY, -1)}T18:30`, departureAt: `${shiftDays(CIVIL_DAY, 1)}T10:00` },
+    { personId: 'dg3__plus_one', roomId: 'dcr2', arrivalAt: `${shiftDays(CIVIL_DAY, -1)}T18:30`, departureAt: `${shiftDays(CIVIL_DAY, 1)}T10:00` },
+    { personId: 'dg4', roomId: 'dcr4', arrivalAt: `${CIVIL_DAY}T09:30`, departureAt: `${shiftDays(CIVIL_DAY, 1)}T11:00` },
+    { personId: 'dg4__plus_one', roomId: 'dcr4', arrivalAt: `${CIVIL_DAY}T09:30`, departureAt: `${shiftDays(CIVIL_DAY, 1)}T11:00` },
+    { personId: 'dg7', roomId: 'dcr6', arrivalAt: `${CIVIL_DAY}T10:00`, departureAt: null },
+    { personId: 'dg8', roomId: null, arrivalAt: `${CIVIL_DAY}T12:15`, departureAt: `${CIVIL_DAY}T22:00` },
+  ],
+});
 
 const buildTables = (): Table[] => [
   { id: 'dt1', name: 'Table d’honneur', seats: 8, shape: 'rect', x: 700, y: 170, rotation: 0, assignments: [
@@ -496,6 +528,7 @@ export const createDemoDataset = (): DemoDataset => ({
   },
   guests: buildGuests(),
   houses: buildHouses(),
+  civil: buildCivil(),
   tables: buildTables(),
   budget: buildBudget(),
   todos: buildTodos(),

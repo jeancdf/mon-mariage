@@ -4145,3 +4145,116 @@ textarea {
     font-size: 56px;
   }
 }
+
+/* ── Mariage civil ─────────────────────────────────────────────── */
+
+.civil-venue {
+  margin-bottom: 20px;
+}
+
+.civil-venue > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.civil-venue h2,
+.civil-schedule h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.civil-venue p {
+  margin: 0 0 8px;
+}
+
+.civil-venue a {
+  color: var(--highlight);
+}
+
+.civil-venue-notes {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.civil-venue-form textarea {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+}
+
+.civil-room-form {
+  flex-wrap: wrap;
+}
+
+.civil-room-form input {
+  min-width: 0;
+}
+
+.civil-schedule {
+  margin-top: 28px;
+}
+
+.civil-schedule > header {
+  margin-bottom: 8px;
+}
+
+.civil-schedule h3 {
+  margin: 16px 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.civil-schedule h3::first-letter {
+  text-transform: uppercase;
+}
+
+.civil-schedule ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.civil-schedule li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.civil-time {
+  min-width: 52px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.civil-move {
+  min-width: 52px;
+  color: var(--highlight);
+}
+
+.civil-move.departure {
+  color: var(--muted);
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}

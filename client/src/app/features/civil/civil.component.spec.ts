@@ -1,0 +1,74 @@
+import { TestBed } from '@angular/core/testing';
+import { CivilComponent } from './civil.component';
+import { CivilApiService, CivilState } from '../../data/civil-api.service';
+import { AuthService } from '../../auth/auth.service';
+import { ToastService } from '../../shared/toast.service';
+import { GuestPerson } from '../../shared/wedding-utils';
+
+const person = (id: string, firstName: string): GuestPerson => ({
+  id, firstName, lastName: 'Martin', category: 'amis', rsvp: 'confirmed', parentGuestId: id, isPlusOne: false, isKid: false,
+});
+
+describe('Civil wedding page', () => {
+  const state: CivilState = {
+    venue: { name: 'Lieu', address: '1 rue du Test', notes: '' },
+    rooms: [
+      { id: 'r1', building: 'Maison', name: 'Chambre 1', floor: '', bedType: 'double', beds: 1 },
+      { id: 'r2', building: 'Chalets', name: 'Chalet 1', floor: '', bedType: 'single', beds: 1 },
+    ],
+    stays: [
+      { personId: 'a', roomId: 'r1', arrivalAt: '2027-06-12T16:00', departureAt: '2027-06-14T11:00' },
+      { personId: 'b', roomId: 'r2', arrivalAt: '2027-06-13T09:30', departureAt: null },
+    ],
+    people: [person('a', 'Anna'), person('b', 'Basile'), person('c', 'Chloé')],
+  };
+  let component: CivilComponent;
+  let saveStay: ReturnType<typeof vi.fn>;
+  let toast: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
+
+  beforeEach(async () => {
+    saveStay = vi.fn().mockResolvedValue(structuredClone(state));
+    toast = { success: vi.fn(), error: vi.fn() };
+    TestBed.configureTestingModule({ providers: [
+      { provide: CivilApiService, useValue: { load: async () => structuredClone(state), saveStay } },
+      { provide: AuthService, useValue: { can: () => true } },
+      { provide: ToastService, useValue: toast },
+    ] });
+    component = TestBed.runInInjectionContext(() => new CivilComponent());
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  it('groups rooms by building and shows who sleeps where', () => {
+    expect(component.buildings().map(building => building.name)).toEqual(['Maison', 'Chalets']);
+    expect(component.roomGuests(state.rooms[0])).toEqual(['a']);
+    expect(component.withoutRoom().map(item => item.id)).toEqual(['c']);
+    expect(component.totals()).toEqual({ capacity: 3, occupied: 2, expected: 2 });
+  });
+
+  it('lists arrivals and departures in time order, day by day', () => {
+    const schedule = component.schedule();
+    expect(schedule.map(group => group.day)).toEqual(['2027-06-12', '2027-06-13', '2027-06-14']);
+    expect(schedule[1].items[0]).toMatchObject({ kind: 'arrival', room: 'Chalets · Chalet 1' });
+    expect(schedule[2].items[0]).toMatchObject({ kind: 'departure' });
+    expect(component.undated().map(item => item.id)).toEqual(['b']);
+  });
+
+  it('refuses a full room without calling the API', async () => {
+    await component.moveTo('c', state.rooms[1]);
+    expect(saveStay).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalled();
+  });
+
+  it('saves room and times together for the selected person', async () => {
+    component.selectPerson('c');
+    component.stayRoomId = 'r1';
+    component.stayArrival = '2027-06-13T10:00';
+    component.stayDeparture = '2027-06-13T09:00';
+    expect(component.stayInvalid()).toBe(true);
+    component.stayDeparture = '2027-06-14T10:00';
+    await component.saveStay();
+    expect(saveStay).toHaveBeenCalledWith('c', { roomId: 'r1', arrivalAt: '2027-06-13T10:00', departureAt: '2027-06-14T10:00' });
+    expect(component.selectedPersonId).toBe('');
+  });
+});
