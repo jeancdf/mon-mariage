@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, Injectable, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, IsNull, Repository } from 'typeorm';
 import { BedType, House, Room } from '../planner/planner-state.entity';
@@ -10,6 +10,8 @@ import { guestPeople, GUEST_PLACEMENT_LOCK } from '../guests/guest-people';
 import { addDays, EventConfigService } from '../event-config/event-config.service';
 import { HousingStayEntity } from './housing-stay.entity';
 import { PresenceEntity } from '../final-weeks/entities/presence.entity';
+
+class DryRunRollback extends Error {}
 
 @Injectable()
 export class HousingService implements OnApplicationBootstrap {
@@ -181,34 +183,66 @@ export class HousingService implements OnApplicationBootstrap {
     if (roomId !== null && (typeof roomId !== 'string' || !roomId)) throw new BadRequestException('Choisissez une chambre.');
     const firstNight = from ?? this.window().weddingDate;
     const nights = this.nights(firstNight, until ?? (Number.isFinite(Date.parse(firstNight)) ? addDays(firstNight, 1) : firstNight));
-    await this.transaction(async manager => {
-      const assignments = manager.getRepository(RoomGuestEntity);
-      if (roomId === null) {
-        await assignments.delete({ guestId, night: In(nights) });
-        return;
-      }
-      const people = (await manager.getRepository(GuestEntity).find()).flatMap(guestPeople);
-      const person = people.find(item => item.id === guestId);
-      if (!person) throw new NotFoundException('Personne introuvable.');
-      if (person.rsvp === 'declined') throw new ConflictException('Cette personne a décliné l’invitation.');
-      const stay = await manager.getRepository(HousingStayEntity).findOne({ where: { guestId } });
-      if (stay && nights.some(night => night < stay.arrivalDate || night >= stay.departureDate)) {
-        throw new ConflictException('Ces nuits sont en dehors du séjour de cette personne. Modifiez d’abord ses dates d’arrivée et de départ.');
-      }
-      const room = await manager.getRepository(RoomEntity).findOne({ where: { id: roomId } });
-      if (!room) throw new NotFoundException('Chambre introuvable.');
-      const existing = await assignments.find({ where: { guestId, night: In(nights) } });
-      const target = await assignments.find({ where: { roomId, night: In(nights) } });
-      for (const night of nights) {
-        const occupied = target.filter(item => item.night === night && item.guestId !== guestId).length;
-        if (occupied >= room.beds * (room.bedType === 'double' ? 2 : 1)) throw new ConflictException(`Cette chambre est complète la nuit du ${night}. Aucune nuit n’a été modifiée.`);
-      }
-      for (const night of nights) {
-        const previous = existing.find(item => item.night === night);
-        await assignments.save(previous ? { ...previous, roomId } : assignments.create({ guestId, roomId, night }));
-      }
-    });
+    await this.transaction(manager => this.placeGuest(manager, guestId, roomId, nights));
     return this.findAll();
+  }
+
+  /** Places a person in a room for the given nights inside an already locked transaction. */
+  private async placeGuest(manager: EntityManager, guestId: string, roomId: string | null, nights: string[]): Promise<void> {
+    const assignments = manager.getRepository(RoomGuestEntity);
+    if (roomId === null) {
+      await assignments.delete({ guestId, night: In(nights) });
+      return;
+    }
+    const people = (await manager.getRepository(GuestEntity).find()).flatMap(guestPeople);
+    const person = people.find(item => item.id === guestId);
+    if (!person) throw new NotFoundException('Personne introuvable.');
+    if (person.rsvp === 'declined') throw new ConflictException('Cette personne a décliné l’invitation.');
+    const stay = await manager.getRepository(HousingStayEntity).findOne({ where: { guestId } });
+    if (stay && nights.some(night => night < stay.arrivalDate || night >= stay.departureDate)) {
+      throw new ConflictException('Ces nuits sont en dehors du séjour de cette personne. Modifiez d’abord ses dates d’arrivée et de départ.');
+    }
+    const room = await manager.getRepository(RoomEntity).findOne({ where: { id: roomId } });
+    if (!room) throw new NotFoundException('Chambre introuvable.');
+    const existing = await assignments.find({ where: { guestId, night: In(nights) } });
+    const target = await assignments.find({ where: { roomId, night: In(nights) } });
+    for (const night of nights) {
+      const occupied = target.filter(item => item.night === night && item.guestId !== guestId).length;
+      if (occupied >= room.beds * (room.bedType === 'double' ? 2 : 1)) throw new ConflictException(`Cette chambre est complète la nuit du ${night}. Aucune nuit n’a été modifiée.`);
+    }
+    for (const night of nights) {
+      const previous = existing.find(item => item.night === night);
+      await assignments.save(previous ? { ...previous, roomId } : assignments.create({ guestId, roomId, night }));
+    }
+  }
+
+  /**
+   * Applies several placements atomically (one transaction, one lock). Any failure rolls the whole batch back
+   * and names the failing item; a dry run executes everything then rolls back.
+   */
+  async bulkAssign(items: { guestId: string; roomId: string; from: string; until: string }[], dryRun = false): Promise<{ dryRun: boolean; results: { index: number; guestId: string; roomId: string; nights: string[] }[] }> {
+    const results: { index: number; guestId: string; roomId: string; nights: string[] }[] = [];
+    try {
+      await this.transaction(async manager => {
+        for (const [index, item] of items.entries()) {
+          try {
+            if (typeof item.roomId !== 'string' || !item.roomId) throw new BadRequestException('Choisissez une chambre.');
+            const nights = this.nights(item.from, item.until);
+            await this.placeGuest(manager, item.guestId, item.roomId, nights);
+            results.push({ index, guestId: item.guestId, roomId: item.roomId, nights });
+          } catch (error) {
+            if (error instanceof HttpException) {
+              throw new HttpException(`Affectation n°${index + 1} (${item.guestId}) : ${error.message} Aucune affectation du lot n’a été enregistrée.`, error.getStatus());
+            }
+            throw error;
+          }
+        }
+        if (dryRun) throw new DryRunRollback();
+      });
+    } catch (error) {
+      if (!(error instanceof DryRunRollback)) throw error;
+    }
+    return { dryRun, results };
   }
 
   private mapHouse(house: HouseEntity): House {
