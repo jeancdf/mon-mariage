@@ -13,8 +13,9 @@ describe('Civil wedding page', () => {
   const state: CivilState = {
     venue: { name: 'Lieu', address: '1 rue du Test', notes: '' },
     rooms: [
-      { id: 'r1', building: 'Maison', name: 'Chambre 1', floor: '', bedType: 'double', beds: 1, bedding: '' },
-      { id: 'r2', building: 'Chalets', name: 'Chalet 1', floor: '', bedType: 'single', beds: 1, bedding: 'Canapé-lit' },
+      { id: 'r1', building: 'Maison', name: 'Chambre 1', floor: '', bedType: 'double', beds: 1, bedding: '', ambiance: 'calme',
+        photos: [{ id: 'p1', url: '/api/civil/photos/p1' }, { id: 'p2', url: '/api/civil/photos/p2' }] },
+      { id: 'r2', building: 'Chalets', name: 'Chalet 1', floor: '', bedType: 'single', beds: 1, bedding: 'Canapé-lit', ambiance: '', photos: [] },
     ],
     stays: [
       { personId: 'a', roomId: 'r1', arrivalAt: '2027-06-12T16:00', departureAt: '2027-06-14T11:00' },
@@ -72,5 +73,23 @@ describe('Civil wedding page', () => {
     await component.saveStay();
     expect(saveStay).toHaveBeenCalledWith('c', { roomId: 'r1', arrivalAt: '2027-06-13T10:00', departureAt: '2027-06-14T10:00' });
     expect(component.selectedPersonId).toBe('');
+  });
+
+  it('labels the ambiance and edits a room without sending its photos', () => {
+    expect(component.ambianceLabel('passage')).toBe('De passage');
+    expect(component.ambianceLabel('')).toBe('');
+    component.startEditingRoom(state.rooms[0]);
+    expect(component.editRoomForm).toEqual({ building: 'Maison', name: 'Chambre 1', floor: '', bedType: 'double', beds: 1, bedding: '', ambiance: 'calme' });
+  });
+
+  it('browses a room’s photos with the arrow keys and closes on Escape', () => {
+    component.openPhotos(state.rooms[0]);
+    expect(component.viewed()?.photo.id).toBe('p1');
+    component.onKeydown(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    expect(component.viewed()?.photo.id).toBe('p2');
+    component.onKeydown(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    expect(component.viewed()).toMatchObject({ index: 0, room: { id: 'r1' } });
+    component.onKeydown(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(component.viewed()).toBeNull();
   });
 });

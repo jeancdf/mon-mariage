@@ -11,6 +11,7 @@ const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/cli
 const { DataSource } = require('typeorm');
 const { Client: PgClient } = require('pg');
 const { McpTokensService } = require('../dist/mcp/mcp-tokens.service');
+const { CivilService } = require('../dist/civil/civil.service');
 const { registerBodyParsers } = require('../dist/body-parsers');
 const { parseScopeSpec } = require('../dist/mcp/mcp-scopes');
 
@@ -73,8 +74,17 @@ async function prepareDatabase(url) {
     const sql = readFileSync(join(__dirname, '../sql/2026-12-02-mcp-foundation.sql'), 'utf8');
     await pg.query(sql);
     await pg.query(sql);
+    // The civil script rebuilds the civil tables; a room left without ambiance stands for one created before that column.
+    await pg.query('DROP TABLE civil_room_photos, civil_stays, civil_rooms, civil_venue');
+    const civilSql = readFileSync(join(__dirname, '../sql/2026-12-02-civil.sql'), 'utf8');
+    await pg.query(civilSql);
+    await pg.query(civilSql);
+    await pg.query("INSERT INTO civil_venue (name) VALUES ('Lieu existant')");
+    await pg.query(`INSERT INTO civil_rooms (building, name, "bedType", beds) VALUES ('Maison de la Forêt', 'Fougère', 'double', 1)`);
   } finally { await pg.end(); }
-  const db = new DataSource({ type: 'postgres', url, entities: [join(__dirname, '../dist/mcp/entities/*.entity.js')] });
+  const db = new DataSource({ type: 'postgres', url, entities: [
+    join(__dirname, '../dist/mcp/entities/*.entity.js'), join(__dirname, '../dist/civil/*.entity.js'),
+  ] });
   await db.initialize();
   try {
     const changes = await db.driver.createSchemaBuilder().log();
@@ -131,7 +141,9 @@ async function finances(client, email, phone) {
   assert.equal((await call(client, 'vendors_list', { text: 'Traiteur test' })).total, 0);
 }
 
-async function civil(client, personId) {
+async function civil(client, personId, service) {
+  assert.equal((await call(client, 'civil_get_state')).rooms.find(row => row.name === 'Fougère').ambiance, 'calme',
+    'Startup fills the ambiance of rooms created before the column');
   await call(client, 'civil_update_venue', { name: 'Mairie test' });
   const { room } = await call(client, 'civil_create_room', { building: 'Annexe', name: 'Est', bed_type: 'single', beds: 1 });
   await call(client, 'civil_update_room', { room_id: room.id, name: 'Ouest' });
@@ -142,8 +154,15 @@ async function civil(client, personId) {
   assert.equal(state.stays.find(row => row.person_id === personId).room_id, room.id);
   const { movements } = await call(client, 'civil_get_schedule', { date: '2027-07-14' });
   assert.ok(movements.some(row => row.person_id === personId && row.kind === 'arrival'));
+  const photo = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), randomBytes(2048)]);
+  const [{ id: photoId }] = (await service.addPhoto(room.id, { data: photo.toString('base64') })).rooms.find(row => row.id === room.id).photos;
+  const served = await service.photo(photoId);
+  assert.equal(served.contentType, 'image/jpeg');
+  assert.ok(Buffer.from(served.data).equals(photo), 'Photo bytes survive bytea');
+  assert.equal((await call(client, 'civil_get_state')).rooms.find(row => row.id === room.id).photo_count, 1);
   await remove(client, 'civil_delete_room', { room_id: room.id });
   assert.ok(!(await call(client, 'civil_get_state')).rooms.some(row => row.id === room.id));
+  await assert.rejects(service.photo(photoId), /introuvable/);
 }
 
 async function placements(housing, seating, people) {
@@ -240,7 +259,7 @@ async function run(app, url) {
     secrets.push(invite);
     const guestList = await call(guests, 'guests_list');
     assert.ok(!JSON.stringify(guestList).includes(invite));
-    await civil(await connect('housing:edit'), guest.id);
+    await civil(await connect('housing:edit'), guest.id, app.get(CivilService));
     const housing = await connect('housing:edit'), seating = await connect('seating:edit');
     const ids = await placements(housing, seating, people);
     await call(guests, 'guests_set_rsvp', { person_id: ids.booked, rsvp: 'declined' });

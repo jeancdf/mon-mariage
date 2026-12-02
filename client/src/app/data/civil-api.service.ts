@@ -5,9 +5,18 @@ import { BedType } from './types';
 import { GuestPerson } from '../shared/wedding-utils';
 
 export interface CivilVenue { name: string; address: string; notes: string }
+/** How quiet the room is; '' when nobody said. */
+export type CivilAmbiance = '' | 'calme' | 'bruyante' | 'passage';
+/** The url serves the image (a data URL in demo mode). */
+export interface CivilRoomPhoto { id: string; url: string }
 /** Capacity is beds × (2 for double); bedding is the free description shown to people ("1 lit double + 1 lit simple"). */
-export interface CivilRoom { id: string; building: string; name: string; floor: string; bedType: BedType; beds: number; bedding: string }
-export type CivilRoomInput = Omit<CivilRoom, 'id'>;
+export interface CivilRoom {
+  id: string; building: string; name: string; floor: string; bedType: BedType; beds: number; bedding: string;
+  ambiance: CivilAmbiance; photos: CivilRoomPhoto[];
+}
+export type CivilRoomInput = Omit<CivilRoom, 'id' | 'photos'>;
+/** Same limit as the server. */
+export const MAX_ROOM_PHOTOS = 6;
 /** Times are local wall-clock values at the venue: "YYYY-MM-DDTHH:mm". */
 export interface CivilStay { personId: string; roomId: string | null; arrivalAt: string | null; departureAt: string | null }
 export interface CivilState { venue: CivilVenue; rooms: CivilRoom[]; stays: CivilStay[]; people: GuestPerson[] }
@@ -34,6 +43,16 @@ export class CivilApiService {
 
   deleteRoom(id: string): Promise<CivilState> {
     return firstValueFrom(this.http.delete<CivilState>(`/api/civil/rooms/${encodeURIComponent(id)}`));
+  }
+
+  /** data: the image in base64, already shrunk by shrinkPhoto. */
+  addPhoto(roomId: string, data: string): Promise<CivilState> {
+    return firstValueFrom(this.http.post<CivilState>(`/api/civil/rooms/${encodeURIComponent(roomId)}/photos`, { data }));
+  }
+
+  removePhoto(roomId: string, photoId: string): Promise<CivilState> {
+    return firstValueFrom(this.http.delete<CivilState>(
+      `/api/civil/rooms/${encodeURIComponent(roomId)}/photos/${encodeURIComponent(photoId)}`));
   }
 
   /** Sends only the fields to change; a person left with no room and no dates is dropped. */

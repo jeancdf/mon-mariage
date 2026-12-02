@@ -4197,6 +4197,198 @@ textarea {
   min-width: 0;
 }
 
+.civil-room-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.room-card .civil-ambiance {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ambiance) 16%, transparent);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.civil-ambiance::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ambiance);
+  content: '';
+}
+
+.civil-ambiance[data-ambiance='calme'] {
+  --ambiance: var(--positive);
+}
+
+.civil-ambiance[data-ambiance='bruyante'] {
+  --ambiance: var(--warning);
+}
+
+.civil-ambiance[data-ambiance='passage'] {
+  --ambiance: var(--highlight);
+}
+
+.civil-room-cover {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin: 0 0 10px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 6px;
+  background: var(--border);
+  cursor: zoom-in;
+}
+
+.civil-room-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.3s var(--ease);
+}
+
+.civil-room-cover:hover img {
+  transform: scale(1.03);
+}
+
+.civil-room-cover span {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.civil-photo-manager {
+  display: grid;
+  gap: 6px;
+  margin: 2px 0 10px;
+}
+
+.civil-photo-manager > span {
+  font-size: 11px;
+}
+
+.civil-photo-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.civil-photo-thumb {
+  position: relative;
+  width: 64px;
+  height: 48px;
+}
+
+.civil-photo-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.civil-photo-thumb button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.civil-photo-thumb button:hover {
+  color: var(--negative);
+}
+
+.civil-photo-add {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 48px;
+  padding: 0 12px;
+  border: 1px dashed var(--muted);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.civil-photo-add:hover,
+.civil-photo-add:focus-within {
+  color: var(--text);
+}
+
+.civil-photo-add:focus-within {
+  outline: 2px solid var(--highlight);
+  outline-offset: 2px;
+}
+
+.civil-photo-add.busy {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.civil-photo-add input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.civil-photo-viewer figure {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  max-width: min(1100px, 100%);
+  margin: 0;
+}
+
+.civil-photo-viewer img {
+  max-width: 100%;
+  max-height: calc(100vh - 130px);
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.civil-photo-viewer figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+}
+
 .civil-schedule {
   margin-top: 28px;
 }

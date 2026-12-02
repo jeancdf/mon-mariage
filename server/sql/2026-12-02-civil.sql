@@ -28,4 +28,17 @@ CREATE TABLE IF NOT EXISTS civil_stays (
   CONSTRAINT "FK_c14ba40a5332a9622b319f0c463"
     FOREIGN KEY ("roomId") REFERENCES civil_rooms(id) ON DELETE SET NULL
 );
+
+-- Ambiance : NULL jusqu'au premier démarrage, qui la reprend du plan d'origine.
+ALTER TABLE civil_rooms ADD COLUMN IF NOT EXISTS ambiance text;
+
+CREATE TABLE IF NOT EXISTS civil_room_photos (
+  id uuid DEFAULT uuid_generate_v4() CONSTRAINT "PK_32de3e00b91288fcf8f39fef28b" PRIMARY KEY,
+  "roomId" uuid NOT NULL,
+  "contentType" text NOT NULL,
+  data bytea NOT NULL,
+  "createdAt" timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT "FK_19244b1388ac70e473f7d1ce3c2"
+    FOREIGN KEY ("roomId") REFERENCES civil_rooms(id) ON DELETE CASCADE
+);
 COMMIT;

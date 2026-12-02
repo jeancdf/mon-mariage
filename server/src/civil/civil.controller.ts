@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Put, Delete } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Put, Delete, Res, StreamableFile } from '@nestjs/common';
 import { RequirePermission } from '../auth/auth.decorators';
 import { CivilService, CivilState } from './civil.service';
 
@@ -35,6 +35,30 @@ export class CivilController {
   @RequirePermission('housing', 'edit')
   deleteRoom(@Param('roomId') roomId: string): Promise<CivilState> {
     return this.civilService.deleteRoom(roomId);
+  }
+
+  @Post('rooms/:roomId/photos')
+  @RequirePermission('housing', 'edit')
+  addPhoto(@Param('roomId') roomId: string, @Body() body: Record<string, unknown>): Promise<CivilState> {
+    return this.civilService.addPhoto(roomId, body);
+  }
+
+  @Delete('rooms/:roomId/photos/:photoId')
+  @RequirePermission('housing', 'edit')
+  removePhoto(@Param('roomId') roomId: string, @Param('photoId') photoId: string): Promise<CivilState> {
+    return this.civilService.removePhoto(roomId, photoId);
+  }
+
+  /** A photo never changes: a new one gets a new id, so the browser may keep it. */
+  @Get('photos/:photoId')
+  async photo(
+    @Param('photoId') photoId: string,
+    @Res({ passthrough: true }) response: { setHeader(name: string, value: string): void },
+  ): Promise<StreamableFile> {
+    const { contentType, data } = await this.civilService.photo(photoId);
+    response.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    return new StreamableFile(data, { type: contentType, length: data.length });
   }
 
   @Put('stays/:personId')

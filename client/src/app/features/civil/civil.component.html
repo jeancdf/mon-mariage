@@ -103,6 +103,10 @@
             </select>
             <input class="number-input" type="number" min="1" max="8" [(ngModel)]="roomForm.beds" aria-label="Nombre de lits" />
             <input [(ngModel)]="roomForm.bedding" placeholder="Couchage, ex. 1 lit double + 1 lit simple" aria-label="Description du couchage" />
+            <select [(ngModel)]="roomForm.ambiance" aria-label="Ambiance">
+              <option value="">Ambiance non précisée</option>
+              @for (option of ambiances; track option.value) { <option [value]="option.value">{{ option.label }}</option> }
+            </select>
             <button class="btn primary small" type="button" [disabled]="saving()" (click)="addRoom()">Ajouter</button>
             <button class="btn secondary small" type="button" (click)="addingRoom = false">Annuler</button>
           </div>
@@ -138,9 +142,19 @@
                   [cdkDropListEnterPredicate]="roomEnterPredicate(room)"
                   [class.full]="full && !editing"
                   (cdkDropListDropped)="onDrop($event)">
+                  @if (room.photos.length && !editing) {
+                    <button class="civil-room-cover" type="button" (click)="openPhotos(room)"
+                      [attr.aria-label]="'Voir les photos de ' + room.name + ' (' + room.photos.length + ')'">
+                      <img [src]="room.photos[0].url" alt="" loading="lazy" draggable="false" />
+                      @if (room.photos.length > 1) { <span>{{ room.photos.length }} photos</span> }
+                    </button>
+                  }
                   <header>
                     <div class="room-title">
-                      <strong [attr.title]="room.name">{{ room.name }}</strong>
+                      <div class="civil-room-name">
+                        <strong [attr.title]="room.name">{{ room.name }}</strong>
+                        @if (room.ambiance) { <span class="civil-ambiance" [attr.data-ambiance]="room.ambiance">{{ ambianceLabel(room.ambiance) }}</span> }
+                      </div>
                       <span class="room-count">
                         @if (full) { Complète ({{ capacity(room) }} place{{ capacity(room) > 1 ? 's' : '' }}) } @else { {{ freePlaces(room) }} place{{ freePlaces(room) > 1 ? 's' : '' }} libre{{ freePlaces(room) > 1 ? 's' : '' }} sur {{ capacity(room) }} }
                         @if (room.floor) { · {{ room.floor }} }
@@ -163,9 +177,32 @@
                         <option value="single">Lit(s) simple(s)</option>
                       </select>
                       <input class="number-input" type="number" min="1" max="8" [(ngModel)]="editRoomForm.beds" aria-label="Nombre de lits" />
-            <input [(ngModel)]="editRoomForm.bedding" placeholder="Couchage, ex. 1 lit double + 1 lit simple" aria-label="Description du couchage" />
+                      <input [(ngModel)]="editRoomForm.bedding" placeholder="Couchage, ex. 1 lit double + 1 lit simple" aria-label="Description du couchage" />
+                      <select [(ngModel)]="editRoomForm.ambiance" aria-label="Ambiance">
+                        <option value="">Ambiance non précisée</option>
+                        @for (option of ambiances; track option.value) { <option [value]="option.value">{{ option.label }}</option> }
+                      </select>
                       <button class="btn primary small" type="button" [disabled]="saving()" (click)="saveRoom(room)">OK</button>
                       <button class="btn secondary small" type="button" (click)="editingRoomId = null">Annuler</button>
+                    </div>
+                    <div class="civil-photo-manager" role="group" [attr.aria-label]="'Photos de ' + room.name">
+                      <span class="muted">Photos · {{ room.photos.length }}/{{ maxPhotos }} · enregistrées dès l’ajout</span>
+                      <div class="civil-photo-thumbs">
+                        @for (photo of room.photos; track photo.id; let index = $index) {
+                          <div class="civil-photo-thumb">
+                            <img [src]="photo.url" alt="" draggable="false" />
+                            <button type="button" [disabled]="saving()" (click)="removePhoto(room, photo.id)" [attr.aria-label]="'Retirer la photo ' + (index + 1)">
+                              <app-icon name="x" [size]="11" />
+                            </button>
+                          </div>
+                        }
+                        @if (room.photos.length < maxPhotos) {
+                          <label class="civil-photo-add" [class.busy]="saving() || uploading()">
+                            <input type="file" accept="image/jpeg,image/png,image/webp" multiple [disabled]="saving() || uploading()" (change)="addPhotos(room, $event)" />
+                            <app-icon name="plus" /> {{ uploading() ? 'Envoi…' : 'Ajouter des photos' }}
+                          </label>
+                        }
+                      </div>
                     </div>
                   }
 
@@ -226,6 +263,23 @@
       </section>
     }
   </div>
+
+  @if (viewed(); as view) {
+    <div class="modal-backdrop civil-photo-viewer" (click)="viewer.set(null)">
+      <figure role="dialog" aria-modal="true" aria-labelledby="civil-photo-title" (click)="$event.stopPropagation()">
+        <img [src]="view.photo.url" [alt]="'Photo ' + (view.index + 1) + ' de ' + view.room.name" />
+        <figcaption>
+          <strong id="civil-photo-title">{{ view.room.building }} · {{ view.room.name }}</strong>
+          @if (view.room.photos.length > 1) {
+            <span class="muted">{{ view.index + 1 }} / {{ view.room.photos.length }}</span>
+            <button class="btn secondary small" type="button" (click)="stepPhoto(-1)" aria-label="Photo précédente">‹</button>
+            <button class="btn secondary small" type="button" (click)="stepPhoto(1)" aria-label="Photo suivante">›</button>
+          }
+          <button class="icon-button" type="button" appAutofocus aria-label="Fermer" (click)="viewer.set(null)"><app-icon name="x" /></button>
+        </figcaption>
+      </figure>
+    </div>
+  }
 
   @if (roomPendingDeletion; as room) {
     <app-confirm-dialog

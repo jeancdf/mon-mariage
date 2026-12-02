@@ -1,9 +1,10 @@
 const assert = require('node:assert/strict');
 const { describe, it } = require('node:test');
 const { randomUUID } = require('node:crypto');
-const { CivilService } = require('../dist/civil/civil.service');
+const { CivilService, MAX_PHOTOS_PER_ROOM, MAX_PHOTO_BYTES } = require('../dist/civil/civil.service');
 const { CivilVenueEntity } = require('../dist/civil/civil-venue.entity');
 const { CivilRoomEntity } = require('../dist/civil/civil-room.entity');
+const { CivilRoomPhotoEntity } = require('../dist/civil/civil-room-photo.entity');
 const { CivilStayEntity } = require('../dist/civil/civil-stay.entity');
 const { CIVIL_ROOMS_SEED } = require('../dist/civil/civil-seed');
 const { GuestEntity } = require('../dist/guests/guest.entity');
@@ -73,6 +74,33 @@ describe('civil wedding venue', () => {
     // The plan announces 31 beds in the two houses, sofa beds included.
     const houses = state.rooms.filter(room => room.building !== 'Chalets');
     assert.equal(houses.reduce((sum, room) => sum + room.beds * (room.bedType === 'double' ? 2 : 1), 0), 31);
+  });
+
+  it('gives each seeded room the ambiance noted at the visit', async () => {
+    const { service } = fixture();
+    await service.onApplicationBootstrap();
+    const { rooms } = await service.state();
+    const ambiance = name => rooms.find(room => room.name === name).ambiance;
+    assert.equal(ambiance('Suite Bien-être'), 'bruyante');
+    assert.equal(ambiance('Salon Canopée'), 'passage');
+    assert.equal(ambiance('Cerisier'), 'calme');
+    assert.ok(rooms.every(room => room.ambiance !== '' && room.photos.length === 0));
+  });
+
+  it('fills the ambiance once on rooms seeded before it existed, and only those', async () => {
+    const { service, rows } = fixture();
+    await service.updateVenue({ name: 'La Tuilerie de Talouan' });
+    rows(CivilRoomEntity).push(
+      { id: 'old-1', building: 'Maison de la Forêt', name: 'Noble Frêne', floor: '', bedType: 'double', beds: 1, bedding: '', ambiance: null },
+      { id: 'old-2', building: 'Annexe', name: 'Ajoutée à la main', floor: '', bedType: 'double', beds: 1, bedding: '', ambiance: null },
+      { id: 'old-3', building: 'Chalets', name: 'Figuier', floor: '', bedType: 'double', beds: 1, bedding: '', ambiance: 'passage' },
+    );
+    await service.onApplicationBootstrap();
+    assert.deepEqual(rows(CivilRoomEntity).map(room => room.ambiance), ['bruyante', '', 'passage']);
+    await service.updateRoom('old-1', { ambiance: '' });
+    await service.onApplicationBootstrap();
+    assert.equal(rows(CivilRoomEntity)[0].ambiance, '');
+    assert.equal(rows(CivilRoomEntity).length, 3);
   });
 
   it('never seeds over a venue the organisers already edited', async () => {
@@ -156,6 +184,15 @@ describe('civil rooms and stays', () => {
     await assert.rejects(service.createRoom({ building: 'M', name: 'A', bedType: 'double', beds: 9 }), /entre 1 et 8/);
   });
 
+  it('records the ambiance and keeps it through other edits', async () => {
+    const { service, roomId } = await withRoom();
+    assert.equal((await service.state()).rooms[0].ambiance, '');
+    await service.updateRoom(roomId, { ambiance: 'calme' });
+    const state = await service.updateRoom(roomId, { name: 'Verte' });
+    assert.equal(state.rooms[0].ambiance, 'calme');
+    await assert.rejects(service.updateRoom(roomId, { ambiance: 'animée' }), /Ambiance invalide/);
+  });
+
   it('keeps arrival and departure when a room is deleted', async () => {
     const { service, roomId } = await withRoom();
     await service.saveStay('g1', { roomId, arrivalAt: '2027-06-12T15:00' });
@@ -204,8 +241,10 @@ describe('MCP civil wedding tools', () => {
     await call('civil_update_venue', { name: 'Le Clos', address: 'Rue Verte' });
     assert.deepEqual((await call('civil_update_venue', { notes: 'Code portail' })).venue,
       { name: 'Le Clos', address: 'Rue Verte', notes: 'Code portail' });
-    const { room } = await call('civil_create_room', { building: 'Maison', name: 'Bleue', bed_type: 'double', beds: 1 });
+    const { room } = await call('civil_create_room', { building: 'Maison', name: 'Bleue', bed_type: 'double', beds: 1, ambiance: 'calme' });
     assert.equal(room.capacity, 2);
+    assert.equal(room.ambiance, 'calme');
+    assert.equal(room.photo_count, 0);
     const { room: renamed } = await call('civil_update_room', { room_id: room.id, name: 'Verte' });
     assert.deepEqual(renamed, { ...room, name: 'Verte' });
     await call('civil_set_stay', { person_id: 'g1__plus_one', room_id: room.id, arrival_at: '2027-06-13T10:00' });
@@ -245,5 +284,54 @@ describe('MCP civil wedding tools', () => {
     const { call } = mcp('admin_read,housing:view', ['overview', 'civil']);
     const result = await call('wedding_export_snapshot', args);
     assert.deepEqual(result.data.civil, await call('civil_get_state'));
+  });
+});
+
+describe('civil room photos', () => {
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32, 7)]);
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32, 1)]);
+  async function withRoom() {
+    const context = fixture();
+    const state = await context.service.createRoom({ building: 'Maison', name: 'Bleue', bedType: 'double', beds: 1 });
+    return { ...context, roomId: state.rooms[0].id };
+  }
+
+  it('stores a photo in the database and serves it with the detected type', async () => {
+    const { service, roomId, rows } = await withRoom();
+    const state = await service.addPhoto(roomId, { data: png.toString('base64') });
+    const [photo] = state.rooms[0].photos;
+    assert.deepEqual(photo, { id: photo.id, url: `/api/civil/photos/${photo.id}` });
+    assert.equal(rows(CivilRoomPhotoEntity)[0].roomId, roomId);
+    const served = await service.photo(photo.id);
+    assert.equal(served.contentType, 'image/png');
+    assert.ok(Buffer.from(served.data).equals(png));
+    assert.equal((await service.photo((await service.addPhoto(roomId, { data: jpeg.toString('base64') })).rooms[0].photos[1].id)).contentType, 'image/jpeg');
+  });
+
+  it('refuses what is not a small JPEG, PNG or WebP image', async () => {
+    const { service, roomId, rows } = await withRoom();
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+    await assert.rejects(service.addPhoto(roomId, { data: svg.toString('base64') }), /Format non pris en charge/);
+    await assert.rejects(service.addPhoto(roomId, { data: 'data:image/png;base64,AAAA' }), /Photo invalide/);
+    await assert.rejects(service.addPhoto(roomId, {}), /Photo invalide/);
+    const heavy = Buffer.concat([jpeg, Buffer.alloc(MAX_PHOTO_BYTES)]);
+    await assert.rejects(service.addPhoto(roomId, { data: heavy.toString('base64') }), /trop lourde/);
+    await assert.rejects(service.addPhoto('3f1c2a7e-0000-4000-8000-000000000000', { data: jpeg.toString('base64') }), /Chambre introuvable/);
+    await assert.rejects(service.addPhoto('pas-un-id', { data: jpeg.toString('base64') }), /Chambre introuvable/);
+    assert.equal(rows(CivilRoomPhotoEntity).length, 0);
+  });
+
+  it('limits photos per room, removes one, and drops them with their room', async () => {
+    const { service, roomId, rows } = await withRoom();
+    for (let i = 0; i < MAX_PHOTOS_PER_ROOM; i += 1) await service.addPhoto(roomId, { data: jpeg.toString('base64') });
+    await assert.rejects(service.addPhoto(roomId, { data: jpeg.toString('base64') }), /au maximum/);
+    const [first, second] = (await service.state()).rooms[0].photos;
+    const state = await service.removePhoto(roomId, first.id);
+    assert.equal(state.rooms[0].photos[0].id, second.id);
+    await assert.rejects(service.removePhoto(roomId, first.id), /Photo introuvable/);
+    await assert.rejects(service.photo(first.id), /Photo introuvable/);
+    await assert.rejects(service.photo('../etc/passwd'), /Photo introuvable/);
+    await service.deleteRoom(roomId);
+    assert.equal(rows(CivilRoomPhotoEntity).length, 0);
   });
 });

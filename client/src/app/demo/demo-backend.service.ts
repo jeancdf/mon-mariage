@@ -10,7 +10,7 @@ import {
 import { allGuestPeople, emptyGuest, guestPeople } from '../shared/wedding-utils';
 import { DemoDataset, DemoPresence, createDemoDataset } from './demo-data';
 import { HousingCalendar } from '../data/housing-api.service';
-import { CivilRoom, CivilState, CivilStay } from '../data/civil-api.service';
+import { CivilAmbiance, CivilRoom, CivilState, CivilStay, MAX_ROOM_PHOTOS } from '../data/civil-api.service';
 
 const MEAL_KINDS: MealKind[] = ['breakfast', 'lunch', 'dinner'];
 /** Tasks without an explicit end are drawn as one hour, matching the final-weeks gantt. */
@@ -303,13 +303,18 @@ export class DemoBackendService {
     return { ...structuredClone(this.data.civil), people: allGuestPeople(this.data.guests) };
   }
 
-  private civilRoomValues(input: Partial<CivilRoom>): Omit<CivilRoom, 'id'> {
+  private civilRoomValues(input: Partial<CivilRoom>): Omit<CivilRoom, 'id' | 'photos'> {
     const building = `${input.building ?? ''}`.trim();
     const name = `${input.name ?? ''}`.trim();
     const beds = Number(input.beds);
     if (!building || !name) throw new DemoHttpError(400, 'Le bâtiment et le nom de la chambre sont obligatoires.');
     if (!Number.isInteger(beds) || beds < 1 || beds > 8 || !['single', 'double'].includes(input.bedType ?? '')) throw new DemoHttpError(400, 'Indiquez entre 1 et 8 lits, simples ou doubles.');
-    return { building, name, floor: `${input.floor ?? ''}`.trim(), bedType: input.bedType!, beds, bedding: `${input.bedding ?? ''}`.trim() };
+    const ambiance = input.ambiance ?? '';
+    if (!['', 'calme', 'bruyante', 'passage'].includes(ambiance)) throw new DemoHttpError(400, 'Ambiance invalide.');
+    return {
+      building, name, floor: `${input.floor ?? ''}`.trim(), bedType: input.bedType!, beds, bedding: `${input.bedding ?? ''}`.trim(),
+      ambiance: ambiance as CivilAmbiance,
+    };
   }
 
   private civil(method: string, rest: string[], body: unknown): CivilState {
@@ -326,14 +331,29 @@ export class DemoBackendService {
     }
     if (rest[0] === 'rooms') {
       if (method === 'POST' && rest.length === 1) {
-        civil.rooms = [...civil.rooms, { id: newId(), ...this.civilRoomValues(body as Partial<CivilRoom>) }];
+        civil.rooms = [...civil.rooms, { id: newId(), ...this.civilRoomValues(body as Partial<CivilRoom>), photos: [] }];
         return this.civilState();
       }
       const room = this.find(civil.rooms, rest[1], 'Chambre introuvable.');
+      // Photos stay in memory as data URLs: <img> requests do not go through the HTTP interceptor.
+      if (rest[2] === 'photos') {
+        if (method === 'POST' && rest.length === 3) {
+          const data = (body as { data?: unknown } | null)?.data;
+          if (typeof data !== 'string' || !data) throw new DemoHttpError(400, 'Photo invalide.');
+          if (room.photos.length >= MAX_ROOM_PHOTOS) throw new DemoHttpError(409, `${MAX_ROOM_PHOTOS} photos au maximum par chambre.`);
+          room.photos = [...room.photos, { id: newId(), url: `data:image/jpeg;base64,${data}` }];
+          return this.civilState();
+        }
+        if (method === 'DELETE' && rest.length === 4) {
+          this.find(room.photos, rest[3], 'Photo introuvable.');
+          room.photos = room.photos.filter(photo => photo.id !== rest[3]);
+          return this.civilState();
+        }
+      }
       if (method === 'PATCH') {
         const values = this.civilRoomValues({ ...room, ...(body as Partial<CivilRoom>) });
         if (occupants(room.id) > capacity(values)) throw new DemoHttpError(409, 'Déplacez des occupants avant de réduire la capacité.');
-        civil.rooms = civil.rooms.map(item => item.id === room.id ? { id: room.id, ...values } : item);
+        civil.rooms = civil.rooms.map(item => item.id === room.id ? { id: room.id, ...values, photos: room.photos } : item);
         return this.civilState();
       }
       if (method === 'DELETE') {

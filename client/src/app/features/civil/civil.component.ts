@@ -2,7 +2,9 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { CdkDrag, CdkDragDrop, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../auth/auth.service';
-import { CivilApiService, CivilRoom, CivilRoomInput, CivilState, CivilStay, CivilVenue } from '../../data/civil-api.service';
+import {
+  CivilAmbiance, CivilApiService, CivilRoom, CivilRoomInput, CivilState, CivilStay, CivilVenue, MAX_ROOM_PHOTOS,
+} from '../../data/civil-api.service';
 import { apiError } from '../../shared/api-error';
 import { AutofocusDirective } from '../../shared/autofocus.directive';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog.component';
@@ -10,10 +12,16 @@ import { GuestSidebarComponent } from '../../shared/guest-sidebar.component';
 import { IconComponent } from '../../shared/icon.component';
 import { ToastService } from '../../shared/toast.service';
 import { GuestPerson } from '../../shared/wedding-utils';
+import { shrinkPhoto } from './shrink-photo';
 
 interface Movement { at: string; person: GuestPerson; kind: 'arrival' | 'departure'; room: string }
 
-const emptyRoom = (building = ''): CivilRoomInput => ({ building, name: '', floor: '', bedType: 'double', beds: 1, bedding: '' });
+const emptyRoom = (building = ''): CivilRoomInput => ({ building, name: '', floor: '', bedType: 'double', beds: 1, bedding: '', ambiance: '' });
+export const AMBIANCES: { value: Exclude<CivilAmbiance, ''>; label: string }[] = [
+  { value: 'calme', label: 'Calme' },
+  { value: 'bruyante', label: 'Bruyante' },
+  { value: 'passage', label: 'De passage' },
+];
 const collator = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' });
 
 @Component({
@@ -21,7 +29,7 @@ const collator = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' })
   standalone: true,
   imports: [FormsModule, CdkDrag, CdkDropList, CdkDropListGroup, IconComponent, GuestSidebarComponent, ConfirmDialogComponent, AutofocusDirective],
   templateUrl: './civil.component.html',
-  host: { class: 'split-pane-host' },
+  host: { class: 'split-pane-host', '(document:keydown)': 'onKeydown($event)' },
 })
 export class CivilComponent {
   private readonly api = inject(CivilApiService);
@@ -35,6 +43,11 @@ export class CivilComponent {
   readonly dragging = signal(false);
   /** Add, edit and delete controls stay hidden until the organiser asks for them. */
   readonly managing = signal(false);
+  readonly uploading = signal(false);
+  /** Photo shown full size: which room and which of its photos. */
+  readonly viewer = signal<{ roomId: string; index: number } | null>(null);
+  readonly ambiances = AMBIANCES;
+  readonly maxPhotos = MAX_ROOM_PHOTOS;
 
   editingVenue = false;
   venueForm: CivilVenue = { name: '', address: '', notes: '' };
@@ -93,6 +106,12 @@ export class CivilComponent {
     }
     return [...days].map(([day, items]) => ({ day, items }));
   });
+  readonly viewed = computed(() => {
+    const view = this.viewer();
+    const room = view ? this.roomMap().get(view.roomId) : undefined;
+    const photo = room?.photos[view!.index];
+    return room && photo ? { room, photo, index: view!.index } : null;
+  });
   readonly undated = computed(() => (this.state()?.stays ?? [])
     .filter(stay => !stay.arrivalAt || !stay.departureAt)
     .map(stay => this.personMap().get(stay.personId))
@@ -146,6 +165,10 @@ export class CivilComponent {
 
   buildingCapacity(rooms: CivilRoom[]): number {
     return rooms.reduce((sum, room) => sum + this.capacity(room), 0);
+  }
+
+  ambianceLabel(value: CivilAmbiance): string {
+    return AMBIANCES.find(option => option.value === value)?.label ?? '';
   }
 
   bedLabel(room: CivilRoom): string {
@@ -271,7 +294,7 @@ export class CivilComponent {
   }
 
   startEditingRoom(room: CivilRoom): void {
-    const { id: _id, ...values } = room;
+    const { id: _id, photos: _photos, ...values } = room;
     this.editingRoomId = room.id;
     this.editRoomForm = values;
   }
@@ -291,6 +314,53 @@ export class CivilComponent {
     const room = this.roomPendingDeletion;
     this.roomPendingDeletion = null;
     if (room) await this.write(() => this.api.deleteRoom(room.id), 'Impossible de supprimer la chambre.');
+  }
+
+  // ── Photos ────────────────────────────────────────────────────────
+  openPhotos(room: CivilRoom, index = 0): void {
+    this.viewer.set({ roomId: room.id, index });
+  }
+
+  stepPhoto(delta: number): void {
+    const view = this.viewed();
+    if (!view) return;
+    const count = view.room.photos.length;
+    this.viewer.set({ roomId: view.room.id, index: (view.index + delta + count) % count });
+  }
+
+  onKeydown(event: KeyboardEvent): void {
+    if (!this.viewer()) return;
+    if (event.key === 'Escape') this.viewer.set(null);
+    else if (event.key === 'ArrowLeft') this.stepPhoto(-1);
+    else if (event.key === 'ArrowRight') this.stepPhoto(1);
+  }
+
+  /** Each picture is shrunk in the browser, then saved at once: the room form's OK button is not needed. */
+  async addPhotos(room: CivilRoom, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const chosen = [...(input.files ?? [])];
+    input.value = '';
+    const files = chosen.slice(0, MAX_ROOM_PHOTOS - room.photos.length);
+    if (!files.length) return;
+    this.uploading.set(true);
+    let added = 0;
+    try {
+      for (const file of files) {
+        let data: string;
+        try { data = await shrinkPhoto(file); } catch {
+          this.toast.error(`« ${file.name} » n’est pas une image lisible.`);
+          continue;
+        }
+        if (!(await this.write(() => this.api.addPhoto(room.id, data), 'Impossible d’ajouter la photo.'))) break;
+        added += 1;
+      }
+    } finally { this.uploading.set(false); }
+    if (added) this.toast.success(added > 1 ? `${added} photos ajoutées.` : 'Photo ajoutée.');
+    if (chosen.length > files.length) this.toast.error(`${MAX_ROOM_PHOTOS} photos au maximum par chambre.`);
+  }
+
+  async removePhoto(room: CivilRoom, photoId: string): Promise<void> {
+    await this.write(() => this.api.removePhoto(room.id, photoId), 'Impossible de retirer la photo.', 'Photo retirée.');
   }
 
   private normalizeBeds(value: number | string): number {

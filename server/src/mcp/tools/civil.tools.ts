@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CIVIL_AMBIANCES } from '../../civil/civil-room.entity';
 import type { CivilRoom, CivilState, CivilStay } from '../../civil/civil.service';
 import { McpToolError, zDate, zId, zText } from './tool-helpers';
 import type { McpToolDefinition, McpToolDeps } from './tool.types';
@@ -9,11 +10,13 @@ const roomId = z.uuid();
 const roomFields = z.object({
   building: zText(200).min(1), name: zText(200).min(1), floor: zText(200).optional(),
   bed_type: z.enum(['single', 'double']), beds: z.number().int().min(1).max(8), bedding: zText(200).optional(),
+  ambiance: z.enum(['', ...CIVIL_AMBIANCES]).optional().describe('calme, bruyante, passage (pièce de passage) ou vide si inconnue'),
 });
 const localTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Format attendu : AAAA-MM-JJTHH:mm');
 
-const roomOutput = ({ id, building, name, floor, bedType, beds, bedding }: CivilRoom) => ({
-  id, building, name, floor, bed_type: bedType, beds, bedding, capacity: beds * (bedType === 'double' ? 2 : 1),
+const roomOutput = ({ id, building, name, floor, bedType, beds, bedding, ambiance, photos }: CivilRoom) => ({
+  id, building, name, floor, bed_type: bedType, beds, bedding, ambiance, capacity: beds * (bedType === 'double' ? 2 : 1),
+  photo_count: photos.length,
 });
 const stayOutput = ({ personId, roomId, arrivalAt, departureAt }: CivilStay) => ({
   person_id: personId, room_id: roomId, arrival_at: arrivalAt, departure_at: departureAt,

@@ -4,13 +4,18 @@ import { EntityManager, Repository } from 'typeorm';
 import { BedType } from '../planner/planner-state.entity';
 import { GuestEntity } from '../guests/guest.entity';
 import { guestPeople, GUEST_PLACEMENT_LOCK } from '../guests/guest-people';
-import { CivilRoomEntity } from './civil-room.entity';
+import { CIVIL_AMBIANCES, CivilAmbiance, CivilRoomEntity } from './civil-room.entity';
+import { CivilRoomPhotoEntity } from './civil-room-photo.entity';
 import { CivilStayEntity } from './civil-stay.entity';
 import { CivilVenueEntity } from './civil-venue.entity';
 import { CIVIL_ROOMS_SEED, CIVIL_VENUE_SEED } from './civil-seed';
 
 export interface CivilVenue { name: string; address: string; notes: string }
-export interface CivilRoom { id: string; building: string; name: string; floor: string; bedType: BedType; beds: number; bedding: string }
+export interface CivilRoomPhoto { id: string; url: string }
+export interface CivilRoom {
+  id: string; building: string; name: string; floor: string; bedType: BedType; beds: number; bedding: string;
+  ambiance: CivilAmbiance; photos: CivilRoomPhoto[];
+}
 export interface CivilStay { personId: string; roomId: string | null; arrivalAt: string | null; departureAt: string | null }
 export interface CivilState {
   venue: CivilVenue;
@@ -18,11 +23,28 @@ export interface CivilState {
   stays: CivilStay[];
   people: ReturnType<typeof guestPeople>;
 }
-type RoomInput = { building?: unknown; name?: unknown; floor?: unknown; bedType?: unknown; beds?: unknown; bedding?: unknown };
+type RoomInput = { building?: unknown; name?: unknown; floor?: unknown; bedType?: unknown; beds?: unknown; bedding?: unknown; ambiance?: unknown };
 type StayInput = { roomId?: unknown; arrivalAt?: unknown; departureAt?: unknown };
 
 const capacity = (room: Pick<CivilRoom, 'beds' | 'bedType'>) => room.beds * (room.bedType === 'double' ? 2 : 1);
 const byName = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' });
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const MAX_PHOTOS_PER_ROOM = 6;
+/** Decoded size; the base64 body stays under nginx's default 1 MB limit. */
+export const MAX_PHOTO_BYTES = 700 * 1024;
+
+const toRoom = (room: CivilRoomEntity, photoIds: string[]): CivilRoom => ({
+  id: room.id, building: room.building, name: room.name, floor: room.floor, bedType: room.bedType, beds: room.beds,
+  bedding: room.bedding, ambiance: room.ambiance ?? '', photos: photoIds.map(id => ({ id, url: `/api/civil/photos/${id}` })),
+});
+
+/** Only formats every browser shows, recognised from their first bytes. */
+const imageType = (data: Buffer): string | null => {
+  if (data.length > 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return 'image/jpeg';
+  if (data.length > 8 && data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (data.length > 12 && data.toString('latin1', 0, 4) === 'RIFF' && data.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+};
 
 @Injectable()
 export class CivilService implements OnApplicationBootstrap {
@@ -31,14 +53,24 @@ export class CivilService implements OnApplicationBootstrap {
     private readonly venueRepository: Repository<CivilVenueEntity>,
   ) {}
 
-  /** Creates the venue and its rooms once, when the table is still empty. */
+  /**
+   * Creates the venue and its rooms once, when the table is still empty. Rooms created
+   * before the ambiance column get the seed's ambiance once, matched by building and name.
+   */
   async onApplicationBootstrap(): Promise<void> {
     await this.transaction(async manager => {
       const venues = manager.getRepository(CivilVenueEntity);
-      if (await venues.count()) return;
-      await venues.save(venues.create(CIVIL_VENUE_SEED));
       const rooms = manager.getRepository(CivilRoomEntity);
-      for (const room of CIVIL_ROOMS_SEED) await rooms.save(rooms.create(room));
+      if (!(await venues.count())) {
+        await venues.save(venues.create(CIVIL_VENUE_SEED));
+        for (const room of CIVIL_ROOMS_SEED) await rooms.save(rooms.create(room));
+        return;
+      }
+      for (const room of await rooms.find()) {
+        if (typeof room.ambiance === 'string') continue;
+        const seed = CIVIL_ROOMS_SEED.find(item => item.building === room.building && item.name === room.name);
+        await rooms.update({ id: room.id }, { ambiance: seed?.ambiance ?? '' });
+      }
     });
   }
 
@@ -54,17 +86,18 @@ export class CivilService implements OnApplicationBootstrap {
   }
 
   private async read(manager: EntityManager): Promise<CivilState> {
-    const [venues, rooms, stays, guests] = await Promise.all([
-      manager.getRepository(CivilVenueEntity).find({ order: { id: 'ASC' } }),
-      manager.getRepository(CivilRoomEntity).find(),
-      manager.getRepository(CivilStayEntity).find(),
-      manager.getRepository(GuestEntity).find({ order: { firstName: 'ASC', lastName: 'ASC' } }),
-    ]);
+    // One query at a time: a transaction runs on a single connection.
+    const venues = await manager.getRepository(CivilVenueEntity).find({ order: { id: 'ASC' } });
+    const rooms = await manager.getRepository(CivilRoomEntity).find();
+    const photos = await manager.getRepository(CivilRoomPhotoEntity)
+      .find({ select: { id: true, roomId: true }, order: { createdAt: 'ASC', id: 'ASC' } });
+    const stays = await manager.getRepository(CivilStayEntity).find();
+    const guests = await manager.getRepository(GuestEntity).find({ order: { firstName: 'ASC', lastName: 'ASC' } });
     const venue = venues[0];
     return {
       venue: { name: venue?.name ?? '', address: venue?.address ?? '', notes: venue?.notes ?? '' },
       rooms: rooms
-        .map(({ id, building, name, floor, bedType, beds, bedding }) => ({ id, building, name, floor, bedType, beds, bedding }))
+        .map(room => toRoom(room, photos.filter(photo => photo.roomId === room.id).map(photo => photo.id)))
         .sort((a, b) => byName.compare(a.building, b.building) || byName.compare(a.name, b.name)),
       stays: stays.map(({ personId, roomId, arrivalAt, departureAt }) => ({ personId, roomId, arrivalAt, departureAt })),
       // Placement projection only: no email, notes or invitation tokens.
@@ -105,6 +138,8 @@ export class CivilService implements OnApplicationBootstrap {
     const beds = Number(input.beds);
     if (!Number.isInteger(beds) || beds < 1 || beds > 8) throw new BadRequestException('Indiquez entre 1 et 8 lits.');
     if (input.bedType !== 'single' && input.bedType !== 'double') throw new BadRequestException('Type de lit invalide.');
+    const ambiance = input.ambiance ?? '';
+    if (ambiance !== '' && !CIVIL_AMBIANCES.includes(ambiance as never)) throw new BadRequestException('Ambiance invalide.');
     return {
       building: this.text(input.building, 'Bâtiment', { required: true }),
       name: this.text(input.name, 'Nom de la chambre', { required: true }),
@@ -112,12 +147,13 @@ export class CivilService implements OnApplicationBootstrap {
       bedding: this.text(input.bedding, 'Couchage'),
       bedType: input.bedType as BedType,
       beds,
+      ambiance: ambiance as CivilAmbiance,
     };
   }
 
-  private insertRoom(manager: EntityManager, input: RoomInput): Promise<CivilRoom> {
+  private async insertRoom(manager: EntityManager, input: RoomInput): Promise<CivilRoom> {
     const rooms = manager.getRepository(CivilRoomEntity);
-    return rooms.save(rooms.create(this.roomValues(input ?? {})));
+    return toRoom(await rooms.save(rooms.create(this.roomValues(input ?? {}))), []);
   }
 
   createRoomRecord(input: RoomInput): Promise<CivilRoom> {
@@ -150,10 +186,51 @@ export class CivilService implements OnApplicationBootstrap {
     return this.transaction(async manager => {
       // Occupants keep their arrival and departure; they simply have no room any more.
       await manager.getRepository(CivilStayEntity).update({ roomId }, { roomId: null });
+      await manager.getRepository(CivilRoomPhotoEntity).delete({ roomId });
       const result = await manager.getRepository(CivilRoomEntity).delete(roomId);
       if (!result.affected) throw new NotFoundException('Chambre introuvable.');
       return this.read(manager);
     });
+  }
+
+  /** Adds a JPEG, PNG or WebP photo sent as base64 (the client shrinks it first). */
+  async addPhoto(roomId: string, input: { data?: unknown }): Promise<CivilState> {
+    const encoded = input?.data;
+    if (typeof encoded !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new BadRequestException('Photo invalide.');
+    const data = Buffer.from(encoded, 'base64');
+    if (data.length > MAX_PHOTO_BYTES) throw new BadRequestException('Photo trop lourde : 700 Ko au maximum.');
+    const contentType = imageType(data);
+    if (!contentType) throw new BadRequestException('Format non pris en charge : JPEG, PNG ou WebP.');
+    return this.transaction(async manager => {
+      if (!UUID.test(roomId) || !(await manager.getRepository(CivilRoomEntity).count({ where: { id: roomId } }))) {
+        throw new NotFoundException('Chambre introuvable.');
+      }
+      const photos = manager.getRepository(CivilRoomPhotoEntity);
+      if (await photos.count({ where: { roomId } }) >= MAX_PHOTOS_PER_ROOM) {
+        throw new ConflictException(`${MAX_PHOTOS_PER_ROOM} photos au maximum par chambre.`);
+      }
+      await photos.save(photos.create({ roomId, contentType, data }));
+      return this.read(manager);
+    });
+  }
+
+  async removePhoto(roomId: string, photoId: string): Promise<CivilState> {
+    return this.transaction(async manager => {
+      const result = UUID.test(roomId) && UUID.test(photoId)
+        ? await manager.getRepository(CivilRoomPhotoEntity).delete({ id: photoId, roomId })
+        : { affected: 0 };
+      if (!result.affected) throw new NotFoundException('Photo introuvable.');
+      return this.read(manager);
+    });
+  }
+
+  async photo(photoId: string): Promise<{ contentType: string; data: Buffer }> {
+    const photo = UUID.test(photoId)
+      ? await this.venueRepository.manager.getRepository(CivilRoomPhotoEntity)
+        .findOne({ select: { contentType: true, data: true }, where: { id: photoId } })
+      : null;
+    if (!photo) throw new NotFoundException('Photo introuvable.');
+    return { contentType: photo.contentType, data: photo.data };
   }
 
   /** Updates only the fields present in the body. A person left with no room and no dates is removed. */
