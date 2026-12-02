@@ -33,6 +33,20 @@ export interface MailStatus {
   passwordLength: number;
 }
 
+export type McpTokenAccess = 'all' | 'read-only';
+
+/** An MCP token as the server describes it; the secret itself is only returned once, on creation. */
+export interface McpToken {
+  id: string;
+  label: string;
+  access: McpTokenAccess | 'custom';
+  state: 'active' | 'expired' | 'revoked';
+  createdAt: string;
+  expiresAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AdminApiService {
   private readonly http = inject(HttpClient);
@@ -67,6 +81,15 @@ export class AdminApiService {
   }
   mailStatus(): Promise<MailStatus> {
     return firstValueFrom(this.http.get<MailStatus>('/api/admin/mail/status'));
+  }
+  listMcpTokens(): Promise<McpToken[]> {
+    return firstValueFrom(this.http.get<McpToken[]>('/api/admin/mcp-tokens'));
+  }
+  createMcpToken(input: { label: string; access: McpTokenAccess; expiresInDays: number }): Promise<{ token: string; tokens: McpToken[] }> {
+    return firstValueFrom(this.http.post<{ token: string; tokens: McpToken[] }>('/api/admin/mcp-tokens', input));
+  }
+  revokeMcpToken(id: string): Promise<McpToken[]> {
+    return firstValueFrom(this.http.delete<McpToken[]>(`/api/admin/mcp-tokens/${id}`));
   }
   async saveProfile(profile: AdminProfile): Promise<AdminProfile> {
     const permissions = Object.fromEntries(profile.permissions.map(permission => [permission.section, {

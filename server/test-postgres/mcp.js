@@ -24,11 +24,13 @@ function configure() {
   const url = new URL(raw);
   assert.ok(['postgres:', 'postgresql:'].includes(url.protocol) && url.pathname === '/' + TEST_DB
     && url.hostname && url.username && !url.search && !url.hash, 'Requires a plain PostgreSQL URL for mon_mariage_test');
+  // The disabled child process creates the organizer first, so it keeps the parent's password for the login below.
+  const organizerPassword = (disabled && process.env.BOOTSTRAP_ORGANIZER_PASSWORD) || randomBytes(24).toString('hex');
   Object.assign(process.env, {
     DB_HOST: url.hostname, DB_PORT: url.port || '5432', DB_USER: decodeURIComponent(url.username),
     DB_PASSWORD: decodeURIComponent(url.password), DB_NAME: TEST_DB, DB_SSL: 'false', DB_SYNCHRONIZE: 'true',
     NODE_ENV: 'test', SMTP_HOST: '', SMTP_USER: '', SMTP_PASSWORD: '', WEDDING_DATE: '2027-07-16', TIMEZONE: 'Europe/Paris',
-    BOOTSTRAP_ORGANIZER_EMAIL: 'organisateur@example.invalid', BOOTSTRAP_ORGANIZER_PASSWORD: randomBytes(24).toString('hex'),
+    BOOTSTRAP_ORGANIZER_EMAIL: 'organisateur@example.invalid', BOOTSTRAP_ORGANIZER_PASSWORD: organizerPassword,
     SESSION_SECRET: randomBytes(32).toString('hex'), MCP_TOKEN_PEPPER: randomBytes(32).toString('hex'),
     MCP_ENABLED: String(!disabled), MCP_READ_ONLY: 'false', MCP_TOOLSETS: '', MCP_BOOTSTRAP_TOKEN_SHA256: '',
   });
@@ -194,6 +196,36 @@ async function placements(housing, seating, people) {
   return { booked: booked.person_id, house: house.id, table: table.id };
 }
 
+// The administration creates and revokes tokens over the organizer's session, like the web page does.
+async function adminTokens(url, secrets) {
+  const route = path => new URL(path, url);
+  assert.equal((await fetch(route('/api/admin/mcp-tokens'))).status, 401, 'Token administration requires a session');
+  const login = await fetch(route('/api/auth/login'), { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: process.env.BOOTSTRAP_ORGANIZER_EMAIL, password: process.env.BOOTSTRAP_ORGANIZER_PASSWORD }) });
+  assert.ok(login.ok, 'Organizer login');
+  const { csrfToken } = await login.json();
+  const cookie = login.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  const headers = { cookie, 'x-csrf-token': csrfToken, 'content-type': 'application/json' };
+  const created = await fetch(route('/api/admin/mcp-tokens'), { method: 'POST', headers,
+    body: JSON.stringify({ label: 'Agent admin', access: 'read-only', expiresInDays: 30 }) });
+  assert.equal(created.status, 201);
+  const { token, tokens } = await created.json();
+  secrets.push(token);
+  const row = tokens.find(item => item.label === 'Agent admin');
+  assert.deepEqual([row.access, row.state], ['read-only', 'active']);
+  assert.ok(!JSON.stringify(tokens).includes('tokenHash'), 'Token list hides hashes');
+  const sdk = createClient(url, token);
+  try {
+    await sdk.connect();
+    const names = (await sdk.client.listTools()).tools.map(tool => tool.name);
+    assert.ok(names.includes('todos_list') && !names.includes('todos_create_group'), 'Read-only token lists read tools only');
+  } finally { await sdk.client.close(); }
+  const revoked = await fetch(route('/api/admin/mcp-tokens/' + row.id), { method: 'DELETE', headers });
+  assert.equal(revoked.status, 200);
+  assert.equal((await revoked.json()).find(item => item.id === row.id).state, 'revoked');
+  await expectHttpError(url, token, 401);
+}
+
 async function run(app, url) {
   const db = app.get(DataSource);
   const tokens = app.get(McpTokensService);
@@ -228,6 +260,7 @@ async function run(app, url) {
       assert.equal(response.status, 405);
       assert.equal(response.headers.get('allow'), 'POST');
     }
+    await adminTokens(url, secrets);
     const reader = await connect('todos:view');
     assert.deepEqual((await reader.listTools()).tools.map(tool => tool.name).sort(), ['mcp_whoami', 'todos_list']);
     await expectToolError(reader, 'todos_create_group', { title: 'Interdit' }, /droit manquant/i);
@@ -281,7 +314,8 @@ async function run(app, url) {
     await expectToolError(guests, 'guests_get', { guest_id: guest.id }, /introuvable/i);
 
     const audit = await db.getRepository('McpAuditLogEntity').find();
-    assert.equal(audit.filter(row => row.tokenId === null && row.status === 'refused').length, 4);
+    // Four rejected tokens up front, then the token revoked from the administration.
+    assert.equal(audit.filter(row => row.tokenId === null && row.status === 'refused').length, 5);
     assert.equal(audit.filter(row => row.tool === 'todos_create_group' && row.status === 'refused').length, 1);
     assert.ok(audit.some(row => row.tool === 'housing_bulk_assign' && row.status === 'error'));
     const writes = audit.filter(row => row.tool === 'vendors_create' && row.status === 'ok');
@@ -298,10 +332,13 @@ async function main() {
   if (!disabled) await prepareDatabase(testUrl);
   const { app, url } = await startApp();
   try {
-    if (disabled) await expectHttpError(url, null, 404);
+    if (disabled) {
+      await expectHttpError(url, null, 404);
+      assert.equal((await fetch(new URL('/api/admin/mcp-tokens', url))).status, 404, 'Token administration is off with MCP');
+    }
     else {
       await run(app, url);
-      console.log('PostgreSQL MCP — migration, HTTP SDK, permissions, CRUD, confirmations, concurrency, rollback and audit passed');
+      console.log('PostgreSQL MCP — migration, HTTP SDK, token administration, permissions, CRUD, confirmations, concurrency, rollback and audit passed');
     }
   } finally { await app.close(); }
 }

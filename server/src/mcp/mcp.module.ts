@@ -20,6 +20,7 @@ import { McpIdempotencyService } from './mcp-idempotency.service';
 import { McpRateLimitService } from './mcp-rate-limit.service';
 import { McpServerFactory } from './mcp-server.factory';
 import { McpTokenGuard } from './mcp-token.guard';
+import { McpTokensAdminController } from './mcp-tokens-admin.controller';
 import { McpTokensService } from './mcp-tokens.service';
 import { McpConfigService } from './mcp.config';
 import { McpController } from './mcp.controller';
@@ -39,7 +40,7 @@ import { McpController } from './mcp.controller';
     FinalWeeksModule,
     DashboardModule,
   ],
-  controllers: [McpController],
+  controllers: [McpController, McpTokensAdminController],
   providers: [
     McpConfigService,
     McpTokensService,

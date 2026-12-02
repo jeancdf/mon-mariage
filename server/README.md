@@ -96,7 +96,13 @@ peuvent être rejoués.
 
 Un jeton vaut `mmcp_` suivi de 43 caractères. Seule son empreinte HMAC est stockée :
 il n'est affiché qu'une fois. Il est rattaché au compte organisateur et dure 90 jours au plus.
-Les commandes exigent `MCP_ENABLED=true` :
+
+Le plus simple : la section « Jetons MCP » de la page Administration crée un jeton par assistant
+(lecture et écriture ou lecture seule, 30, 60 ou 90 jours), l'affiche une fois avec la configuration
+du client, liste les jetons et les révoque. Elle n'existe que si le MCP est activé
+(`GET|POST /api/admin/mcp-tokens`, `DELETE /api/admin/mcp-tokens/:id`, organisateurs seulement).
+
+En ligne de commande, les commandes exigent aussi `MCP_ENABLED=true` :
 
 ```bash
 docker compose --project-name mon-mariage --env-file .env.production -f docker-compose.prod.yml \

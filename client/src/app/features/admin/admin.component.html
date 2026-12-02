@@ -199,6 +199,122 @@
       }
     </div>
 
+    <article class="panel admin-section mcp-tokens" aria-labelledby="mcp-tokens-title">
+      <header>
+        <div>
+          <h2 id="mcp-tokens-title">Jetons MCP</h2>
+        </div>
+      </header>
+      @switch (mcpState()) {
+        @case ('loading') {
+          <p class="muted">Chargement…</p>
+        }
+        @case ('disabled') {
+          <p class="muted">Le MCP n’est pas activé sur ce serveur.</p>
+        }
+        @case ('error') {
+          <p class="form-error" role="alert">Impossible de charger les jetons MCP.</p>
+          <button class="btn secondary small" type="button" (click)="loadMcpTokens()">Réessayer</button>
+        }
+        @default {
+          <p class="muted mcp-intro">
+            Donnez à chaque assistant IA son propre jeton : vous pourrez en révoquer un sans couper les autres.
+            Un jeton ouvre les données du mariage comme votre compte, gardez-le secret.
+          </p>
+          <p class="mcp-endpoint">Adresse du serveur : <code>{{ mcpEndpoint }}</code></p>
+
+          @if (mcpCreated(); as created) {
+            <div class="mcp-created" role="status">
+              <p><strong>Jeton « {{ created.label }} » créé.</strong> Copiez-le maintenant : il ne sera plus affiché.</p>
+              <div class="field">
+                <span id="mcp-new-token-label">Jeton</span>
+                <div class="mcp-copy-row">
+                  <input readonly aria-labelledby="mcp-new-token-label" [value]="created.token" (click)="$any($event.target).select()" />
+                  <button class="btn secondary small" type="button" (click)="copy(created.token, 'Jeton copié.')">Copier</button>
+                </div>
+              </div>
+              <label class="field">
+                <span>Configuration du client MCP</span>
+                <textarea readonly rows="11" [value]="created.config" (click)="$any($event.target).select()"></textarea>
+              </label>
+              <div class="mcp-created-actions">
+                <button class="btn secondary small" type="button" (click)="copy(created.config, 'Configuration copiée.')">Copier la configuration</button>
+                <button class="btn primary small" type="button" (click)="mcpCreated.set(null)">J’ai copié</button>
+              </div>
+            </div>
+          }
+
+          <div class="mcp-form">
+            <label class="field">
+              <span>Nom de l’assistant</span>
+              <input [(ngModel)]="mcpLabel" name="mcpLabel" maxlength="120" autocomplete="off" placeholder="Claude sur mon ordinateur" (keydown.enter)="createMcpToken()" />
+            </label>
+            <label class="field">
+              <span>Accès</span>
+              <select [(ngModel)]="mcpAccess" name="mcpAccess">
+                <option value="all">Lecture et écriture</option>
+                <option value="read-only">Lecture seule</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Validité</span>
+              <select [(ngModel)]="mcpDays" name="mcpDays">
+                @for (days of mcpValidityOptions; track days) {
+                  <option [ngValue]="days">{{ days }} jours</option>
+                }
+              </select>
+            </label>
+            <button class="btn primary" type="button" [disabled]="!mcpLabel.trim() || mcpBusy()" (click)="createMcpToken()">
+              {{ mcpBusy() ? 'Création…' : 'Créer un jeton' }}
+            </button>
+          </div>
+
+          @if (activeMcpTokens().length) {
+            <ul class="mcp-token-list">
+              @for (token of activeMcpTokens(); track token.id) {
+                <li class="mcp-token">
+                  <div>
+                    <strong>{{ token.label }}</strong>
+                    <span class="badge confirmed">{{ mcpStateLabel(token) }}</span>
+                    <span class="badge">{{ mcpAccessLabel(token) }}</span>
+                    <p class="muted">
+                      Créé le {{ token.createdAt | date:'dd/MM/yyyy' }} · expire le {{ token.expiresAt | date:'dd/MM/yyyy' }} ·
+                      {{ token.lastUsedAt ? 'utilisé le ' + (token.lastUsedAt | date:'dd/MM/yyyy à HH:mm') : 'jamais utilisé' }}
+                    </p>
+                  </div>
+                  <button class="btn danger small" type="button" (click)="requestRevokeMcpToken(token)">Révoquer</button>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="muted">Aucun jeton actif.</p>
+          }
+
+          @if (inactiveMcpTokens().length) {
+            <details class="mcp-inactive">
+              <summary>Jetons révoqués ou expirés ({{ inactiveMcpTokens().length }})</summary>
+              <ul class="mcp-token-list">
+                @for (token of inactiveMcpTokens(); track token.id) {
+                  <li class="mcp-token">
+                    <div>
+                      <strong>{{ token.label }}</strong>
+                      <span class="badge" [class.declined]="token.state === 'revoked'">{{ mcpStateLabel(token) }}</span>
+                      <p class="muted">
+                        {{ token.state === 'revoked'
+                          ? 'Révoqué le ' + (token.revokedAt | date:'dd/MM/yyyy')
+                          : 'Expiré le ' + (token.expiresAt | date:'dd/MM/yyyy') }}
+                        · {{ token.lastUsedAt ? 'utilisé pour la dernière fois le ' + (token.lastUsedAt | date:'dd/MM/yyyy') : 'jamais utilisé' }}
+                      </p>
+                    </div>
+                  </li>
+                }
+              </ul>
+            </details>
+          }
+        }
+      }
+    </article>
+
     <article class="panel password-panel">
       <div>
         <h2>Changer mon mot de passe</h2>
@@ -233,6 +349,17 @@
         (cancel)="cancelAccountAction()"
         (confirm)="confirmAccountAction()" />
     }
+  }
+
+  @if (mcpTokenPendingRevoke; as token) {
+    <app-confirm-dialog
+      title="Révoquer ce jeton ?"
+      [message]="'L’assistant « ' + token.label + ' » ne pourra plus se connecter.'"
+      details="Les autres jetons continuent de fonctionner. Cette action est définitive."
+      confirmLabel="Révoquer le jeton"
+      titleId="confirm-revoke-mcp-token-title"
+      (cancel)="cancelRevokeMcpToken()"
+      (confirm)="confirmRevokeMcpToken()" />
   }
 
 </section>

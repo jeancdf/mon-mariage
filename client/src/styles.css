@@ -3200,6 +3200,120 @@ textarea {
   margin-bottom: 8px;
 }
 
+.mcp-tokens .mcp-intro {
+  max-width: 68ch;
+  margin: 8px 0 6px;
+}
+
+.mcp-tokens .mcp-endpoint {
+  margin: 0 0 16px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.mcp-endpoint code,
+.mcp-created input,
+.mcp-created textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.mcp-created {
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--highlight) 45%, var(--border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--highlight) 8%, var(--surface));
+}
+
+.mcp-created > p {
+  margin: 0 0 12px;
+}
+
+.mcp-copy-row {
+  display: flex;
+  gap: 8px;
+}
+
+.mcp-copy-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.mcp-created-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.mcp-form {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.mcp-form .field {
+  margin-bottom: 0;
+}
+
+.mcp-token-list {
+  margin: 8px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+}
+
+.mcp-token {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.mcp-token > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mcp-token p {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12px;
+}
+
+.mcp-inactive {
+  margin-top: 14px;
+}
+
+.mcp-inactive summary {
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+@media (max-width: 700px) {
+  .mcp-form {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .mcp-form .field:first-child,
+  .mcp-form .btn {
+    grid-column: 1 / -1;
+  }
+
+  .mcp-token {
+    align-items: flex-start;
+  }
+}
+
 @media (max-width: 960px) {
   .final-weeks-summary {
     grid-template-columns: repeat(2, 1fr);

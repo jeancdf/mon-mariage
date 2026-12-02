@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { AdminAccount, AdminProfile } from '../data/admin-api.service';
+import { AdminAccount, AdminProfile, McpToken, McpTokenAccess } from '../data/admin-api.service';
 import { DashboardSummary } from '../data/dashboard-api.service';
 import {
   FinalWeeksHub, FinalWeeksPerson, FinalWeeksTask, MealKind, TaskPayload,
@@ -17,6 +17,20 @@ const MEAL_KINDS: MealKind[] = ['breakfast', 'lunch', 'dinner'];
 const DEFAULT_TASK_DURATION = 60 * 60 * 1000;
 
 const newId = (): string => Math.random().toString(36).slice(2, 11);
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Two sample MCP tokens, so the administration shows an active one and a revoked one. */
+const demoMcpTokens = (): McpToken[] => {
+  const now = Date.now();
+  const at = (days: number) => new Date(now + days * DAY_MS).toISOString();
+  return [
+    { id: newId(), label: 'Claude sur mon ordinateur', access: 'all', state: 'active',
+      createdAt: at(-12), expiresAt: at(78), lastUsedAt: at(-1), revokedAt: null },
+    { id: newId(), label: 'Ancien assistant', access: 'read-only', state: 'revoked',
+      createdAt: at(-40), expiresAt: at(50), lastUsedAt: at(-30), revokedAt: at(-20) },
+  ];
+};
 
 const localDate = (date: Date): string => {
   const month = `${date.getMonth() + 1}`.padStart(2, '0');
@@ -47,6 +61,7 @@ export class DemoBackendService {
   private data: DemoDataset = createDemoDataset();
   private nightAssignments = this.initialNightAssignments();
   private housingStays: Record<string, { arrivalDate: string; departureDate: string }> = {};
+  private mcpTokens = demoMcpTokens();
 
   private initialNightAssignments(): HousingCalendar['assignments'] {
     return this.data.houses.flatMap(house => house.rooms.flatMap(room => room.guestIds.map(guestId => ({ guestId, roomId: room.id, night: this.data.eventConfig.weddingDate }))));
@@ -56,6 +71,7 @@ export class DemoBackendService {
     this.data = createDemoDataset();
     this.nightAssignments = this.initialNightAssignments();
     this.housingStays = {};
+    this.mcpTokens = demoMcpTokens();
   }
 
   hasRsvpToken(token: string): boolean {
@@ -936,6 +952,7 @@ export class DemoBackendService {
 
   // ── Admin ─────────────────────────────────────────────────────────
   private admin(method: string, rest: string[], body: unknown): unknown {
+    if (rest[0] === 'mcp-tokens') return this.adminMcpTokens(method, rest, body);
     if (rest[0] === 'mail') {
       if (method === 'GET' && rest[1] === 'status') {
         return {
@@ -1045,6 +1062,42 @@ export class DemoBackendService {
       }
     }
 
+    throw new DemoHttpError(404, `Route administration inconnue : ${method} ${rest.join('/')}`);
+  }
+
+  /** Mirrors the MCP token endpoints; demo tokens look real but open nothing. */
+  private adminMcpTokens(method: string, rest: string[], body: unknown): unknown {
+    if (method === 'GET' && rest.length === 1) return this.mcpTokens;
+    if (method === 'POST' && rest.length === 1) {
+      const payload = (body ?? {}) as { label?: string; access?: McpTokenAccess; expiresInDays?: number };
+      const label = String(payload.label ?? '').trim().slice(0, 120);
+      if (!label) throw new DemoHttpError(400, 'Un libellé est obligatoire.');
+      if (payload.access !== 'all' && payload.access !== 'read-only') {
+        throw new DemoHttpError(400, 'Accès inconnu : lecture et écriture, ou lecture seule.');
+      }
+      const days = payload.expiresInDays ?? 90;
+      if (!Number.isInteger(days) || days < 1 || days > 90) {
+        throw new DemoHttpError(400, 'La durée de validité doit être comprise entre 1 et 90 jours.');
+      }
+      const bytes = crypto.getRandomValues(new Uint8Array(32));
+      const token = `mmcp_${btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+      const now = Date.now();
+      this.mcpTokens = [{
+        id: newId(), label, access: payload.access, state: 'active',
+        createdAt: new Date(now).toISOString(), expiresAt: new Date(now + days * DAY_MS).toISOString(),
+        lastUsedAt: null, revokedAt: null,
+      }, ...this.mcpTokens];
+      return { token, tokens: this.mcpTokens };
+    }
+    if (method === 'DELETE' && rest.length === 2) {
+      const existing = this.find(this.mcpTokens, rest[1], 'Jeton introuvable.');
+      if (!existing.revokedAt) {
+        this.mcpTokens = this.mcpTokens.map(token => token.id === existing.id
+          ? { ...token, state: 'revoked', revokedAt: new Date().toISOString() }
+          : token);
+      }
+      return this.mcpTokens;
+    }
     throw new DemoHttpError(404, `Route administration inconnue : ${method} ${rest.join('/')}`);
   }
 

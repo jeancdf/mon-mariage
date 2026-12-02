@@ -1,9 +1,12 @@
-import { DatePipe } from '@angular/common';
+import { DOCUMENT, DatePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../auth/auth.service';
-import { AdminAccount, AdminApiService, AdminProfile, MailStatus } from '../../data/admin-api.service';
+import {
+  AdminAccount, AdminApiService, AdminProfile, MailStatus, McpToken, McpTokenAccess,
+} from '../../data/admin-api.service';
 import { WeddingStore } from '../../data/store';
 import { Guest } from '../../data/types';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog.component';
@@ -40,6 +43,19 @@ export class AdminComponent {
   partnerPassword = '';
   partnerPasswordConfirm = '';
 
+  readonly mcpEndpoint = `${inject(DOCUMENT).location.origin}/api/mcp`;
+  readonly mcpTokens = signal<McpToken[]>([]);
+  readonly mcpState = signal<'loading' | 'ready' | 'disabled' | 'error'>('loading');
+  readonly mcpBusy = signal(false);
+  readonly mcpCreated = signal<{ label: string; token: string; config: string } | null>(null);
+  readonly activeMcpTokens = computed(() => this.mcpTokens().filter(token => token.state === 'active'));
+  readonly inactiveMcpTokens = computed(() => this.mcpTokens().filter(token => token.state !== 'active'));
+  readonly mcpValidityOptions = [30, 60, 90];
+  mcpLabel = '';
+  mcpAccess: McpTokenAccess = 'all';
+  mcpDays = 90;
+  mcpTokenPendingRevoke: McpToken | null = null;
+
   profileLabel(account: AdminAccount): string {
     if (account.isOrganizer) return 'Organisateur';
     return this.profiles().find(profile => profile.key === account.profileKey)?.name ?? account.profileKey;
@@ -55,6 +71,7 @@ export class AdminComponent {
   constructor() {
     void this.reload();
     void this.loadMailStatus();
+    void this.loadMcpTokens();
   }
 
   canCreatePartner(): boolean {
@@ -237,6 +254,75 @@ export class AdminComponent {
     } finally {
       this.mailTestPending.set(false);
     }
+  }
+
+  async loadMcpTokens(): Promise<void> {
+    try {
+      this.mcpTokens.set(await this.api.listMcpTokens());
+      this.mcpState.set('ready');
+    } catch (error: unknown) {
+      this.mcpState.set(error instanceof HttpErrorResponse && error.status === 404 ? 'disabled' : 'error');
+    }
+  }
+
+  mcpAccessLabel(token: McpToken): string {
+    if (token.access === 'all') return 'Lecture et écriture';
+    if (token.access === 'read-only') return 'Lecture seule';
+    return 'Accès personnalisé';
+  }
+
+  mcpStateLabel(token: McpToken): string {
+    return token.state === 'revoked' ? 'Révoqué' : token.state === 'expired' ? 'Expiré' : 'Actif';
+  }
+
+  async createMcpToken(): Promise<void> {
+    const label = this.mcpLabel.trim();
+    if (!label || this.mcpBusy()) return;
+    this.mcpBusy.set(true);
+    try {
+      const { token, tokens } = await this.api.createMcpToken({ label, access: this.mcpAccess, expiresInDays: this.mcpDays });
+      this.mcpTokens.set(tokens);
+      this.mcpCreated.set({ label, token, config: this.mcpClientConfig(token) });
+      this.mcpLabel = '';
+    } catch (error: unknown) {
+      this.toast.error(this.messageOf(error, 'Impossible de créer ce jeton.'));
+    } finally {
+      this.mcpBusy.set(false);
+    }
+  }
+
+  async copy(text: string, success: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+      this.toast.success(success);
+    } catch {
+      this.toast.error('Copie impossible : sélectionnez le texte et copiez-le à la main.');
+    }
+  }
+
+  requestRevokeMcpToken(token: McpToken): void {
+    this.mcpTokenPendingRevoke = token;
+  }
+
+  cancelRevokeMcpToken(): void {
+    this.mcpTokenPendingRevoke = null;
+  }
+
+  async confirmRevokeMcpToken(): Promise<void> {
+    const token = this.mcpTokenPendingRevoke;
+    if (!token) return;
+    this.mcpTokenPendingRevoke = null;
+    try {
+      this.mcpTokens.set(await this.api.revokeMcpToken(token.id));
+      this.toast.success(`Jeton « ${token.label} » révoqué.`);
+    } catch (error: unknown) {
+      this.toast.error(this.messageOf(error, 'Impossible de révoquer ce jeton.'));
+    }
+  }
+
+  private mcpClientConfig(token: string): string {
+    const server = { type: 'http', url: this.mcpEndpoint, headers: { Authorization: `Bearer ${token}` } };
+    return JSON.stringify({ mcpServers: { 'mon-mariage': server } }, null, 2);
   }
 
   async changePassword(): Promise<void> {
