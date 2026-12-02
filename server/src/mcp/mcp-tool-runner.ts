@@ -1,6 +1,8 @@
 import { HttpException } from '@nestjs/common';
 import { z } from 'zod';
 import { CONFIRMATION_VALIDITY_MS, canonicalArgsHash, signConfirmation, verifyConfirmation } from './mcp-crypto';
+import type { McpIdempotencyService } from './mcp-idempotency.service';
+import { redactString } from './mcp-redact';
 import { McpToolError } from './tools/tool-helpers';
 import type { McpCallContext, McpToolDefinition, McpToolset } from './tools/tool.types';
 
@@ -27,10 +29,7 @@ export interface McpToolRunnerOptions {
   tools: McpToolDefinition[];
   config: { toolsets: McpToolset[]; readOnly: boolean; pepper: string };
   audit: { record(entry: McpAuditEntry): Promise<void> | void };
-  idempotency: {
-    find(tokenId: string, tool: string, key: string): Promise<{ argsHash: string; response: unknown } | null>;
-    save(tokenId: string, tool: string, key: string, argsHash: string, response: unknown): Promise<void>;
-  };
+  idempotency: Pick<McpIdempotencyService, 'claim' | 'complete' | 'release'>;
   logger?: { error(message: string): void };
   now?: () => number;
 }
@@ -71,7 +70,7 @@ export class McpToolRunner {
 
   async callTool(ctx: McpCallContext, name: string, rawArgs: unknown): Promise<McpToolResult> {
     const started = this.now();
-    let auditedArgs: unknown = rawArgs ?? {};
+    let auditedArgs: unknown = {};
     const finish = async (status: McpAuditEntry['status'], body: unknown, isError: boolean, error?: string): Promise<McpToolResult> => {
       await this.options.audit.record({
         tokenId: ctx.token.id,
@@ -91,34 +90,23 @@ export class McpToolRunner {
     const refuse = (message: string) => finish('refused', message, true, message);
 
     const tool = this.byName.get(name);
-    if (!tool || !this.isEnabled(tool)) return refuse(`Outil inconnu ou désactivé : ${name}.`);
+    if (!tool || !this.isEnabled(tool)) return refuse(`Outil inconnu ou désactivé : ${redactString(name)}.`);
     if (!this.isAllowedMode(tool)) return refuse('Serveur MCP en lecture seule.');
     const missing = this.missingAccess(tool, ctx);
     if (missing) return refuse(`Droit manquant : ${missing}.`);
 
     const parsed = this.schemas.get(name)!.safeParse(rawArgs ?? {});
     if (!parsed.success) {
-      const message = `Paramètres invalides : ${parsed.error.issues
-        .map(issue => `${issue.path.join('.') || 'racine'}: ${issue.message}`).join('; ')}`;
+      const message = redactString(`Paramètres invalides : ${parsed.error.issues
+        .map(issue => `${issue.path.join('.') || 'racine'}: ${issue.code === 'unrecognized_keys' ? 'champ inconnu' : issue.message}`).join('; ')}`);
       return finish('error', message, true, message);
     }
     const args = parsed.data as Record<string, unknown>;
     auditedArgs = args;
     const argsHash = canonicalArgsHash(args);
 
+    let claimId: string | undefined;
     try {
-      const idempotencyKey = tool.idempotencyKey ? (args.idempotency_key as string | undefined) : undefined;
-      if (idempotencyKey) {
-        const stored = await this.options.idempotency.find(ctx.token.id, name, idempotencyKey);
-        if (stored) {
-          if (stored.argsHash !== argsHash) return refuse("Clé d'idempotence déjà utilisée avec d'autres paramètres.");
-          const replay = stored.response && typeof stored.response === 'object' && !Array.isArray(stored.response)
-            ? { ...(stored.response as Record<string, unknown>), idempotent_replay: true }
-            : { result: stored.response, idempotent_replay: true };
-          return finish('ok', replay, false);
-        }
-      }
-
       if (tool.mode === 'D' && (tool.needsConfirmation?.(args) ?? true)) {
         const confirmation = args.confirmation_token as string | undefined;
         if (!confirmation) {
@@ -139,13 +127,34 @@ export class McpToolRunner {
         }
       }
 
+      const key =tool.idempotencyKey ? args.idempotency_key as string | undefined : undefined;
+      if (key) {
+        const claim = await this.options.idempotency.claim(ctx.token.id, name, key, argsHash);
+        if (claim.state === 'conflict') return refuse("Clé d'idempotence déjà utilisée avec d'autres paramètres.");
+        if (claim.state === 'pending') return refuse("Appel en cours ou résultat indéterminé. Réessayez avec la même clé et vérifiez les données avant toute nouvelle écriture.");
+        if (claim.state === 'replay') {
+          const response = claim.response;
+          const replay = response && typeof response === 'object' && !Array.isArray(response)
+            ? { ...response, idempotent_replay: true }
+            : { result: response, idempotent_replay: true };
+          return finish('ok', replay, false);
+        }
+        claimId = claim.id;
+      }
+
       const result = await tool.handler(args, ctx);
-      if (idempotencyKey) await this.options.idempotency.save(ctx.token.id, name, idempotencyKey, argsHash, result);
+      if (claimId) await this.options.idempotency.complete(claimId, result);
       return finish('ok', result ?? { ok: true }, false);
     } catch (error) {
-      const message = this.errorMessage(error);
+      // A refusal by the service wrote nothing: free the key. Unknown failures keep it reserved.
+      if (claimId && this.isRefusal(error)) await this.options.idempotency.release(claimId);
+      const message = this.errorMessage(error, tool.name);
       return finish('error', message, true, message);
     }
+  }
+
+  private isRefusal(error: unknown): boolean {
+    return error instanceof McpToolError || (error instanceof HttpException && error.getStatus() < 500);
   }
 
   private isEnabled(tool: McpToolDefinition): boolean {
@@ -167,15 +176,18 @@ export class McpToolRunner {
     return null;
   }
 
-  private errorMessage(error: unknown): string {
-    if (error instanceof McpToolError) return error.message;
-    if (error instanceof HttpException) {
+  private errorMessage(error: unknown, tool: string): string {
+    if (error instanceof McpToolError) return redactString(error.message);
+    if (error instanceof HttpException && error.getStatus() < 500) {
       const response = error.getResponse();
       const message = typeof response === 'string' ? response : (response as { message?: string | string[] }).message;
-      if (Array.isArray(message)) return message.join(' ');
-      return message || error.message;
+      return redactString(Array.isArray(message) ? message.join(' ') : message || error.message);
     }
-    this.options.logger?.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
+    // Keep the code location for debugging, but redact the message: it may quote SQL parameters.
+    const detail = error instanceof Error
+      ? `${error.name}: ${redactString(error.message)}\n${error.stack?.split('\n').slice(1).join('\n') ?? ''}`
+      : redactString(String(error));
+    this.options.logger?.error(`Erreur interne lors de l'appel MCP à ${tool} : ${detail}`);
     return INTERNAL_ERROR;
   }
 }

@@ -16,7 +16,6 @@ import { AuthModule } from './auth/auth.module';
 import { EventConfigModule } from './event-config/event-config.module';
 import { FinalWeeksModule } from './final-weeks/final-weeks.module';
 import { PublicModule } from './public/public.module';
-import { McpModule } from './mcp/mcp.module';
 
 @Module({
   imports: [
@@ -51,7 +50,11 @@ import { McpModule } from './mcp/mcp.module';
     VendorsModule,
     DashboardModule,
     PlannerModule,
-    McpModule,
+    // forFeature registers entities as soon as the module is evaluated.
+    // Keep them out of TypeORM synchronization when the endpoint is disabled.
+    ...(process.env.MCP_ENABLED === 'true'
+      ? [import('./mcp/mcp.module.js').then(({ McpModule }) => ({ module: McpModule }))]
+      : []),
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -24,8 +24,10 @@ const makeEnv = ({ toolsets = ['guests', 'budget'], readOnly = false, scopes = '
     },
     {
       name: 'guests_add', title: 'Ajout', description: 'Ajout', toolset: 'guests', mode: 'W',
-      access: [{ section: 'guests', level: 'edit' }], input: z.object({ name: z.string() }), idempotencyKey: true,
-      handler: async ({ name }, ctx) => {
+      access: [{ section: 'guests', level: 'edit' }], input: z.object({ name: z.string(), fail: z.enum(['tool', 'other']).optional() }), idempotencyKey: true,
+      handler: async ({ name, fail }, ctx) => {
+        if (fail === 'tool') throw new McpToolError('Refusé par le service.');
+        if (fail === 'other') throw new Error('connexion perdue');
         calls.write += 1;
         ctx.audit.entityIds.push('g1');
         ctx.audit.after = { name, inviteToken: 'LEAK-ME' };
@@ -58,8 +60,15 @@ const makeEnv = ({ toolsets = ['guests', 'budget'], readOnly = false, scopes = '
     config: { toolsets, readOnly, pepper: PEPPER },
     audit: { record: async entry => { auditRows.push(entry); } },
     idempotency: {
-      find: async (tokenId, tool, key) => idem.get(`${tokenId}|${tool}|${key}`) ?? null,
-      save: async (tokenId, tool, key, argsHash, response) => { idem.set(`${tokenId}|${tool}|${key}`, { argsHash, response }); },
+      claim: async (tokenId, tool, key, argsHash) => {
+        const id = `${tokenId}|${tool}|${key}`;
+        const row = idem.get(id);
+        if (!row) { idem.set(id, { argsHash, response: null }); return { state: 'claimed', id }; }
+        if (row.argsHash !== argsHash) return { state: 'conflict' };
+        return row.response === null ? { state: 'pending' } : { state: 'replay', response: row.response };
+      },
+      complete: async (id, response) => { idem.get(id).response = response; },
+      release: async id => { if (idem.get(id)?.response === null) idem.delete(id); },
     },
     logger: { error: message => logged.push(message) },
     now,
@@ -191,6 +200,18 @@ describe('mcp runner calls', () => {
     const clash = await env.runner.callTool(env.ctxFor(), 'guests_add', { name: 'Autre', idempotency_key: 'key-12345678' });
     assert.equal(clash.isError, true);
     assert.match(text(clash), /Clé d'idempotence déjà utilisée/);
+    assert.equal(env.calls.write, 1);
+  });
+
+  it('frees an idempotency key after a refusal and keeps it after an unknown failure', async () => {
+    const env = makeEnv();
+    const refused = await env.runner.callTool(env.ctxFor(), 'guests_add', { name: 'Zoé', fail: 'tool', idempotency_key: 'key-refused' });
+    assert.equal(text(refused), 'Refusé par le service.');
+    const retried = await env.runner.callTool(env.ctxFor(), 'guests_add', { name: 'Zoé', idempotency_key: 'key-refused' });
+    assert.equal(retried.isError, undefined);
+    const unknown = { name: 'Zoé', fail: 'other', idempotency_key: 'key-unknown' };
+    await env.runner.callTool(env.ctxFor(), 'guests_add', unknown);
+    assert.match(text(await env.runner.callTool(env.ctxFor(), 'guests_add', unknown)), /résultat indéterminé/);
     assert.equal(env.calls.write, 1);
   });
 

@@ -14,6 +14,12 @@ export const parseArgs = (argv: string[]): Record<string, string> => {
 export const runCli = async (
   action: (args: Record<string, string>, app: INestApplicationContext) => Promise<void>,
 ): Promise<void> => {
+  // AppModule loads McpModule only when the endpoint is enabled.
+  if (process.env.MCP_ENABLED !== 'true') {
+    console.error('MCP_ENABLED=true est requis pour gérer les jetons MCP.');
+    process.exitCode = 1;
+    return;
+  }
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'] });
   try {
     await action(parseArgs(process.argv.slice(2)), app);
