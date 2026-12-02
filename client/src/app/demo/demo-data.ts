@@ -128,6 +128,8 @@ const buildCivil = (): Omit<CivilState, 'people'> => ({
   venue: {
     name: 'Moulin de la Sablière',
     address: '12 chemin du Moulin, 21000 Dijon',
+    startsOn: shiftDays(CIVIL_DAY, -1),
+    endsOn: shiftDays(CIVIL_DAY, 1),
     notes: 'Deux maisons et deux roulottes, linge fourni.\nArrivée à partir de 16 h, départ avant 11 h.\nParking dans la cour, clés remises par le gardien.',
   },
   rooms: [

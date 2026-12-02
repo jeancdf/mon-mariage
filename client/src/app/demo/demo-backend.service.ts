@@ -334,7 +334,12 @@ export class DemoBackendService {
       const patch = body as Partial<CivilState['venue']>;
       const name = `${patch.name ?? civil.venue.name}`.trim();
       if (!name) throw new DemoHttpError(400, 'Nom du lieu : champ obligatoire.');
-      civil.venue = { name, address: `${patch.address ?? civil.venue.address}`.trim(), notes: `${patch.notes ?? civil.venue.notes}`.trim() };
+      const startsOn = `${patch.startsOn ?? civil.venue.startsOn}`;
+      const endsOn = `${patch.endsOn ?? civil.venue.endsOn}`;
+      if (startsOn && endsOn && endsOn < startsOn) throw new DemoHttpError(400, 'La fin du séjour doit être le jour du début ou après.');
+      civil.venue = {
+        name, address: `${patch.address ?? civil.venue.address}`.trim(), notes: `${patch.notes ?? civil.venue.notes}`.trim(), startsOn, endsOn,
+      };
       return this.civilState();
     }
     if (rest[0] === 'rooms') {

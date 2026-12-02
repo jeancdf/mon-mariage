@@ -33,9 +33,14 @@
           <div class="civil-venue-form">
             <label class="field"><span>Nom du lieu</span><input appAutofocus [(ngModel)]="venueForm.name" maxlength="200" /></label>
             <label class="field"><span>Adresse</span><input [(ngModel)]="venueForm.address" maxlength="500" /></label>
+            <div class="civil-venue-dates-fields">
+              <label class="field"><span>Premier jour</span><input type="date" [(ngModel)]="venueForm.startsOn" /></label>
+              <label class="field"><span>Dernier jour</span><input type="date" [(ngModel)]="venueForm.endsOn" [min]="venueForm.startsOn" /></label>
+            </div>
+            @if (venueDatesInvalid()) { <p class="field-error">Le dernier jour doit être le premier jour ou après.</p> }
             <label class="field"><span>Informations pratiques</span><textarea rows="7" [(ngModel)]="venueForm.notes" maxlength="5000"></textarea></label>
             <div class="stay-actions">
-              <button class="btn primary" type="button" [disabled]="saving() || uploading() || !venueForm.name.trim()" (click)="saveVenue()">{{ saving() ? 'Enregistrement…' : 'Enregistrer' }}</button>
+              <button class="btn primary" type="button" [disabled]="saving() || uploading() || !venueForm.name.trim() || venueDatesInvalid()" (click)="saveVenue()">{{ saving() ? 'Enregistrement…' : 'Enregistrer' }}</button>
               <button class="btn secondary" type="button" [disabled]="saving() || uploading()" (click)="editingVenue = false">Annuler</button>
             </div>
           </div>
@@ -46,6 +51,7 @@
               <button class="icon-button" type="button" aria-label="Modifier le lieu" (click)="startEditingVenue()"><app-icon name="edit" /></button>
             }
           </header>
+          @if (stayDatesLabel(current.venue); as dates) { <p class="civil-venue-dates">{{ dates }}</p> }
           @if (current.venue.address) {
             <p><a [href]="mapsUrl(current.venue.address)" target="_blank" rel="noopener">{{ current.venue.address }}</a></p>
           }

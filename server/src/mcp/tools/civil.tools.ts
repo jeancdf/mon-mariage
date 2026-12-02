@@ -61,12 +61,18 @@ export const civilTools = ({ civil }: McpToolDeps): McpToolDefinition[] => [
   },
   {
     name: 'civil_update_venue', title: 'Modifier le lieu du mariage civil',
-    description: 'Modifie les champs fournis du lieu du mariage civil. Une chaîne vide efface l’adresse ou les informations pratiques.',
+    description: 'Modifie les champs fournis du lieu du mariage civil, dont les dates du séjour. Une chaîne vide efface l’adresse, les informations pratiques ou une date.',
     toolset: 'civil', mode: 'W', access: edit, idempotent: true,
-    input: z.object({ name: zText(200).min(1).optional(), address: zText(500).optional(), notes: zText(5000).optional() }),
-    handler: async (args, ctx) => {
-      if (!Object.keys(args).length) throw new McpToolError('Indiquez au moins un champ du lieu à modifier.');
-      const { venue } = await civil.updateVenue(args);
+    input: z.object({
+      name: zText(200).min(1).optional(), address: zText(500).optional(), notes: zText(5000).optional(),
+      starts_on: zDate.or(z.literal('')).optional().describe('Premier jour du séjour, AAAA-MM-JJ.'),
+      ends_on: zDate.or(z.literal('')).optional().describe('Dernier jour du séjour, AAAA-MM-JJ.'),
+    }),
+    handler: async ({ starts_on, ends_on, ...args }, ctx) => {
+      if (!Object.keys(args).length && starts_on === undefined && ends_on === undefined) {
+        throw new McpToolError('Indiquez au moins un champ du lieu à modifier.');
+      }
+      const { venue } = await civil.updateVenue({ ...args, startsOn: starts_on, endsOn: ends_on });
       ctx.audit.after = venue;
       return { venue };
     },

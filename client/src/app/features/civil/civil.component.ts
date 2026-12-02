@@ -50,7 +50,7 @@ export class CivilComponent {
   readonly maxPhotos = MAX_ROOM_PHOTOS;
 
   editingVenue = false;
-  venueForm: CivilVenue = { name: '', address: '', notes: '' };
+  venueForm: CivilVenue = { name: '', address: '', notes: '', startsOn: '', endsOn: '' };
   addingRoom = false;
   roomForm: CivilRoomInput = emptyRoom();
   editingRoomId: string | null = null;
@@ -208,6 +208,25 @@ export class CivilComponent {
     return at ? `${this.dayLabel(at.slice(0, 10))} à ${this.timeLabel(at)}` : 'Non renseigné';
   }
 
+  /** "Du vendredi 23 au dimanche 25 avril 2027", or empty while the dates are unknown. */
+  stayDatesLabel({ startsOn, endsOn }: CivilVenue): string {
+    const format = (day: string, parts: Intl.DateTimeFormatOptions) =>
+      new Date(`${day}T12:00:00Z`).toLocaleDateString('fr-FR', { timeZone: 'UTC', ...parts });
+    const full: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+    if (startsOn && endsOn && startsOn !== endsOn) {
+      const start = startsOn.slice(0, 7) === endsOn.slice(0, 7) ? { weekday: 'long', day: 'numeric' } as const
+        : startsOn.slice(0, 4) === endsOn.slice(0, 4) ? { weekday: 'long', day: 'numeric', month: 'long' } as const : full;
+      return `Du ${format(startsOn, start)} au ${format(endsOn, full)}`;
+    }
+    if (startsOn && endsOn) return `Le ${format(startsOn, full)}`;
+    if (startsOn) return `À partir du ${format(startsOn, full)}`;
+    return endsOn ? `Jusqu’au ${format(endsOn, full)}` : '';
+  }
+
+  venueDatesInvalid(): boolean {
+    return Boolean(this.venueForm.startsOn && this.venueForm.endsOn && this.venueForm.endsOn < this.venueForm.startsOn);
+  }
+
   // ── Venue ─────────────────────────────────────────────────────────
   startEditingVenue(): void {
     const venue = this.state()?.venue;
@@ -217,7 +236,7 @@ export class CivilComponent {
   }
 
   async saveVenue(): Promise<void> {
-    if (this.uploading() || !this.venueForm.name.trim()) return;
+    if (this.uploading() || !this.venueForm.name.trim() || this.venueDatesInvalid()) return;
     if (await this.write(() => this.api.updateVenue(this.venueForm), 'Impossible d’enregistrer le lieu.')) this.editingVenue = false;
   }
 

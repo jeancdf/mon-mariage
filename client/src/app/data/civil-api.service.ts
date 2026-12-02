@@ -4,7 +4,8 @@ import { firstValueFrom } from 'rxjs';
 import { BedType } from './types';
 import { GuestPerson } from '../shared/wedding-utils';
 
-export interface CivilVenue { name: string; address: string; notes: string }
+/** startsOn and endsOn: first and last day of the stay, "YYYY-MM-DD", or empty while unknown. */
+export interface CivilVenue { name: string; address: string; notes: string; startsOn: string; endsOn: string }
 /** How quiet the room is; '' when nobody said. */
 export type CivilAmbiance = '' | 'calme' | 'bruyante' | 'passage';
 /** The url serves the image (a data URL in demo mode). */

@@ -11,7 +11,7 @@ const person = (id: string, firstName: string): GuestPerson => ({
 
 describe('Civil wedding page', () => {
   const state: CivilState = {
-    venue: { name: 'Lieu', address: '1 rue du Test', notes: '' },
+    venue: { name: 'Lieu', address: '1 rue du Test', notes: '', startsOn: '2027-04-23', endsOn: '2027-04-25' },
     rooms: [
       { id: 'r1', building: 'Maison', name: 'Chambre 1', floor: '', bedType: 'double', beds: 1, bedding: '', ambiance: 'calme',
         photos: [{ id: 'p1', url: '/api/civil/photos/p1' }, { id: 'p2', url: '/api/civil/photos/p2' }] },
@@ -65,6 +65,17 @@ describe('Civil wedding page', () => {
     expect(schedule[1].items[0]).toMatchObject({ kind: 'arrival', room: 'Chalets · Chalet 1' });
     expect(schedule[2].items[0]).toMatchObject({ kind: 'departure' });
     expect(component.undated().map(item => item.id)).toEqual(['b']);
+  });
+
+  it('says when the stay takes place, from what is known', () => {
+    const venue = state.venue;
+    expect(component.stayDatesLabel(venue)).toBe('Du vendredi 23 au dimanche 25 avril 2027');
+    expect(component.stayDatesLabel({ ...venue, endsOn: '2027-05-02' })).toBe('Du vendredi 23 avril au dimanche 2 mai 2027');
+    expect(component.stayDatesLabel({ ...venue, endsOn: '2027-04-23' })).toBe('Le vendredi 23 avril 2027');
+    expect(component.stayDatesLabel({ ...venue, endsOn: '' })).toBe('À partir du vendredi 23 avril 2027');
+    expect(component.stayDatesLabel({ ...venue, startsOn: '', endsOn: '' })).toBe('');
+    component.venueForm = { ...venue, endsOn: '2027-04-22' };
+    expect(component.venueDatesInvalid()).toBe(true);
   });
 
   it('refuses a full room without calling the API', async () => {

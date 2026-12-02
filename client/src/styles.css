@@ -4196,6 +4196,17 @@ textarea {
   color: var(--highlight);
 }
 
+.civil-venue .civil-venue-dates {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.civil-venue-dates-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
 .civil-venue-notes {
   color: var(--muted);
   font-size: 13px;

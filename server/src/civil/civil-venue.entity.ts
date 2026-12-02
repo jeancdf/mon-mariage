@@ -14,4 +14,11 @@ export class CivilVenueEntity {
 
   @Column({ type: 'text', default: '' })
   notes!: string;
+
+  /** First and last day of the stay, "YYYY-MM-DD", or empty while unknown. */
+  @Column({ type: 'text', default: '' })
+  startsOn!: string;
+
+  @Column({ type: 'text', default: '' })
+  endsOn!: string;
 }

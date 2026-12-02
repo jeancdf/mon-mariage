@@ -10,7 +10,7 @@ import { CivilStayEntity } from './civil-stay.entity';
 import { CivilVenueEntity } from './civil-venue.entity';
 import { CIVIL_ROOMS_SEED, CIVIL_VENUE_SEED } from './civil-seed';
 
-export interface CivilVenue { name: string; address: string; notes: string }
+export interface CivilVenue { name: string; address: string; notes: string; startsOn: string; endsOn: string }
 export interface CivilRoomPhoto { id: string; url: string }
 export interface CivilRoom {
   id: string; building: string; name: string; floor: string; bedType: BedType; beds: number; bedding: string;
@@ -95,7 +95,10 @@ export class CivilService implements OnApplicationBootstrap {
     const guests = await manager.getRepository(GuestEntity).find({ order: { firstName: 'ASC', lastName: 'ASC' } });
     const venue = venues[0];
     return {
-      venue: { name: venue?.name ?? '', address: venue?.address ?? '', notes: venue?.notes ?? '' },
+      venue: {
+        name: venue?.name ?? '', address: venue?.address ?? '', notes: venue?.notes ?? '',
+        startsOn: venue?.startsOn ?? '', endsOn: venue?.endsOn ?? '',
+      },
       rooms: rooms
         .map(room => toRoom(room, photos.filter(photo => photo.roomId === room.id).map(photo => photo.id)))
         .sort((a, b) => byName.compare(a.building, b.building) || byName.compare(a.name, b.name)),
@@ -122,13 +125,27 @@ export class CivilService implements OnApplicationBootstrap {
     return value as string;
   }
 
+  private date(value: unknown, label: string): string {
+    if (value === null || value === '') return '';
+    const valid = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+      && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+    if (!valid) throw new BadRequestException(`${label} : date invalide.`);
+    return value as string;
+  }
+
   async updateVenue(input: Partial<Record<keyof CivilVenue, unknown>>): Promise<CivilState> {
     return this.transaction(async manager => {
       const venues = manager.getRepository(CivilVenueEntity);
-      const venue = (await venues.find({ order: { id: 'ASC' } }))[0] ?? venues.create({ name: '', address: '', notes: '' });
+      const venue = (await venues.find({ order: { id: 'ASC' } }))[0]
+        ?? venues.create({ name: '', address: '', notes: '', startsOn: '', endsOn: '' });
       venue.name = this.text(input?.name ?? venue.name, 'Nom du lieu', { required: true });
       venue.address = this.text(input?.address ?? venue.address, 'Adresse', { max: 500 });
       venue.notes = this.text(input?.notes ?? venue.notes, 'Informations pratiques', { max: 5000 });
+      venue.startsOn = this.date(input?.startsOn ?? venue.startsOn ?? '', 'Début du séjour');
+      venue.endsOn = this.date(input?.endsOn ?? venue.endsOn ?? '', 'Fin du séjour');
+      if (venue.startsOn && venue.endsOn && venue.endsOn < venue.startsOn) {
+        throw new BadRequestException('La fin du séjour doit être le jour du début ou après.');
+      }
       await venues.save(venue);
       return this.read(manager);
     });

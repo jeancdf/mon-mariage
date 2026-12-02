@@ -29,6 +29,10 @@ CREATE TABLE IF NOT EXISTS civil_stays (
     FOREIGN KEY ("roomId") REFERENCES civil_rooms(id) ON DELETE SET NULL
 );
 
+-- Dates du séjour : vides tant qu'elles ne sont pas connues.
+ALTER TABLE civil_venue ADD COLUMN IF NOT EXISTS "startsOn" text NOT NULL DEFAULT '';
+ALTER TABLE civil_venue ADD COLUMN IF NOT EXISTS "endsOn" text NOT NULL DEFAULT '';
+
 -- Ambiance : NULL jusqu'au premier démarrage, qui la reprend du plan d'origine.
 ALTER TABLE civil_rooms ADD COLUMN IF NOT EXISTS ambiance text;
 

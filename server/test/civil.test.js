@@ -112,6 +112,20 @@ describe('civil wedding venue', () => {
     assert.equal((await service.state()).venue.name, 'Autre lieu');
   });
 
+  it('stores the stay dates of the venue and refuses invalid ones', async () => {
+    const { service } = fixture();
+    await service.updateVenue({ name: 'Le Clos' });
+    assert.deepEqual(
+      [(await service.state()).venue.startsOn, (await service.state()).venue.endsOn], ['', ''], 'unknown dates stay empty');
+    const { venue } = await service.updateVenue({ startsOn: '2027-04-23', endsOn: '2027-04-25' });
+    assert.deepEqual(venue, { name: 'Le Clos', address: '', notes: '', startsOn: '2027-04-23', endsOn: '2027-04-25' });
+    assert.equal((await service.updateVenue({ notes: 'Code portail' })).venue.endsOn, '2027-04-25', 'other edits keep the dates');
+    await assert.rejects(service.updateVenue({ startsOn: '2027-02-30' }), /Début du séjour : date invalide/);
+    await assert.rejects(service.updateVenue({ endsOn: '25/04/2027' }), /Fin du séjour : date invalide/);
+    await assert.rejects(service.updateVenue({ startsOn: '2027-04-26' }), /La fin du séjour doit être le jour du début ou après/);
+    assert.equal((await service.updateVenue({ endsOn: '' })).venue.endsOn, '', 'an empty string clears a date');
+  });
+
   it('exposes people without email, notes or invitation tokens', async () => {
     const { service } = fixture();
     const { people } = await service.state();
@@ -240,7 +254,9 @@ describe('MCP civil wedding tools', () => {
     const { call } = mcp();
     await call('civil_update_venue', { name: 'Le Clos', address: 'Rue Verte' });
     assert.deepEqual((await call('civil_update_venue', { notes: 'Code portail' })).venue,
-      { name: 'Le Clos', address: 'Rue Verte', notes: 'Code portail' });
+      { name: 'Le Clos', address: 'Rue Verte', notes: 'Code portail', startsOn: '', endsOn: '' });
+    assert.deepEqual((await call('civil_update_venue', { starts_on: '2027-04-23', ends_on: '2027-04-25' })).venue,
+      { name: 'Le Clos', address: 'Rue Verte', notes: 'Code portail', startsOn: '2027-04-23', endsOn: '2027-04-25' });
     const { room } = await call('civil_create_room', { building: 'Maison', name: 'Bleue', bed_type: 'double', beds: 1, ambiance: 'calme' });
     assert.equal(room.capacity, 2);
     assert.equal(room.ambiance, 'calme');
