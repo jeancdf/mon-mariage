@@ -1,11 +1,26 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { SeatingTableEntity } from './seating-table.entity';
 import { TableGuestEntity } from './table-guest.entity';
 import { FLOOR_HEIGHT, FLOOR_WIDTH, Table, TableShape } from './seating.types';
 import { guestPeople, GUEST_PLACEMENT_LOCK } from '../guests/guest-people';
 import { GuestEntity } from '../guests/guest.entity';
+
+type PlacementOutcome =
+  | { status: 'unassigned' }
+  | { status: 'full' }
+  | {
+    status: 'placed';
+    tableId: string;
+    seat: number;
+    previous: { tableId: string; seat: number | null } | null;
+    swapped: { guestId: string; tableId: string; seat: number | null } | null;
+  };
+
+export type PlacementResult = { guestId: string } & Extract<PlacementOutcome, { status: 'placed' }>;
+
+class BulkDryRunRollback extends Error {}
 
 @Injectable()
 export class SeatingService {
@@ -70,51 +85,98 @@ export class SeatingService {
   async assignGuest(guestId: string, tableId: string | null, seat?: number | null): Promise<Table[]> {
     await this.assignmentsRepository.manager.transaction(async manager => {
       await manager.query('SELECT pg_advisory_xact_lock($1)', [GUEST_PLACEMENT_LOCK]);
-      const assignmentsRepository = manager.getRepository(TableGuestEntity);
-      const tablesRepository = manager.getRepository(SeatingTableEntity);
-      const previous = await assignmentsRepository.findOne({ where: { guestId } });
-      if (!tableId) {
-        await assignmentsRepository.delete({ guestId });
-        return;
-      }
-      const person = (await manager.getRepository(GuestEntity).find()).flatMap(guestPeople).find(item => item.id === guestId);
-      if (!person) throw new NotFoundException('Personne introuvable.');
-      if (person.rsvp === 'declined') throw new ConflictException('Cette personne a décliné l’invitation.');
-
-      const table = await tablesRepository.findOne({
-        where: { id: tableId },
-        relations: { assignments: true },
-      });
-      if (!table) throw new NotFoundException('Table not found');
-      const others = (table.assignments ?? []).filter(assignment => assignment.guestId !== guestId);
-      const taken = new Set(others.map(assignment => assignment.seat)
-        .filter((value): value is number => value !== null));
-
-      const targetSeat = Number.isInteger(seat) && Number(seat) >= 0 && Number(seat) < table.seats
-        ? Number(seat)
-        : this.firstFreeSeat(table.seats, taken);
-
-      if (targetSeat === null) return;
-
-      const occupant = others.find(assignment => assignment.seat === targetSeat);
-      if (occupant) {
-        if (previous) {
-          occupant.tableId = previous.tableId;
-          occupant.seat = previous.seat;
-        } else {
-          const fallback = this.firstFreeSeat(table.seats, taken);
-          if (fallback === null) return;
-          occupant.seat = fallback;
-        }
-        await assignmentsRepository.save(occupant);
-      }
-
-      const assignment = previous ?? assignmentsRepository.create({ guestId });
-      assignment.tableId = tableId;
-      assignment.seat = targetSeat;
-      await assignmentsRepository.save(assignment);
+      await this.placeGuest(manager, guestId, tableId, seat);
     });
     return this.findAll();
+  }
+
+  /** Places many people in ONE transaction (one lock): any failing item rolls the whole batch back. */
+  async bulkAssignGuests(
+    items: { guestId: string; tableId: string; seat?: number | null }[],
+    dryRun = false,
+  ): Promise<{ results: PlacementResult[]; tables: Table[] | null }> {
+    let results: PlacementResult[] = [];
+    try {
+      await this.assignmentsRepository.manager.transaction(async manager => {
+        await manager.query('SELECT pg_advisory_xact_lock($1)', [GUEST_PLACEMENT_LOCK]);
+        const people = (await manager.getRepository(GuestEntity).find()).flatMap(guestPeople);
+        const done: PlacementResult[] = [];
+        for (const [index, item] of items.entries()) {
+          try {
+            const outcome = await this.placeGuest(manager, item.guestId, item.tableId, item.seat, people);
+            if (outcome.status !== 'placed') throw new ConflictException('La table est complète.');
+            done.push({ guestId: item.guestId, ...outcome });
+          } catch (error) {
+            if (!(error instanceof HttpException)) throw error;
+            throw new HttpException(`Affectation ${index + 1} (${item.guestId}) : ${error.message}`, error.getStatus());
+          }
+        }
+        results = done;
+        if (dryRun) throw new BulkDryRunRollback();
+      });
+    } catch (error) {
+      if (!(error instanceof BulkDryRunRollback)) throw error;
+      return { results, tables: null };
+    }
+    return { results, tables: await this.findAll() };
+  }
+
+  /** Shared placement logic; must run inside a transaction that already holds GUEST_PLACEMENT_LOCK. */
+  private async placeGuest(
+    manager: EntityManager,
+    guestId: string,
+    tableId: string | null,
+    seat?: number | null,
+    knownPeople?: ReturnType<typeof guestPeople>,
+  ): Promise<PlacementOutcome> {
+    const assignmentsRepository = manager.getRepository(TableGuestEntity);
+    const tablesRepository = manager.getRepository(SeatingTableEntity);
+    const previous = await assignmentsRepository.findOne({ where: { guestId } });
+    const previousPlace = previous ? { tableId: previous.tableId, seat: previous.seat } : null;
+    if (!tableId) {
+      await assignmentsRepository.delete({ guestId });
+      return { status: 'unassigned' };
+    }
+    const people = knownPeople ?? (await manager.getRepository(GuestEntity).find()).flatMap(guestPeople);
+    const person = people.find(item => item.id === guestId);
+    if (!person) throw new NotFoundException('Personne introuvable.');
+    if (person.rsvp === 'declined') throw new ConflictException('Cette personne a décliné l’invitation.');
+
+    const table = await tablesRepository.findOne({
+      where: { id: tableId },
+      relations: { assignments: true },
+    });
+    if (!table) throw new NotFoundException('Table not found');
+    const others = (table.assignments ?? []).filter(assignment => assignment.guestId !== guestId);
+    const taken = new Set(others.map(assignment => assignment.seat)
+      .filter((value): value is number => value !== null));
+
+    const targetSeat = Number.isInteger(seat) && Number(seat) >= 0 && Number(seat) < table.seats
+      ? Number(seat)
+      : this.firstFreeSeat(table.seats, taken);
+
+    if (targetSeat === null) return { status: 'full' };
+
+    let swapped: { guestId: string; tableId: string; seat: number | null } | null = null;
+    const occupant = others.find(assignment => assignment.seat === targetSeat);
+    if (occupant) {
+      if (previous) {
+        occupant.tableId = previous.tableId;
+        occupant.seat = previous.seat;
+      } else {
+        const fallback = this.firstFreeSeat(table.seats, taken);
+        if (fallback === null) return { status: 'full' };
+        occupant.seat = fallback;
+      }
+      await assignmentsRepository.save(occupant);
+      swapped = { guestId: occupant.guestId, tableId: occupant.tableId, seat: occupant.seat };
+    }
+
+    const assignment = previous ?? assignmentsRepository.create({ guestId });
+    assignment.tableId = tableId;
+    assignment.seat = targetSeat;
+    await assignmentsRepository.save(assignment);
+    return { status: 'placed', tableId, seat: targetSeat, previous: previousPlace, swapped };
   }
 
   /** Reseat assignments left out of range after a seat-count reduction; drop those that no longer fit. */
