@@ -71,6 +71,8 @@ export class VendorsComponent {
   private readonly drawerId = signal<string | null>(null);
   readonly drawerTab = signal<DrawerTab>('suivi');
   readonly drawerVendor = computed(() => this.store.vendors().find(vendor => vendor.id === this.drawerId()) ?? null);
+  /** The editor's side panel (contract and notes, category details, contact), on the same tabs. */
+  readonly editorPanelOpen = signal(false);
   /** Where focus goes back when the drawer closes. */
   private drawerOpener: HTMLElement | null = null;
   /** Vendors with a quick update being saved; updates are sent one after the other. */
@@ -152,10 +154,17 @@ export class VendorsComponent {
     this.drawerId.set(vendor.id);
   }
 
+  openEditorPanel(tab: DrawerTab): void {
+    this.drawerOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    this.drawerTab.set(tab);
+    this.editorPanelOpen.set(true);
+  }
+
   @HostListener('document:keydown.escape')
   closeDrawer(restoreFocus = true): void {
-    if (!this.drawerId()) return;
+    if (!this.drawerId() && !this.editorPanelOpen()) return;
     this.drawerId.set(null);
+    this.editorPanelOpen.set(false);
     if (restoreFocus) this.drawerOpener?.focus();
     this.drawerOpener = null;
   }
@@ -211,6 +220,20 @@ export class VendorsComponent {
     return { included, facts };
   }
 
+  /** One line under each editor panel button saying what the panel holds. */
+  editorPanelHint(vendor: Vendor, tab: DrawerTab): string {
+    if (tab === 'contact') {
+      return [vendor.contactName, vendor.phone || vendor.email].filter(Boolean).join(' · ') || 'À renseigner';
+    }
+    if (tab === 'inclus') {
+      const { included, facts } = this.inclusions(vendor);
+      if (!included.length && !facts.length) return 'À renseigner';
+      return `${included.length} inclus · ${facts.length} détail${facts.length > 1 ? 's' : ''}`;
+    }
+    const notes = vendor.notes.trim();
+    return [vendor.contractUrl ? 'Contrat lié' : '', notes].filter(Boolean).join(' · ') || 'Lien du contrat, notes';
+  }
+
   // ── Quick updates from the drawer and the lists ──────────────────
   async toggle(vendor: Vendor, step: VendorStep): Promise<void> {
     await this.persist(toggleStep(vendor, step), 'Impossible de mettre à jour le suivi.');
@@ -257,6 +280,7 @@ export class VendorsComponent {
   }
 
   cancelEdit(): void {
+    this.editorPanelOpen.set(false);
     this.editing.set(null);
     this.addingFor.set(null);
   }

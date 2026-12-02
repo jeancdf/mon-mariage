@@ -7,220 +7,242 @@
         </button>
 
         <div class="vendor-editor-title">
-          <div class="eyebrow">{{ addingFor() ? 'Nouveau prestataire' : 'Modifier le prestataire' }}</div>
+          <div class="eyebrow">{{ addingFor() ? 'Nouveau prestataire' : 'Modifier le prestataire' }} · {{ categoryLabel(v.category) }}</div>
           <h1>{{ v.name || categoryLabel(v.category) }}</h1>
-          <p>
-            {{ categoryLabel(v.category) }}
-            <span class="status-badge" [attr.data-tone]="statusTone(v.status)">{{ statusLabel(v.status) }}</span>
-          </p>
         </div>
 
         <div class="vendor-editor-header-actions">
+          @if (!addingFor()) {
+            <button class="icon-button danger" type="button" aria-label="Supprimer ce prestataire" title="Supprimer" (click)="requestDeleteVendor(v)">
+              <app-icon name="trash" />
+            </button>
+          }
           <button class="btn secondary" type="button" (click)="cancelEdit()">Annuler</button>
           <button class="btn primary" type="button" [disabled]="savingVendor()" (click)="save()">Enregistrer</button>
         </div>
       </header>
 
       <div class="vendor-editor-surface">
-        <div class="vendor-form">
-          <section class="vendor-form-section vendor-form-section-primary">
-            <h3>Identité</h3>
-            <div class="vendor-form-grid vendor-form-grid-primary">
-              <label class="field">
-                <span>Nom</span>
-                <input
-                  appAutofocus
-                  [ngModel]="v.name"
-                  (ngModelChange)="updateField('name', $event)"
-                  placeholder="Nom de l'entreprise" />
-              </label>
-              <label class="field">
-                <span>Note interne (0-5)</span>
-                <input type="number" step="1" min="0" max="5" [ngModel]="v.rating" (ngModelChange)="updateField('rating', +$event)" />
-              </label>
-            </div>
-          </section>
-
-          <section class="vendor-form-section">
-            <h3>Suivi</h3>
-            <div class="vendor-followup">
-              <div class="vendor-step-selector" role="group" aria-label="Étape actuelle du prestataire">
-                @for (option of statusOptions; track option.value) {
-                  <button
-                    class="vendor-step-button"
-                    type="button"
-                    [class.active]="v.status === option.value"
-                    [attr.data-tone]="option.tone"
-                    [attr.aria-pressed]="v.status === option.value"
-                    (click)="updateField('status', option.value)">
-                    {{ option.label }}
-                  </button>
-                }
-              </div>
-
-              <div class="vendor-form-grid vendor-form-grid-followup">
-                <label class="field">
-                  <span>Prochain RDV</span>
-                  <input type="datetime-local" [ngModel]="v.meetingDate" (ngModelChange)="updateField('meetingDate', $event)" />
-                </label>
-                <label class="field span-2">
-                  <span>Lien contrat</span>
-                  <input type="url" [ngModel]="v.contractUrl" (ngModelChange)="updateField('contractUrl', $event)" />
-                </label>
-              </div>
-
-              <div class="vendor-toggle-grid vendor-toggle-grid-compact">
-                <label class="toggle-field">
-                  <input class="toggle-input" type="checkbox" [checked]="v.contractSigned" (change)="updateField('contractSigned', $any($event.target).checked)" />
-                  <span class="toggle-copy">Contrat signé</span>
-                  <span class="toggle-switch" aria-hidden="true"></span>
-                </label>
-              </div>
-            </div>
-          </section>
-
-          <section class="vendor-form-section">
-            <h3>Paiement</h3>
-            <div class="vendor-form-grid">
-              <label class="field">
-                <span>Devis estimé (€)</span>
-                <input type="number" min="0" [ngModel]="v.priceEstimate" (ngModelChange)="updateField('priceEstimate', +$event)" />
-              </label>
-              <label class="field">
-                <span>Prix final (€)</span>
-                <input type="number" min="0" [ngModel]="v.priceFinal" (ngModelChange)="updateField('priceFinal', +$event)" />
-              </label>
-              <label class="field">
-                <span>Acompte (€)</span>
-                <input type="number" min="0" [ngModel]="v.depositAmount" (ngModelChange)="updateField('depositAmount', +$event)" />
-              </label>
-              <label class="field">
-                <span>Solde à régler avant le</span>
-                <input type="date" [ngModel]="v.balanceDueDate" (ngModelChange)="updateField('balanceDueDate', $event)" />
-              </label>
-            </div>
-            <div class="vendor-toggle-grid vendor-toggle-grid-compact">
-              <label class="toggle-field">
-                <input class="toggle-input" type="checkbox" [checked]="v.depositPaid" (change)="updateField('depositPaid', $any($event.target).checked)" />
-                <span class="toggle-copy">Acompte versé</span>
-                <span class="toggle-switch" aria-hidden="true"></span>
-              </label>
-            </div>
-          </section>
-
-          <section class="vendor-form-section">
-            <h3>Contact</h3>
-            <div class="vendor-form-grid">
-              <label class="field">
-                <span>Contact</span>
-                <input [ngModel]="v.contactName" (ngModelChange)="updateField('contactName', $event)" />
-              </label>
-              <label class="field">
-                <span>Téléphone</span>
-                <input type="tel" [ngModel]="v.phone" (ngModelChange)="updateField('phone', $event)" />
-              </label>
-              <label class="field">
-                <span>Email</span>
-                <input type="email" [ngModel]="v.email" (ngModelChange)="updateField('email', $event)" />
-              </label>
-              <label class="field">
-                <span>Instagram</span>
-                <input [ngModel]="v.instagram" (ngModelChange)="updateField('instagram', $event)" placeholder="@compte" />
-              </label>
-              <label class="field">
-                <span>Site web</span>
-                <input type="url" [ngModel]="v.website" (ngModelChange)="updateField('website', $event)" />
-              </label>
-              <label class="field span-2">
-                <span>Adresse</span>
-                <input [ngModel]="v.address" (ngModelChange)="updateField('address', $event)" />
-              </label>
-            </div>
-          </section>
-
-          <section class="vendor-form-section">
-            <h3>Inclus</h3>
-            <div class="vendor-inclusions">
-              <div class="vendor-toggle-grid">
-                @for (field of booleanFieldsFor(v.category); track field.key) {
-                  <label class="toggle-field">
-                    <input class="toggle-input" type="checkbox" [checked]="detailBool(field.key)" (change)="updateDetail(field.key, $any($event.target).checked)" />
-                    <span class="toggle-copy">{{ field.label }}</span>
-                    <span class="toggle-switch" aria-hidden="true"></span>
-                  </label>
-                }
-              </div>
-              <div class="vendor-form-grid">
-                @for (field of detailFieldsFor(v.category); track field.key) {
-                  @switch (field.type) {
-                    @case ('textarea') {
-                      <label class="field span-full">
-                        <span>{{ field.label }}</span>
-                        <textarea rows="2" [ngModel]="detailString(field.key)" (ngModelChange)="updateDetail(field.key, $event)"></textarea>
-                      </label>
-                    }
-                    @case ('number') {
-                      <label class="field">
-                        <span>{{ field.label }}</span>
-                        <input type="number" [ngModel]="detailNumber(field.key)" (ngModelChange)="updateDetail(field.key, +$event)" />
-                        @if (field.hint) { <small>{{ field.hint }}</small> }
-                      </label>
-                    }
-                    @case ('date') {
-                      <label class="field">
-                        <span>{{ field.label }}</span>
-                        <input type="date" [ngModel]="detailString(field.key)" (ngModelChange)="updateDetail(field.key, $event)" />
-                      </label>
-                    }
-                    @case ('datetime') {
-                      <label class="field">
-                        <span>{{ field.label }}</span>
-                        <input type="datetime-local" [ngModel]="detailString(field.key)" (ngModelChange)="updateDetail(field.key, $event)" />
-                      </label>
-                    }
-                    @case ('select') {
-                      <label class="field">
-                        <span>{{ field.label }}</span>
-                        <select [ngModel]="detailString(field.key)" (ngModelChange)="updateDetail(field.key, $event)">
-                          @for (option of field.options ?? []; track option.value) {
-                            <option [value]="option.value">{{ option.label }}</option>
-                          }
-                        </select>
-                      </label>
-                    }
-                    @default {
-                      <label class="field">
-                        <span>{{ field.label }}</span>
-                        <input [ngModel]="detailString(field.key)" (ngModelChange)="updateDetail(field.key, $event)" />
-                        @if (field.hint) { <small>{{ field.hint }}</small> }
-                      </label>
-                    }
-                  }
-                }
-              </div>
-            </div>
-          </section>
-
-          <section class="vendor-form-section">
-            <h3>Notes</h3>
-            <label class="field span-full">
-              <textarea
-                rows="5"
-                [ngModel]="v.notes"
-                (ngModelChange)="updateField('notes', $event)"
-                placeholder="Décisions, questions ouvertes, relances, points à confirmer"></textarea>
+        <div class="vendor-form vendor-form-compact">
+          <div class="vendor-form-grid vendor-form-grid-main">
+            <label class="field span-2">
+              <span>Nom</span>
+              <input
+                appAutofocus
+                [ngModel]="v.name"
+                (ngModelChange)="updateField('name', $event)"
+                placeholder="Nom de l'entreprise" />
             </label>
-          </section>
+            <label class="field">
+              <span>Statut</span>
+              <select [ngModel]="v.status" (ngModelChange)="updateField('status', $event)">
+                @for (option of statusOptions; track option.value) {
+                  <option [value]="option.value">{{ option.label }}</option>
+                }
+              </select>
+            </label>
+            <label class="field">
+              <span>Note interne (0-5)</span>
+              <input type="number" step="1" min="0" max="5" [ngModel]="v.rating" (ngModelChange)="updateField('rating', +$event)" />
+            </label>
+
+            <label class="field">
+              <span>Devis estimé (€)</span>
+              <input type="number" min="0" [ngModel]="v.priceEstimate" (ngModelChange)="updateField('priceEstimate', +$event)" />
+            </label>
+            <label class="field">
+              <span>Prix final (€)</span>
+              <input type="number" min="0" [ngModel]="v.priceFinal" (ngModelChange)="updateField('priceFinal', +$event)" />
+            </label>
+            <label class="field">
+              <span>Acompte (€)</span>
+              <input type="number" min="0" [ngModel]="v.depositAmount" (ngModelChange)="updateField('depositAmount', +$event)" />
+            </label>
+            <label class="field">
+              <span>Solde à régler avant le</span>
+              <input type="date" [ngModel]="v.balanceDueDate" (ngModelChange)="updateField('balanceDueDate', $event)" />
+            </label>
+
+            <label class="field span-2">
+              <span>Prochain RDV</span>
+              <input type="datetime-local" [ngModel]="v.meetingDate" (ngModelChange)="updateField('meetingDate', $event)" />
+            </label>
+            <div class="vendor-checks span-2">
+              <label class="vendor-check">
+                <input type="checkbox" [checked]="v.depositPaid" (change)="updateField('depositPaid', $any($event.target).checked)" />
+                Acompte versé
+              </label>
+              <label class="vendor-check">
+                <input type="checkbox" [checked]="v.contractSigned" (change)="updateField('contractSigned', $any($event.target).checked)" />
+                Contrat signé
+              </label>
+            </div>
+          </div>
+
+          <div class="vendor-panel-buttons">
+            @for (tab of drawerTabs; track tab.key) {
+              <button class="vendor-panel-button" type="button" aria-haspopup="dialog" (click)="openEditorPanel(tab.key)">
+                <strong>{{ tab.label }}</strong>
+                <span>{{ editorPanelHint(v, tab.key) }}</span>
+              </button>
+            }
+          </div>
         </div>
       </div>
 
-      <div class="vendor-editor-actions">
-        @if (!addingFor()) {
-          <button class="btn danger" type="button" (click)="requestDeleteVendor(v)">Supprimer</button>
-        }
-        <button class="btn secondary" type="button" (click)="cancelEdit()">Annuler</button>
-        <button class="btn primary" type="button" [disabled]="savingVendor()" (click)="save()">Enregistrer</button>
-      </div>
+      @if (editorPanelOpen()) {
+        <div class="modal-backdrop vendor-drawer-backdrop" (click)="closeDrawer()">
+          <aside
+            #panel
+            class="vendor-drawer vendor-drawer-form"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="vendor-panel-title"
+            (click)="$event.stopPropagation()"
+            (keydown.tab)="keepFocusIn($event, panel)"
+            (keydown.shift.tab)="keepFocusIn($event, panel)">
+            <header class="vendor-drawer-header">
+              <div>
+                <span class="vendor-card-category">{{ categoryLabel(v.category) }}</span>
+                <h2 id="vendor-panel-title">{{ v.name || 'Sans nom' }}</h2>
+              </div>
+              <button class="icon-button" type="button" aria-label="Fermer le panneau" appAutofocus (click)="closeDrawer()">
+                <app-icon name="x" />
+              </button>
+            </header>
+
+            <div class="vendor-drawer-tabs" role="tablist" aria-label="Sections du prestataire">
+              @for (tab of drawerTabs; track tab.key) {
+                <button
+                  class="vendor-drawer-tab"
+                  type="button"
+                  role="tab"
+                  [id]="'vendor-panel-tab-' + tab.key"
+                  aria-controls="vendor-panel-body"
+                  [attr.aria-selected]="drawerTab() === tab.key"
+                  [attr.tabindex]="drawerTab() === tab.key ? 0 : -1"
+                  (click)="drawerTab.set(tab.key)"
+                  (keydown.arrowright)="moveTab($event, 1)"
+                  (keydown.arrowleft)="moveTab($event, -1)">
+                  {{ tab.label }}
+                </button>
+              }
+            </div>
+
+            <div class="vendor-drawer-body vendor-form" id="vendor-panel-body" role="tabpanel" [attr.aria-labelledby]="'vendor-panel-tab-' + drawerTab()">
+              @switch (drawerTab()) {
+                @case ('suivi') {
+                  <label class="field">
+                    <span>Lien contrat</span>
+                    <input type="url" [ngModel]="v.contractUrl" (ngModelChange)="updateField('contractUrl', $event)" />
+                  </label>
+                  <label class="field">
+                    <span>Notes</span>
+                    <textarea
+                      rows="10"
+                      [ngModel]="v.notes"
+                      (ngModelChange)="updateField('notes', $event)"
+                      placeholder="Décisions, questions ouvertes, relances, points à confirmer"></textarea>
+                  </label>
+                }
+                @case ('inclus') {
+                  @if (booleanFieldsFor(v.category).length) {
+                    <div class="vendor-checks vendor-checks-grid">
+                      @for (field of booleanFieldsFor(v.category); track field.key) {
+                        <label class="vendor-check">
+                          <input type="checkbox" [checked]="detailBool(field.key)" (change)="updateDetail(field.key, $any($event.target).checked)" />
+                          {{ field.label }}
+                        </label>
+                      }
+                    </div>
+                  }
+                  <div class="vendor-form-grid vendor-form-grid-panel">
+                    @for (field of detailFieldsFor(v.category); track field.key) {
+                      @switch (field.type) {
+                        @case ('textarea') {
+                          <label class="field span-full">
+                            <span>{{ field.label }}</span>
+                            <textarea rows="2" [ngModel]="detailString(field.key)" (ngModelChange)="updateDetail(field.key, $event)"></textarea>
+                          </label>
+                        }
+                        @case ('number') {
+                          <label class="field">
+                            <span>{{ field.label }}</span>
+                            <input type="number" [ngModel]="detailNumber(field.key)" (ngModelChange)="updateDetail(field.key, +$event)" />
+                            @if (field.hint) { <small>{{ field.hint }}</small> }
+                          </label>
+                        }
+                        @case ('date') {
+                          <label class="field">
+                            <span>{{ field.label }}</span>
+                            <input type="date" [ngModel]="detailString(field.key)" (ngModelChange)="updateDetail(field.key, $event)" />
+                          </label>
+                        }
+                        @case ('datetime') {
+                          <label class="field">
+                            <span>{{ field.label }}</span>
+                            <input type="datetime-local" [ngModel]="detailString(field.key)" (ngModelChange)="updateDetail(field.key, $event)" />
+                          </label>
+                        }
+                        @case ('select') {
+                          <label class="field">
+                            <span>{{ field.label }}</span>
+                            <select [ngModel]="detailString(field.key)" (ngModelChange)="updateDetail(field.key, $event)">
+                              @for (option of field.options ?? []; track option.value) {
+                                <option [value]="option.value">{{ option.label }}</option>
+                              }
+                            </select>
+                          </label>
+                        }
+                        @default {
+                          <label class="field">
+                            <span>{{ field.label }}</span>
+                            <input [ngModel]="detailString(field.key)" (ngModelChange)="updateDetail(field.key, $event)" />
+                            @if (field.hint) { <small>{{ field.hint }}</small> }
+                          </label>
+                        }
+                      }
+                    }
+                  </div>
+                }
+                @case ('contact') {
+                  <div class="vendor-form-grid vendor-form-grid-panel">
+                    <label class="field">
+                      <span>Contact</span>
+                      <input [ngModel]="v.contactName" (ngModelChange)="updateField('contactName', $event)" />
+                    </label>
+                    <label class="field">
+                      <span>Téléphone</span>
+                      <input type="tel" [ngModel]="v.phone" (ngModelChange)="updateField('phone', $event)" />
+                    </label>
+                    <label class="field">
+                      <span>Email</span>
+                      <input type="email" [ngModel]="v.email" (ngModelChange)="updateField('email', $event)" />
+                    </label>
+                    <label class="field">
+                      <span>Instagram</span>
+                      <input [ngModel]="v.instagram" (ngModelChange)="updateField('instagram', $event)" placeholder="@compte" />
+                    </label>
+                    <label class="field span-full">
+                      <span>Site web</span>
+                      <input type="url" [ngModel]="v.website" (ngModelChange)="updateField('website', $event)" />
+                    </label>
+                    <label class="field span-full">
+                      <span>Adresse</span>
+                      <input [ngModel]="v.address" (ngModelChange)="updateField('address', $event)" />
+                    </label>
+                  </div>
+                }
+              }
+            </div>
+
+            <footer class="vendor-drawer-footer">
+              <button class="btn secondary small" type="button" (click)="closeDrawer()">Fermer</button>
+              <button class="btn primary small" type="button" [disabled]="savingVendor()" (click)="save()">Enregistrer</button>
+            </footer>
+          </aside>
+        </div>
+      }
     </div>
   } @else {
     <header class="page-header split">

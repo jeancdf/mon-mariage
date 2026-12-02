@@ -83,6 +83,32 @@ describe('Vendors page', () => {
     });
   });
 
+  it('opens the editor side panel on a section and closes it when leaving the editor', () => {
+    component.startEditing(store.vendors()[0]);
+    component.openEditorPanel('contact');
+    expect(component.editorPanelOpen()).toBe(true);
+    expect(component.drawerTab()).toBe('contact');
+
+    component.closeDrawer();
+    expect(component.editorPanelOpen()).toBe(false);
+
+    component.openEditorPanel('inclus');
+    component.cancelEdit();
+    expect(component.editorPanelOpen()).toBe(false);
+  });
+
+  it('sums up each editor panel in one line', () => {
+    const caterer = vendor('Traiteur', {
+      contactName: 'Sébastien', phone: '0102', notes: 'Dégustation ok', contractUrl: 'https://contrat',
+      details: { cocktailIncluded: true, cuisineStyle: 'Provençale', pricePerGuest: 95 },
+    });
+    expect(component.editorPanelHint(caterer, 'contact')).toBe('Sébastien · 0102');
+    expect(component.editorPanelHint(caterer, 'inclus')).toBe('1 inclus · 2 détails');
+    expect(component.editorPanelHint(caterer, 'suivi')).toBe('Contrat lié · Dégustation ok');
+    expect(component.editorPanelHint(vendor('Vide', {}), 'contact')).toBe('À renseigner');
+    expect(component.editorPanelHint(vendor('Vide', {}), 'suivi')).toBe('Lien du contrat, notes');
+  });
+
   it('labels meetings by day and time', () => {
     expect(component.dayTimeLabel('2027-04-24T14:30')).toBe('samedi 24 avril à 14 h 30');
     expect(component.dayTimeLabel('2027-04-24')).toBe('samedi 24 avril');
