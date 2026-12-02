@@ -116,6 +116,8 @@ jobs:
           echo "DEPLOYED_AT=$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_ENV"
 
       - name: Set deployment env overrides
+        env:
+          MCP_TOKEN_PEPPER: ${{ secrets.MCP_TOKEN_PEPPER }}
         run: |
           set_env_value() {
             key="$1"
@@ -134,6 +136,11 @@ jobs:
           set_env_value DEPLOY_SHA "${DEPLOY_SHA}"
           set_env_value DEPLOY_VERSION "${DEPLOY_VERSION}"
           set_env_value DEPLOYED_AT "${DEPLOYED_AT}"
+          # The MCP endpoint is on once its pepper secret exists (hex, so safe for sed).
+          if [ -n "${MCP_TOKEN_PEPPER}" ]; then
+            set_env_value MCP_ENABLED true
+            set_env_value MCP_TOKEN_PEPPER "${MCP_TOKEN_PEPPER}"
+          fi
 
           echo "FRONTEND_HOST_PORT=9003" >> "$GITHUB_ENV"
           echo "BACKEND_HOST_PORT=3007" >> "$GITHUB_ENV"

@@ -83,8 +83,9 @@ répond 404 et aucune table `mcp_*` n'est créée.
 | `MCP_BOOTSTRAP_TOKEN_SHA256` | Empreinte SHA-256 (hexadécimal minuscule) d'un jeton d'amorçage, jamais le jeton lui-même. |
 | `MCP_BOOTSTRAP_TOKEN_SCOPES` | Portées du jeton d'amorçage (défaut `read-only`). |
 
-En préprod et en prod, ces variables viennent des secrets GitHub `FULLSTACK_ENV_PREPROD`
-et `FULLSTACK_ENV_PRODUCTION` : les y ajouter avant de déployer. nginx transmet déjà
+En préprod, ces variables viennent du secret GitHub `FULLSTACK_ENV_PREPROD` : les y ajouter
+avant de déployer. En prod, le secret GitHub `MCP_TOKEN_PEPPER` suffit : quand il existe, le
+déploiement ajoute `MCP_ENABLED=true` et `MCP_TOKEN_PEPPER` à l'environnement. nginx transmet déjà
 `/api/mcp` au backend (corps ≤ 1 Mo, délai 120 s).
 
 Avec `DB_SYNCHRONIZE=false`, appliquer `sql/2026-12-02-mcp-foundation.sql` (et
