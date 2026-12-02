@@ -11,6 +11,7 @@ const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/cli
 const { DataSource } = require('typeorm');
 const { Client: PgClient } = require('pg');
 const { McpTokensService } = require('../dist/mcp/mcp-tokens.service');
+const { registerBodyParsers } = require('../dist/body-parsers');
 const { parseScopeSpec } = require('../dist/mcp/mcp-scopes');
 
 const TEST_DB = 'mon_mariage_test';
@@ -36,8 +37,10 @@ function configure() {
 async function startApp() {
   // AppModule selects its modules at import time. Load only after configuring the test DB.
   const { AppModule } = require('../dist/app.module');
-  const app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
+  // Same HTTP setup as main.ts.
+  const app = await NestFactory.create(AppModule, { logger: false, abortOnError: false, bodyParser: false });
   app.setGlobalPrefix('api');
+  registerBodyParsers(app);
   await app.listen(0, '127.0.0.1');
   return { app, url: new URL('/api/mcp', await app.getUrl()) };
 }
@@ -190,6 +193,10 @@ async function run(app, url) {
     return sdk.client;
   };
   try {
+    // Every route still parses JSON bodies, not only the MCP endpoint: an unread body makes login fail with 500.
+    const login = await fetch(new URL('/api/auth/login', url), { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: process.env.BOOTSTRAP_ORGANIZER_EMAIL, password: 'not-the-password' }) });
+    assert.equal(login.status, 401, 'Login reads its JSON body');
     const expired = await issue('all');
     await db.getRepository('McpTokenEntity').update(expired.entity.id, { expiresAt: new Date(0) });
     const revoked = await issue('all');
