@@ -34,7 +34,9 @@ import { PublicModule } from './public/public.module';
         database: config.get<string>('DB_NAME', 'mon_mariage'),
         autoLoadEntities: true,
         synchronize: config.get<string>('DB_SYNCHRONIZE', 'true') === 'true',
-        ssl: config.get<string>('DB_SSL', 'false') === 'true' ? { rejectUnauthorized: false } : false,
+        ssl: config.get<string>('DB_SSL', 'false') === 'true'
+          ? { rejectUnauthorized: config.get<string>('DB_SSL_REJECT_UNAUTHORIZED', 'true') !== 'false' }
+          : false,
       }),
     }),
     AuthModule,

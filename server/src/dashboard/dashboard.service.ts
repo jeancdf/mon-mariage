@@ -24,6 +24,7 @@ export interface DashboardSummary {
   };
   seating: {
     seated: number;
+    seatedConfirmed?: number;
     totalSeats: number;
   };
   budget: {
@@ -87,6 +88,16 @@ export class DashboardService {
       sum + house.rooms.reduce((roomSum, room) => roomSum + room.guestIds.length, 0), 0);
     const totalSeats = tables.reduce((sum, table) => sum + table.seats, 0);
     const seated = tables.reduce((sum, table) => sum + table.assignments.length, 0);
+    const confirmedPersonIds = new Set(
+      people.filter(person => person.rsvp === 'confirmed').map(person => person.id),
+    );
+    const seatedConfirmed = canView('guests')
+      ? tables.reduce(
+          (sum, table) =>
+            sum + table.assignments.filter(assignment => confirmedPersonIds.has(assignment.guestId)).length,
+          0,
+        )
+      : seated;
     const categories = budget.categories.map(category => ({
       id: category.id,
       name: category.name,
@@ -103,7 +114,9 @@ export class DashboardService {
       .filter(vendor => vendor.status !== 'ecarte')
       .reduce((sum, vendor) => sum + (vendor.priceFinal || vendor.priceEstimate || 0), 0);
 
-    const weddingDate = this.eventConfig.getConfiguration().weddingDate;
+    const daysRemaining = typeof this.eventConfig.getDaysRemaining === 'function'
+      ? this.eventConfig.getDaysRemaining()
+      : Math.ceil((new Date(this.eventConfig.getConfiguration().weddingDate).getTime() - Date.now()) / 86_400_000);
     const finalWeeks = canView('final_weeks')
       ? await this.finalWeeksService.getDashboardSummary()
       : { currentlyPresent: 0, todayMeals: { breakfast: 0, lunch: 0, dinner: 0 }, unfinished: 0, unassigned: 0, overdue: 0, completion: 0 };
@@ -121,6 +134,7 @@ export class DashboardService {
       },
       seating: {
         seated,
+        seatedConfirmed,
         totalSeats,
       },
       budget: {
@@ -137,7 +151,7 @@ export class DashboardService {
         reserved: reservedVendors,
         totalCommitted: vendorTotalCommitted,
       },
-      daysRemaining: Math.ceil((new Date(weddingDate).getTime() - Date.now()) / 86_400_000),
+      daysRemaining,
       finalWeeks,
     };
   }

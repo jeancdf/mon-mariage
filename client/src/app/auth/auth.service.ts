@@ -6,6 +6,7 @@ import { CsrfStateService } from './csrf-state.service';
 import { AuthSessionStateService } from './auth-session-state.service';
 import { DemoModeService } from '../demo/demo-mode.service';
 import { WeddingStore } from '../data/store';
+import { EventConfigService } from '../data/event-config.service';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -14,6 +15,7 @@ export class AuthService {
   private readonly state = inject(AuthSessionStateService);
   private readonly demo = inject(DemoModeService);
   private readonly store = inject(WeddingStore);
+  private readonly eventConfig = inject(EventConfigService);
   private initialization: Promise<void> | null = null;
 
   readonly account = this.state.account;
@@ -29,14 +31,20 @@ export class AuthService {
   }
 
   async login(email: string, password: string): Promise<void> {
-    this.applyResponse(await firstValueFrom(this.http.post<AuthResponse>('/api/auth/login', { email, password })));
+    this.demo.deactivate();
+    const response = await firstValueFrom(this.http.post<AuthResponse>('/api/auth/login', { email, password }));
+    this.store.reset();
+    this.eventConfig.reset();
+    this.applyResponse(response);
   }
 
   async verifyInvitation(token: string): Promise<void> {
+    this.demo.deactivate();
     await firstValueFrom(this.http.post('/api/auth/invitation/verify', { token }));
   }
 
   async acceptInvitation(token: string, password: string): Promise<void> {
+    this.demo.deactivate();
     await firstValueFrom(this.http.post('/api/auth/invitation/accept', { token, password }));
   }
 
@@ -47,6 +55,8 @@ export class AuthService {
    */
   async enterDemo(): Promise<void> {
     this.demo.activate();
+    this.store.reset();
+    this.eventConfig.reset();
     this.initialization = this.loadCurrentAccount();
     await this.initialization;
   }
@@ -54,6 +64,8 @@ export class AuthService {
   async logout(): Promise<void> {
     try {
       await firstValueFrom(this.http.post('/api/auth/logout', {}));
+    } catch {
+      // Ignore network or CSRF errors so local session cleanup always completes.
     } finally {
       this.demo.deactivate();
       this.initialization = null;
@@ -77,6 +89,7 @@ export class AuthService {
   clear(): void {
     this.state.clear();
     this.store.reset();
+    this.eventConfig.reset();
   }
 
   private async loadCurrentAccount(): Promise<void> {

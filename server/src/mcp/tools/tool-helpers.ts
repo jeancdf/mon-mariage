@@ -35,13 +35,16 @@ const parisOffsetMs = (instant: number): number => {
 export const parseParisDateTime = (value: string): Date => {
   const match = DATE_TIME.exec(value.trim());
   if (!match) throw new McpToolError('Date et heure invalides : utilisez le format ISO 8601.');
+  const [hour, minute, second] = [Number(match[4]), Number(match[5]), Number(match[6] ?? 0)];
+  if (!isRealDate(`${match[1]}-${match[2]}-${match[3]}`) || hour > 23 || minute > 59 || second > 59) {
+    throw new McpToolError('Date et heure invalides : utilisez le format ISO 8601.');
+  }
   if (match[7]) {
     const date = new Date(value.trim());
     if (Number.isNaN(date.getTime())) throw new McpToolError('Date et heure invalides : utilisez le format ISO 8601.');
     return date;
   }
-  if (!isRealDate(`${match[1]}-${match[2]}-${match[3]}`)) throw new McpToolError('Date et heure invalides : utilisez le format ISO 8601.');
-  const wall = Date.UTC(+match[1], +match[2] - 1, +match[3], +match[4], +match[5], +(match[6] ?? 0));
+  const wall = Date.UTC(+match[1], +match[2] - 1, +match[3], hour, minute, second);
   let utc = wall - parisOffsetMs(wall);
   utc = wall - parisOffsetMs(utc);
   return new Date(utc);

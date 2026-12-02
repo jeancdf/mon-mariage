@@ -24,6 +24,9 @@ class DryRunRollback extends Error {
   }
 }
 
+const VALID_ASSIGNEES: AssigneeId[] = ['marie', 'elle', 'famille', 'prestataire'];
+const TODOS_LOCK_KEY = 728_431_004;
+
 /** Trim, lowercase, collapse spaces and strip accents: the identity used to dedupe titles and labels. */
 export const normalizeTodoText = (value: string): string =>
   String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -37,6 +40,20 @@ export class TodosService {
     private readonly tasksRepository: Repository<TodoTaskEntity>,
   ) {}
 
+  private requireText(value: unknown, message: string): string {
+    if (typeof value !== 'string' || !value.trim()) {
+      throw new BadRequestException(message);
+    }
+    return value.trim();
+  }
+
+  private validateAssignee(value: unknown): AssigneeId {
+    if (typeof value !== 'string' || !VALID_ASSIGNEES.includes(value as AssigneeId)) {
+      throw new BadRequestException('Responsable invalide.');
+    }
+    return value as AssigneeId;
+  }
+
   async findAll(): Promise<TodoGroup[]> {
     const groups = await this.groupsRepository.find({
       relations: { tasks: true },
@@ -46,16 +63,20 @@ export class TodosService {
   }
 
   async createGroup(input: { title: string }): Promise<TodoGroup[]> {
-    await this.groupsRepository.save(this.groupsRepository.create({
-      title: String(input.title ?? '').trim(),
-    }));
+    const title = this.requireText(input?.title, 'Le titre du groupe est obligatoire.');
+    await this.groupsRepository.save(this.groupsRepository.create({ title }));
     return this.findAll();
   }
 
   async updateGroup(id: string, input: Partial<TodoGroup>): Promise<TodoGroup[]> {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new BadRequestException('Données du groupe invalides.');
+    }
     const group = await this.groupsRepository.findOne({ where: { id } });
     if (!group) throw new NotFoundException('Todo group not found');
-    group.title = String(input.title ?? group.title).trim();
+    if (input.title !== undefined) {
+      group.title = this.requireText(input.title, 'Le titre du groupe est obligatoire.');
+    }
     await this.groupsRepository.save(group);
     return this.findAll();
   }
@@ -67,25 +88,47 @@ export class TodosService {
   }
 
   async createTask(groupId: string, input: Omit<Task, 'id'>): Promise<TodoGroup[]> {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new BadRequestException('Données de tâche invalides.');
+    }
+    const label = this.requireText(input.label, 'Le libellé de la tâche est obligatoire.');
+    if (input.done !== undefined && typeof input.done !== 'boolean') {
+      throw new BadRequestException('Statut invalide.');
+    }
+    const assignee = input.assignee !== undefined ? this.validateAssignee(input.assignee) : 'marie';
     const group = await this.groupsRepository.findOne({ where: { id: groupId } });
     if (!group) throw new NotFoundException('Todo group not found');
     await this.tasksRepository.save(this.tasksRepository.create({
       groupId,
-      label: String(input.label ?? '').trim(),
+      label,
       done: Boolean(input.done),
-      assignee: input.assignee ?? 'marie',
+      assignee,
       dueDate: String(input.dueDate ?? ''),
     }));
     return this.findAll();
   }
 
   async updateTask(id: string, input: Partial<Task>): Promise<TodoGroup[]> {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new BadRequestException('Données de tâche invalides.');
+    }
     const task = await this.tasksRepository.findOne({ where: { id } });
     if (!task) throw new NotFoundException('Todo task not found');
-    task.label = String(input.label ?? task.label).trim();
-    task.done = input.done ?? task.done;
-    task.assignee = input.assignee ?? task.assignee;
-    task.dueDate = String(input.dueDate ?? task.dueDate);
+    if (input.label !== undefined) {
+      task.label = this.requireText(input.label, 'Le libellé de la tâche est obligatoire.');
+    }
+    if (input.done !== undefined) {
+      if (typeof input.done !== 'boolean') {
+        throw new BadRequestException('Statut invalide.');
+      }
+      task.done = input.done;
+    }
+    if (input.assignee !== undefined) {
+      task.assignee = this.validateAssignee(input.assignee);
+    }
+    if (input.dueDate !== undefined) {
+      task.dueDate = String(input.dueDate ?? '');
+    }
     await this.tasksRepository.save(task);
     return this.findAll();
   }
@@ -108,6 +151,9 @@ export class TodosService {
   async addItems(items: TodoItemInput[], dryRun = false): Promise<TodoItemsResult> {
     try {
       return await this.groupsRepository.manager.transaction(async manager => {
+        if (manager.query) {
+          await manager.query('SELECT pg_advisory_xact_lock($1)', [TODOS_LOCK_KEY]);
+        }
         const groupsRepository = manager.getRepository(TodoGroupEntity);
         const tasksRepository = manager.getRepository(TodoTaskEntity);
         const groups = await groupsRepository.find({ relations: { tasks: true } });
@@ -123,6 +169,7 @@ export class TodosService {
           const title = String(item.groupTitle ?? '').trim();
           const label = String(item.label ?? '').trim();
           if (!title || !label) throw new BadRequestException(`Élément ${index + 1} : le titre du groupe et le libellé sont obligatoires.`);
+          const assignee = item.assignee !== undefined ? this.validateAssignee(item.assignee) : 'marie';
           let group = byTitle.get(normalizeTodoText(title));
           if (!group) {
             const saved = await groupsRepository.save(groupsRepository.create({ title }));
@@ -140,7 +187,7 @@ export class TodosService {
             groupId: group.id,
             label,
             done: false,
-            assignee: item.assignee ?? 'marie',
+            assignee,
             dueDate: String(item.dueDate ?? ''),
           }));
           group.labels.add(labelKey);

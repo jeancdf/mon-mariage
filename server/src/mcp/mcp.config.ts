@@ -1,5 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { parseScopeSpec } from './mcp-scopes';
 import type { McpToolset } from './tools/tool.types';
 
 export const MCP_TOOLSETS: readonly McpToolset[] = [
@@ -52,5 +53,6 @@ export class McpConfigService implements OnModuleInit {
     if (this.bootstrapHash && !/^[0-9a-f]{64}$/.test(this.bootstrapHash)) {
       throw new Error('MCP_BOOTSTRAP_TOKEN_SHA256 doit être une empreinte SHA-256 de 64 caractères hexadécimaux en minuscules.');
     }
+    parseScopeSpec(this.bootstrapScopes);
   }
 }

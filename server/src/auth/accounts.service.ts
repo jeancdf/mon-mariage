@@ -115,6 +115,7 @@ export class AccountsService implements OnModuleInit {
         passwordHash,
         status: 'active',
         invitationTokenHash: null,
+        invitationSentAt: null,
         invitationExpiresAt: null,
       })
       .where('"invitationTokenHash" = :tokenHash', { tokenHash: this.hashInvitationToken(token) })
@@ -213,19 +214,24 @@ export class AccountsService implements OnModuleInit {
       throw new UnauthorizedException('Mot de passe actuel incorrect.');
     }
     account.passwordHash = await this.passwords.hash(newPassword);
+    account.invitationTokenHash = null;
+    account.invitationSentAt = null;
+    account.invitationExpiresAt = null;
     await this.accountsRepository.save(account);
     await this.sessionsRepository.update({ accountId, revokedAt: IsNull() }, { revokedAt: new Date() });
   }
 
   async assertGuestAccountEmail(emailValue: unknown, guestId: string | undefined, role: OrganizationRole): Promise<void> {
     const email = normalizeEmail(emailValue);
+    if (!email) return;
     const existingGuestAccount = guestId
       ? await this.accountsRepository.findOne({ where: { guestId } })
       : null;
-    if (!email || (!existingGuestAccount && !['parent', 'sibling', 'witness'].includes(role))) return;
+    const eligibleRole = ['parent', 'sibling', 'witness'].includes(role);
+    if (!existingGuestAccount && !eligibleRole) return;
     this.assertUsableEmail(email);
     const existing = await this.accountsRepository.findOne({ where: { email } });
-    if (existing && existing.guestId !== (guestId ?? null)) {
+    if (existing && (existing.guestId !== (guestId ?? null) || (existing.isOrganizer && !guestId))) {
       throw new ConflictException('Cette adresse e-mail est déjà rattachée à un compte.');
     }
   }
@@ -234,15 +240,26 @@ export class AccountsService implements OnModuleInit {
     const email = normalizeEmail(guest.email);
     const profileKey = profileForOrganizationRole(guest.organizationRole);
     let account = await this.accountsRepository.findOne({ where: { guestId: guest.id } });
+    if (account?.isOrganizer) return;
     const eligibleForAutomaticAccount = ['parent', 'sibling', 'witness'].includes(guest.organizationRole);
     if (!account && email) {
       const matchingEmail = await this.accountsRepository.findOne({ where: { email } });
-      if (matchingEmail?.isOrganizer && eligibleForAutomaticAccount) {
-        throw new ConflictException("Cette adresse e-mail appartient au compte organisateur.");
-      }
-      if (matchingEmail && !matchingEmail.isOrganizer) {
-        account = matchingEmail;
-        account.guestId = guest.id;
+      if (matchingEmail) {
+        if (matchingEmail.isOrganizer && eligibleForAutomaticAccount) {
+          throw new ConflictException("Cette adresse e-mail appartient au compte organisateur.");
+        }
+        if (matchingEmail.guestId && matchingEmail.guestId !== guest.id) {
+          if (eligibleForAutomaticAccount) {
+            throw new ConflictException('Cette adresse e-mail est déjà rattachée à un compte.');
+          }
+          return;
+        }
+        if (!matchingEmail.isOrganizer && matchingEmail.guestId === null && eligibleForAutomaticAccount) {
+          account = matchingEmail;
+          account.guestId = guest.id;
+        } else {
+          return;
+        }
       }
     }
     if (!account && (!eligibleForAutomaticAccount || !email)) return;
@@ -278,12 +295,21 @@ export class AccountsService implements OnModuleInit {
   async reconcileGuestAccounts(guests: GuestEntity[]): Promise<void> {
     for (const guest of guests) await this.syncGuestAccount(guest);
     const validGuestIds = new Set(guests.map(guest => guest.id));
-    const guestAccounts = await this.accountsRepository.find({ where: { isOrganizer: false } });
+    const guestAccounts = typeof this.accountsRepository.createQueryBuilder === 'function'
+      ? await this.accountsRepository.createQueryBuilder('account')
+        .addSelect('account.passwordHash')
+        .where('account.isOrganizer = :isOrganizer', { isOrganizer: false })
+        .getMany()
+      : await this.accountsRepository.find({ where: { isOrganizer: false } });
     for (const account of guestAccounts) {
       if (account.guestId && !validGuestIds.has(account.guestId)) {
-        account.status = 'disabled';
-        await this.accountsRepository.save(account);
         await this.sessionsRepository.update({ accountId: account.id, revokedAt: IsNull() }, { revokedAt: new Date() });
+        if (!account.passwordHash && account.status === 'pending') {
+          await this.accountsRepository.delete({ id: account.id });
+        } else {
+          account.status = 'disabled';
+          await this.accountsRepository.save(account);
+        }
       }
     }
   }
@@ -361,6 +387,7 @@ export class AccountsService implements OnModuleInit {
       .addSelect('account.passwordHash')
       .where('account.guestId = :guestId', { guestId })
       .getOne();
+    const isNewAccount = !account;
     if (!account) {
       account = this.accountsRepository.create({
         guestId,
@@ -374,12 +401,24 @@ export class AccountsService implements OnModuleInit {
         lastLoginIp: '',
       });
     } else {
-      account.email = email;
-      account.profileKey = profileForOrganizationRole(guest.organizationRole);
+      if (account.status === 'disabled') {
+        throw new BadRequestException("Réactivez ce compte avant d'envoyer une invitation.");
+      }
+      if (!account.isOrganizer) {
+        account.email = email;
+        account.profileKey = profileForOrganizationRole(guest.organizationRole);
+      }
       if (!account.passwordHash) account.status = 'pending';
     }
     account = await this.accountsRepository.save(account);
-    await this.sendInvitation(account, `${guest.firstName} ${guest.lastName}`.trim());
+    try {
+      await this.sendInvitation(account, `${guest.firstName} ${guest.lastName}`.trim());
+    } catch (error) {
+      if (isNewAccount && !account.passwordHash && account.id) {
+        await this.accountsRepository.delete({ id: account.id });
+      }
+      throw error;
+    }
   }
 
   async inviteAccount(accountId: string): Promise<void> {
@@ -460,10 +499,11 @@ export class AccountsService implements OnModuleInit {
   async updateProfile(profileKey: AccessProfileKey, body: { name?: string; permissions?: Partial<Record<SectionKey, { canView: boolean; canEdit: boolean }>> }): Promise<AccessProfileEntity> {
     const profile = await this.profilesRepository.findOne({ where: { key: profileKey } });
     if (!profile) throw new NotFoundException('Profil introuvable.');
-    if (body.name?.trim()) profile.name = body.name.trim();
+    const safeBody = body && typeof body === 'object' ? body : {};
+    if (typeof safeBody.name === 'string' && safeBody.name.trim()) profile.name = safeBody.name.trim();
     await this.profilesRepository.save(profile);
     for (const section of SECTION_KEYS) {
-      const requested = body.permissions?.[section];
+      const requested = safeBody.permissions?.[section];
       if (!requested) continue;
       const forcedOrganizer = profileKey === 'organizer';
       await this.permissionsRepository.upsert({
@@ -519,7 +559,10 @@ export class AccountsService implements OnModuleInit {
 
   private async seedProfiles(): Promise<void> {
     for (const key of Object.keys(PROFILE_NAMES) as AccessProfileKey[]) {
-      await this.profilesRepository.upsert({ key, name: PROFILE_NAMES[key] }, ['key']);
+      const existingProfile = await this.profilesRepository.findOne({ where: { key } });
+      if (!existingProfile) {
+        await this.profilesRepository.save(this.profilesRepository.create({ key, name: PROFILE_NAMES[key] }));
+      }
       for (const section of SECTION_KEYS) {
         const existing = await this.permissionsRepository.findOne({ where: { profileKey: key, section } });
         if (existing) continue;
@@ -595,17 +638,30 @@ export class AccountsService implements OnModuleInit {
     return account;
   }
 
-  private isInvitationToken(token: string): boolean {
-    return /^[A-Za-z0-9_-]{40,100}$/.test(token);
+  private isInvitationToken(token: unknown): boolean {
+    return typeof token === 'string' && /^[A-Za-z0-9_-]{40,100}$/.test(token);
   }
 
   private async sendInvitation(account: AccountEntity, name: string): Promise<void> {
+    const previous = {
+      invitationTokenHash: account.invitationTokenHash ?? null,
+      invitationSentAt: account.invitationSentAt ?? null,
+      invitationExpiresAt: account.invitationExpiresAt ?? null,
+    };
     const token = randomBytes(32).toString('base64url');
     account.invitationTokenHash = this.hashInvitationToken(token);
     account.invitationSentAt = new Date();
     account.invitationExpiresAt = new Date(Date.now() + INVITATION_DURATION_MS);
     await this.accountsRepository.save(account);
-    await this.invitationMailer.sendAccountInvitation({ email: account.email, name, token });
+    try {
+      await this.invitationMailer.sendAccountInvitation({ email: account.email, name, token });
+    } catch (error) {
+      account.invitationTokenHash = previous.invitationTokenHash;
+      account.invitationSentAt = previous.invitationSentAt;
+      account.invitationExpiresAt = previous.invitationExpiresAt;
+      await this.accountsRepository.save(account);
+      throw error;
+    }
   }
 
   private csrfTokenForSession(session: SessionEntity): string {
@@ -616,7 +672,13 @@ export class AccountsService implements OnModuleInit {
   private readCookie(header: string, name: string): string | null {
     for (const part of header.split(';')) {
       const [key, ...value] = part.trim().split('=');
-      if (key === name) return decodeURIComponent(value.join('='));
+      if (key === name) {
+        try {
+          return decodeURIComponent(value.join('='));
+        } catch {
+          return null;
+        }
+      }
     }
     return null;
   }

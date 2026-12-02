@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto';
 import { In, Repository } from 'typeorm';
 import { AccountEntity } from '../auth/entities/account.entity';
 import { GuestEntity } from '../guests/guest.entity';
+import { guestPeople } from '../guests/guest-people';
 import { RoomGuestEntity } from '../housing/room-guest.entity';
 import { EventConfigService } from '../event-config/event-config.service';
 import { MealCookEntity } from './entities/meal-cook.entity';
@@ -72,6 +73,11 @@ export class FinalWeeksService {
     const serializedTasks = tasks.map(task => this.serializeTask(task));
     const today = this.localDate(now);
     const activeTasks = serializedTasks.filter(task => task.status !== 'done' && task.status !== 'cancelled');
+    const nonCancelledTasks = serializedTasks.filter(task => task.status !== 'cancelled');
+    const referencedDisabledIds = new Set<string>([
+      ...serializedTasks.flatMap(task => task.assigneeIds),
+      ...serializedMeals.flatMap(meal => meal.cookIds),
+    ]);
     return {
       config: { ...config, today, phase: this.phase(today, config.preparationStart, config.dailyStart, config.weddingDate) },
       summary: {
@@ -79,20 +85,23 @@ export class FinalWeeksService {
         todayMeals: Object.fromEntries(MEAL_KINDS.map(kind => [kind, this.mealHeadcount(people, today, kind)])),
         unfinished: activeTasks.length,
         unassigned: activeTasks.filter(task => task.assigneeIds.length === 0).length,
-        overdue: activeTasks.filter(task => task.scheduledAt.slice(0, 10) < today).length,
-        completion: serializedTasks.length
-          ? Math.round((serializedTasks.filter(task => task.status === 'done').length / serializedTasks.length) * 100)
+        overdue: activeTasks.filter(task => this.localDate(new Date(task.scheduledAt)) < today).length,
+        completion: nonCancelledTasks.length
+          ? Math.round((nonCancelledTasks.filter(task => task.status === 'done').length / nonCancelledTasks.length) * 100)
           : 0,
       },
       people,
       meals: serializedMeals,
       tasks: serializedTasks,
-      accounts: accounts.filter(account => account.status !== 'disabled').map(account => ({
-        id: account.id,
-        guestId: account.guestId,
-        name: accountNames.get(account.id) ?? account.email,
-        status: account.status,
-      })),
+      accounts: accounts
+        .filter(account => account.status !== 'disabled' || referencedDisabledIds.has(account.id))
+        .map(account => ({
+          id: account.id,
+          guestId: account.guestId,
+          name: accountNames.get(account.id) ?? account.email,
+          status: account.status,
+          disabled: account.status === 'disabled',
+        })),
     };
   }
 
@@ -102,6 +111,14 @@ export class FinalWeeksService {
   }
 
   async updatePresence(account: AccountEntity, guestPersonId: string, input: PresenceInput): Promise<void> {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new BadRequestException('Données de présence invalides.');
+    }
+    if ('mealSelections' in input && input.mealSelections !== undefined) {
+      if (!input.mealSelections || typeof input.mealSelections !== 'object' || Array.isArray(input.mealSelections)) {
+        throw new BadRequestException('Sélections de repas invalides.');
+      }
+    }
     const people = this.allPersonIds(await this.guestsRepository.find());
     if (!people.has(guestPersonId)) throw new NotFoundException('Personne introuvable.');
     if (!account.isOrganizer && account.guestId !== guestPersonId) {
@@ -125,21 +142,36 @@ export class FinalWeeksService {
   async saveMeal(account: AccountEntity, date: string, kind: MealKind, input: { menu?: string; notes?: string; cookIds?: string[] }): Promise<void> {
     this.assertDate(date);
     if (!MEAL_KINDS.includes(kind)) throw new BadRequestException('Type de repas invalide.');
-    let meal = await this.mealsRepository.findOne({ where: { date, kind }, relations: { cooks: true } });
-    if (!account.isOrganizer && !(meal?.cooks ?? []).some(cook => cook.accountId === account.id)) {
-      throw new ForbiddenException('Seuls les organisateurs et cuisiniers affectés peuvent modifier ce repas.');
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new BadRequestException('Données de repas invalides.');
     }
-    if (!meal) meal = this.mealsRepository.create({ date, kind, menu: '', notes: '' });
-    if (typeof input.menu === 'string') meal.menu = input.menu.trim();
-    if (typeof input.notes === 'string') meal.notes = input.notes.trim();
-    meal = await this.mealsRepository.save(meal);
-    if (account.isOrganizer && Array.isArray(input.cookIds)) {
-      await this.replaceMealCooks(meal.id, input.cookIds);
-    }
+    await this.withTransaction(this.mealsRepository, async repos => {
+      let meal = await repos.meals.findOne({ where: { date, kind }, relations: { cooks: true } });
+      if (!account.isOrganizer && !(meal?.cooks ?? []).some(cook => cook.accountId === account.id)) {
+        throw new ForbiddenException('Seuls les organisateurs et cuisiniers affectés peuvent modifier ce repas.');
+      }
+      const cookIds = account.isOrganizer && Array.isArray(input.cookIds)
+        ? this.uniqueIds(input.cookIds)
+        : null;
+      if (cookIds) {
+        await this.assertAccountsExist(cookIds, repos.accounts);
+      }
+      if (!meal) meal = repos.meals.create({ date, kind, menu: '', notes: '' });
+      if (typeof input.menu === 'string') meal.menu = input.menu.trim();
+      if (typeof input.notes === 'string') meal.notes = input.notes.trim();
+      const { cooks: _cooks, ...mealScalars } = meal;
+      const savedMeal = await repos.meals.save(mealScalars);
+      if (cookIds) {
+        await this.replaceMealCooks(savedMeal.id, cookIds, repos.cooks, repos.accounts);
+      }
+    });
   }
 
   async createTasks(account: AccountEntity, input: TaskInput): Promise<void> {
     if (!account.isOrganizer) throw new ForbiddenException('Seuls les organisateurs peuvent créer des responsabilités.');
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new BadRequestException('Données de responsabilité invalides.');
+    }
     const title = String(input.title ?? '').trim();
     if (!title) throw new BadRequestException('Le titre est obligatoire.');
     const scheduledAt = this.requiredDate(input.scheduledAt);
@@ -154,75 +186,90 @@ export class FinalWeeksService {
     const dates = expandRecurrenceDates(datePart, config.weddingDate, input.recurrence);
     if (!dates.length) throw new BadRequestException('Aucune occurrence ne correspond aux jours sélectionnés.');
     const time = this.localTime(scheduledAt);
-    const recurrenceGroupId = dates.length > 1 ? randomUUID() : null;
-    const assigneeIds = this.uniqueIds(input.assigneeIds);
-    await this.assertAccountsExist(assigneeIds);
-    for (const date of dates) {
+    const occurrences = dates.map(date => {
       const occurrenceStart = this.zonedDateTime(date, time.hour, time.minute, time.second);
       const occurrenceEnd = duration === null ? null : new Date(occurrenceStart.getTime() + duration);
       if (occurrenceEnd) this.assertDate(this.localDate(occurrenceEnd));
-      const task = await this.tasksRepository.save(this.tasksRepository.create({
-        title,
-        notes: String(input.notes ?? '').trim(),
-        category: TASK_CATEGORIES.includes(input.category as OperationalTaskCategory) ? input.category! : 'other',
-        scheduledAt: occurrenceStart,
-        endsAt: occurrenceEnd,
-        status: 'todo',
-        recurrenceGroupId,
-        createdByAccountId: account.id,
-      }));
-      await this.replaceTaskAssignees(task.id, assigneeIds);
-    }
+      return { occurrenceStart, occurrenceEnd };
+    });
+    const recurrenceGroupId = dates.length > 1 ? randomUUID() : null;
+    const assigneeIds = this.uniqueIds(input.assigneeIds);
+    await this.withTransaction(this.tasksRepository, async repos => {
+      await this.assertAccountsExist(assigneeIds, repos.accounts);
+      for (const { occurrenceStart, occurrenceEnd } of occurrences) {
+        const task = await repos.tasks.save(repos.tasks.create({
+          title,
+          notes: String(input.notes ?? '').trim(),
+          category: TASK_CATEGORIES.includes(input.category as OperationalTaskCategory) ? input.category! : 'other',
+          scheduledAt: occurrenceStart,
+          endsAt: occurrenceEnd,
+          status: 'todo',
+          recurrenceGroupId,
+          createdByAccountId: account.id,
+        }));
+        await this.replaceTaskAssignees(task.id, assigneeIds, repos.assignees);
+      }
+    });
   }
 
   async updateTask(account: AccountEntity, taskId: string, input: TaskInput): Promise<void> {
-    const task = await this.tasksRepository.findOne({ where: { id: taskId }, relations: { assignees: true } });
-    if (!task) throw new NotFoundException('Responsabilité introuvable.');
-    const assigned = task.assignees.some(assignee => assignee.accountId === account.id);
-    if (!account.isOrganizer && !assigned) throw new ForbiddenException("Cette responsabilité ne vous est pas affectée.");
-    if (!account.isOrganizer) {
-      const forbiddenFields = ['title', 'category', 'scheduledAt', 'endsAt', 'assigneeIds', 'recurrence']
-        .filter(field => field in input);
-      if (forbiddenFields.length) throw new ForbiddenException('Vous pouvez seulement mettre à jour le statut et les notes.');
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new BadRequestException('Données de responsabilité invalides.');
     }
-    if (typeof input.title === 'string') {
-      if (!input.title.trim()) throw new BadRequestException('Le titre est obligatoire.');
-      task.title = input.title.trim();
-    }
-    if (typeof input.notes === 'string') task.notes = input.notes.trim();
-    if (input.category) {
-      if (!TASK_CATEGORIES.includes(input.category)) throw new BadRequestException('Catégorie invalide.');
-      task.category = input.category;
-    }
-    if (input.status) {
-      if (!TASK_STATUSES.includes(input.status)) throw new BadRequestException('Statut invalide.');
-      task.status = input.status;
-    }
-    const previousScheduledAt = task.scheduledAt;
-    const previousDuration = task.endsAt ? task.endsAt.getTime() - previousScheduledAt.getTime() : null;
-    if (input.scheduledAt) {
-      const scheduledAt = this.requiredDate(input.scheduledAt);
-      this.assertDate(this.localDate(scheduledAt));
-      task.scheduledAt = scheduledAt;
-      if (!("endsAt" in input) && previousDuration !== null) {
-        task.endsAt = new Date(scheduledAt.getTime() + previousDuration);
+    await this.withTransaction(this.tasksRepository, async repos => {
+      const task = await repos.tasks.findOne({ where: { id: taskId }, relations: { assignees: true } });
+      if (!task) throw new NotFoundException('Responsabilité introuvable.');
+      const assigned = task.assignees.some(assignee => assignee.accountId === account.id);
+      if (!account.isOrganizer && !assigned) throw new ForbiddenException("Cette responsabilité ne vous est pas affectée.");
+      if (!account.isOrganizer) {
+        const forbiddenFields = ['title', 'category', 'scheduledAt', 'endsAt', 'assigneeIds', 'recurrence']
+          .filter(field => field in input);
+        if (forbiddenFields.length) throw new ForbiddenException('Vous pouvez seulement mettre à jour le statut et les notes.');
       }
-    }
-    if ('endsAt' in input) {
-      task.endsAt = this.optionalDate(input.endsAt);
-    }
-    if (task.endsAt) {
-      this.assertDate(this.localDate(task.endsAt));
-      if (task.endsAt <= task.scheduledAt) {
-        throw new BadRequestException("L'heure de fin doit être postérieure à l'heure de début.");
+      if (typeof input.title === 'string') {
+        if (!input.title.trim()) throw new BadRequestException('Le titre est obligatoire.');
+        task.title = input.title.trim();
       }
-    }
-    await this.tasksRepository.save(task);
-    if (account.isOrganizer && Array.isArray(input.assigneeIds)) {
-      const ids = this.uniqueIds(input.assigneeIds);
-      await this.assertAccountsExist(ids);
-      await this.replaceTaskAssignees(task.id, ids);
-    }
+      if (typeof input.notes === 'string') task.notes = input.notes.trim();
+      if (input.category) {
+        if (!TASK_CATEGORIES.includes(input.category)) throw new BadRequestException('Catégorie invalide.');
+        task.category = input.category;
+      }
+      if (input.status) {
+        if (!TASK_STATUSES.includes(input.status)) throw new BadRequestException('Statut invalide.');
+        task.status = input.status;
+      }
+      const previousScheduledAt = task.scheduledAt;
+      const previousDuration = task.endsAt ? task.endsAt.getTime() - previousScheduledAt.getTime() : null;
+      if (input.scheduledAt) {
+        const scheduledAt = this.requiredDate(input.scheduledAt);
+        this.assertDate(this.localDate(scheduledAt));
+        task.scheduledAt = scheduledAt;
+        if (!('endsAt' in input) && previousDuration !== null) {
+          task.endsAt = new Date(scheduledAt.getTime() + previousDuration);
+        }
+      }
+      if ('endsAt' in input) {
+        task.endsAt = this.optionalDate(input.endsAt);
+      }
+      if (task.endsAt) {
+        this.assertDate(this.localDate(task.endsAt));
+        if (task.endsAt <= task.scheduledAt) {
+          throw new BadRequestException("L'heure de fin doit être postérieure à l'heure de début.");
+        }
+      }
+      const assigneeIds = account.isOrganizer && Array.isArray(input.assigneeIds)
+        ? this.uniqueIds(input.assigneeIds)
+        : null;
+      if (assigneeIds) {
+        await this.assertAccountsExist(assigneeIds, repos.accounts);
+      }
+      const { assignees: _assignees, ...taskScalars } = task;
+      await repos.tasks.save(taskScalars);
+      if (assigneeIds) {
+        await this.replaceTaskAssignees(task.id, assigneeIds, repos.assignees);
+      }
+    });
   }
 
   async deleteTask(account: AccountEntity, taskId: string): Promise<void> {
@@ -238,31 +285,19 @@ export class FinalWeeksService {
     const roomByPersonId = new Map(rooms.filter(assignment => !assignment.night || assignment.night === weddingDate).map(assignment => [assignment.guestId, assignment]));
     const people: Array<Record<string, unknown>> = [];
     for (const guest of guests) {
-      const sourcePeople = [
-        { id: guest.id, firstName: guest.firstName, lastName: guest.lastName, primary: true },
-        ...(guest.hasPlusOne ? [{
-          id: `${guest.id}__plus_one`,
-          firstName: guest.plusOneName || `+1 ${guest.firstName}`,
-          lastName: '',
-          primary: false,
-        }] : []),
-        ...(guest.kids ?? []).filter(kid => kid.name?.trim()).map(kid => ({
-          id: kid.id,
-          firstName: kid.name,
-          lastName: guest.lastName,
-          primary: false,
-        })),
-      ];
+      const sourcePeople = guestPeople(guest).filter(person => person.rsvp !== 'declined');
       for (const person of sourcePeople) {
+        const primary = !person.isPlusOne && !person.isKid;
         const presence = presenceByPersonId.get(person.id);
         const assignment = roomByPersonId.get(person.id);
-        const account = person.primary ? accountByGuestId.get(guest.id) : undefined;
+        const account = primary ? accountByGuestId.get(guest.id) : undefined;
         people.push({
           id: person.id,
           guestId: guest.id,
           firstName: person.firstName,
           lastName: person.lastName,
-          primary: person.primary,
+          primary,
+          rsvp: person.rsvp,
           organizationRole: guest.organizationRole,
           arrivalAt: presence?.arrivalAt?.toISOString() ?? null,
           departureAt: presence?.departureAt?.toISOString() ?? null,
@@ -308,13 +343,14 @@ export class FinalWeeksService {
     const mealHour = kind === 'breakfast' ? 8 : kind === 'lunch' ? 13 : 20;
     const at = this.zonedDateTime(date, mealHour, 0, 0);
     return people.filter(person => {
+      if (person['rsvp'] === 'declined') return false;
       const meals = (person['mealSelections'] ?? {}) as MealSelections;
       return (meals[date] ?? []).includes(kind) && this.isPresent(person, at);
     }).length;
   }
 
   private presentCount(people: Array<Record<string, unknown>>, at: Date): number {
-    return people.filter(person => this.isPresent(person, at)).length;
+    return people.filter(person => person['rsvp'] !== 'declined' && this.isPresent(person, at)).length;
   }
 
   private isPresent(person: Record<string, unknown>, at: Date): boolean {
@@ -370,26 +406,67 @@ export class FinalWeeksService {
     return Array.from(new Set((ids ?? []).filter(id => typeof id === 'string' && id)));
   }
 
-  private async assertAccountsExist(ids: string[]): Promise<void> {
+  private async withTransaction<T>(
+    repo: Repository<any>,
+    work: (repos: {
+      tasks: Repository<OperationalTaskEntity>;
+      assignees: Repository<TaskAssigneeEntity>;
+      meals: Repository<MealPlanEntity>;
+      cooks: Repository<MealCookEntity>;
+      accounts: Repository<AccountEntity>;
+    }) => Promise<T>,
+  ): Promise<T> {
+    const manager = repo.manager;
+    if (manager?.transaction) {
+      return manager.transaction(tx => work({
+        tasks: tx.getRepository(OperationalTaskEntity),
+        assignees: tx.getRepository(TaskAssigneeEntity),
+        meals: tx.getRepository(MealPlanEntity),
+        cooks: tx.getRepository(MealCookEntity),
+        accounts: tx.getRepository(AccountEntity),
+      }));
+    }
+    return work({
+      tasks: this.tasksRepository,
+      assignees: this.assigneesRepository,
+      meals: this.mealsRepository,
+      cooks: this.cooksRepository,
+      accounts: this.accountsRepository,
+    });
+  }
+
+  private async assertAccountsExist(
+    ids: string[],
+    accountsRepo: Repository<AccountEntity> = this.accountsRepository,
+  ): Promise<void> {
     if (!ids.length) return;
-    const accounts = await this.accountsRepository.find({ where: { id: In(ids) } });
+    const accounts = await accountsRepo.find({ where: { id: In(ids) } });
     if (accounts.length !== ids.length || accounts.some(account => account.status === 'disabled')) {
       throw new BadRequestException('Un compte affecté est introuvable ou désactivé.');
     }
   }
 
-  private async replaceTaskAssignees(taskId: string, accountIds: string[]): Promise<void> {
-    await this.assigneesRepository.delete({ taskId });
+  private async replaceTaskAssignees(
+    taskId: string,
+    accountIds: string[],
+    assigneesRepo: Repository<TaskAssigneeEntity> = this.assigneesRepository,
+  ): Promise<void> {
+    await assigneesRepo.delete({ taskId });
     if (accountIds.length) {
-      await this.assigneesRepository.insert(accountIds.map(accountId => ({ taskId, accountId })));
+      await assigneesRepo.insert(accountIds.map(accountId => ({ taskId, accountId })));
     }
   }
 
-  private async replaceMealCooks(mealId: string, accountIds: string[]): Promise<void> {
+  private async replaceMealCooks(
+    mealId: string,
+    accountIds: string[],
+    cooksRepo: Repository<MealCookEntity> = this.cooksRepository,
+    accountsRepo: Repository<AccountEntity> = this.accountsRepository,
+  ): Promise<void> {
     const ids = this.uniqueIds(accountIds);
-    await this.assertAccountsExist(ids);
-    await this.cooksRepository.delete({ mealId });
-    if (ids.length) await this.cooksRepository.insert(ids.map(accountId => ({ mealId, accountId })));
+    await this.assertAccountsExist(ids, accountsRepo);
+    await cooksRepo.delete({ mealId });
+    if (ids.length) await cooksRepo.insert(ids.map(accountId => ({ mealId, accountId })));
   }
 
   private localDate(date: Date): string {

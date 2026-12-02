@@ -89,7 +89,9 @@ export const civilTools = ({ civil }: McpToolDeps): McpToolDefinition[] => [
     handler: async ({ room_id, ...fields }, ctx) => {
       if (!Object.keys(fields).length) throw new McpToolError('Indiquez au moins un champ de la chambre à modifier.');
       const { rooms } = await civil.updateRoom(room_id, roomInput(fields));
-      const room = roomOutput(rooms.find(item => item.id === room_id)!);
+      const found = rooms.find(item => item.id === room_id);
+      if (!found) throw new McpToolError('Chambre introuvable.');
+      const room = roomOutput(found);
       ctx.audit.entityIds.push(room_id);
       ctx.audit.after = room;
       return { room };
@@ -120,7 +122,15 @@ export const civilTools = ({ civil }: McpToolDeps): McpToolDefinition[] => [
     input: z.object({
       person_id: zId, room_id: roomId.nullable().optional(), arrival_at: localTime.nullable().optional(), departure_at: localTime.nullable().optional(),
     }),
-    needsConfirmation: args => args.room_id === null && args.arrival_at === null && args.departure_at === null,
+    needsConfirmation: async ({ person_id, room_id, arrival_at, departure_at }) => {
+      const { stays } = await civil.state();
+      const current = stays.find(item => item.personId === person_id);
+      if (!current) return false;
+      const nextRoomId = room_id !== undefined ? room_id : current.roomId;
+      const nextArrivalAt = arrival_at !== undefined ? arrival_at : current.arrivalAt;
+      const nextDepartureAt = departure_at !== undefined ? departure_at : current.departureAt;
+      return nextRoomId === null && nextArrivalAt === null && nextDepartureAt === null;
+    },
     preview: async ({ person_id }) => {
       const { people, stays } = await civil.state();
       if (!people.some(person => person.id === person_id)) throw new McpToolError('Personne introuvable.');

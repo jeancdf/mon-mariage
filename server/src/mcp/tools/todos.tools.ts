@@ -14,7 +14,7 @@ const zItem = z.object({
   label: zLabel,
   assignee: zAssignee.optional(),
   due_date: zDate.optional(),
-});
+}).strict();
 
 const toTask = (group: TodoGroup, task: TodoGroup['tasks'][number]) => ({
   id: task.id,
@@ -96,7 +96,11 @@ export const todosTools = (deps: McpToolDeps): McpToolDefinition[] => {
         const before = await deps.todos.findAll();
         if (duplicateTitle(before, title)) throw new McpToolError(`Un groupe « ${title} » existe déjà.`);
         const after = await deps.todos.createGroup({ title });
-        const id = newIdsAfter(before, after)[0];
+        const createdIds = new Set(newIdsAfter(before, after));
+        const created = after.find(group => createdIds.has(group.id) && normalizeTodoText(group.title) === normalizeTodoText(title))
+          ?? after.find(group => createdIds.has(group.id));
+        if (!created) throw new McpToolError('Le groupe créé est introuvable.');
+        const id = created.id;
         ctx.audit.entityIds.push(id);
         ctx.audit.after = { id, title };
         return { group: { id, title, task_count: 0 }, effects: ['Groupe créé, sans tâche.'] };
@@ -176,7 +180,10 @@ export const todosTools = (deps: McpToolDeps): McpToolDefinition[] => {
           if (!group) {
             if (!args.create_group_if_missing) throw new McpToolError(`Le groupe « ${title} » n'existe pas : créez-le avec todos_create_group ou passez create_group_if_missing à true.`);
             const created = await deps.todos.createGroup({ title });
-            group = created.find(item => item.id === newIdsAfter(groups, created)[0]) as TodoGroup;
+            const createdGroupIds = new Set(newIdsAfter(groups, created));
+            group = created.find(item => createdGroupIds.has(item.id) && normalizeTodoText(item.title) === normalizeTodoText(title))
+              ?? created.find(item => createdGroupIds.has(item.id));
+            if (!group) throw new McpToolError('Le groupe créé est introuvable.');
             groups = created;
             effects.push(`Groupe « ${title} » créé.`);
           }
@@ -185,8 +192,11 @@ export const todosTools = (deps: McpToolDeps): McpToolDefinition[] => {
         const after = await deps.todos.createTask(target.id, {
           label: args.label, done: args.done, assignee: args.assignee ?? 'marie', dueDate: args.due_date ?? '',
         });
-        const taskId = newIdsAfter(allTasks(groups), allTasks(after))[0];
-        const task = findTask(after, taskId);
+        const createdTaskIds = new Set(newIdsAfter(allTasks(groups), allTasks(after)));
+        const task = allTasks(after).find(item => createdTaskIds.has(item.id) && item.group_id === target.id && item.label === args.label)
+          ?? allTasks(after).find(item => createdTaskIds.has(item.id));
+        if (!task) throw new McpToolError('La tâche créée est introuvable.');
+        const taskId = task.id;
         ctx.audit.entityIds.push(taskId);
         ctx.audit.after = task;
         effects.push(`Tâche ajoutée au groupe « ${target.title} ».`);

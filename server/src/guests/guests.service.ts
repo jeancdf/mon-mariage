@@ -104,8 +104,9 @@ export class GuestsService {
 
   async create(rawGuest: GuestInput): Promise<GuestEntity> {
     if (!this.transactionManager) return this.transaction(service => service.create(rawGuest));
-    await this.accountsService.assertGuestAccountEmail(rawGuest.email, undefined, rawGuest.organizationRole ?? 'other');
-    const guest = this.guestsRepository.create(this.normalizeGuest(rawGuest));
+    const normalized = this.normalizeGuest(rawGuest);
+    await this.accountsService.assertGuestAccountEmail(normalized.email, undefined, normalized.organizationRole);
+    const guest = this.guestsRepository.create(normalized);
     guest.id = randomUUID();
     await this.assertPersonIds(guest);
     const savedGuest = await this.guestsRepository.save(guest);
@@ -424,13 +425,24 @@ export class GuestsService {
         : randomUUID();
       const previousKid = previous.find(item => item.id === id);
       if (value?.rsvp !== undefined && !isRsvp(value.rsvp)) throw new BadRequestException('Réponse RSVP enfant invalide.');
-      if (value?.age !== '' && value?.age !== undefined && (!Number.isInteger(Number(value.age)) || Number(value.age) < 0 || Number(value.age) > 17)) {
+      const rawAge = value?.age;
+      if (typeof rawAge === 'boolean') {
+        throw new BadRequestException('L’âge d’un enfant doit être compris entre 0 et 17 ans.');
+      }
+      const hasAge = rawAge !== undefined && rawAge !== null && (typeof rawAge !== 'string' || rawAge.trim() !== '');
+      if (
+        hasAge
+        && ((typeof rawAge !== 'number' && typeof rawAge !== 'string')
+          || !Number.isInteger(Number(rawAge))
+          || Number(rawAge) < 0
+          || Number(rawAge) > 17)
+      ) {
         throw new BadRequestException('L’âge d’un enfant doit être compris entre 0 et 17 ans.');
       }
       return {
         id,
         name: String(value?.name ?? '').trim(),
-        age: typeof value?.age === 'number' ? value.age : String(value?.age ?? '').trim(),
+        age: rawAge === null || rawAge === undefined ? '' : (typeof rawAge === 'number' ? rawAge : String(rawAge).trim()),
         rsvp: isRsvp(value?.rsvp) ? value.rsvp : (previousKid?.rsvp ?? 'pending'),
       };
     }).filter(kid => kid.name);

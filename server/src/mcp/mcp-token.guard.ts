@@ -1,6 +1,7 @@
 import { CanActivate, ExecutionContext, HttpException, Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { McpAuditService } from './mcp-audit.service';
 import { McpRateLimitService } from './mcp-rate-limit.service';
+import { redactString } from './mcp-redact';
 import { McpTokensService } from './mcp-tokens.service';
 import { McpConfigService } from './mcp.config';
 import type { McpTokenContext } from './tools/tool.types';
@@ -10,7 +11,7 @@ export interface McpRequestContext { token: McpTokenContext; account: AccountEnt
 
 interface McpHttpRequest {
   headers: Record<string, string | string[] | undefined>;
-  body?: { method?: unknown; params?: { name?: unknown } };
+  body?: { method?: unknown; params?: { name?: unknown } } | unknown[];
   ip?: string;
   mcp?: McpRequestContext;
 }
@@ -40,23 +41,26 @@ export class McpTokenGuard implements CanActivate {
 
     const header = request.headers.authorization;
     const raw = typeof header === 'string' ? /^Bearer\s+(\S+)$/i.exec(header.trim())?.[1] : undefined;
-    const verified = raw ? await this.tokens.verify(raw) : null;
+    const verified = raw && raw.startsWith('mmcp_') ? await this.tokens.verify(raw) : null;
 
     if (!verified) return this.fail(request, response, ip);
 
-    const minute = this.limits.perToken.hit(verified.token.id);
-    const burst = this.limits.burst.hit(verified.token.id);
-    if (!minute.allowed || !burst.allowed) {
-      response.setHeader('Retry-After', String(Math.max(minute.retryAfterSeconds, burst.retryAfterSeconds, 1)));
+    const cost = Array.isArray(request.body) ? Math.max(1, request.body.length) : 1;
+    const minutePeek = this.limits.perToken.peek(verified.token.id, cost);
+    const burstPeek = this.limits.burst.peek(verified.token.id, cost);
+    if (!minutePeek.allowed || !burstPeek.allowed) {
+      response.setHeader('Retry-After', String(Math.max(minutePeek.retryAfterSeconds, burstPeek.retryAfterSeconds, 1)));
       throw new HttpException(TOO_MANY, 429);
     }
+    this.limits.perToken.hit(verified.token.id, cost);
+    this.limits.burst.hit(verified.token.id, cost);
     request.mcp = { token: verified.token, account: verified.account, ip };
     return true;
   }
 
   private async fail(request: McpHttpRequest, response: McpHttpResponse, ip: string): Promise<never> {
     const byIp = this.limits.failuresPerIp.hit(ip);
-    const global = this.limits.failuresGlobal.hit('*');
+    const global = byIp.allowed ? this.limits.failuresGlobal.hit('*') : this.limits.failuresGlobal.peek('*');
     if (!byIp.allowed || !global.allowed) {
       response.setHeader('Retry-After', String(Math.max(byIp.retryAfterSeconds, global.retryAfterSeconds, 1)));
       const now = Date.now();
@@ -66,12 +70,20 @@ export class McpTokenGuard implements CanActivate {
       }
       throw new HttpException(TOO_MANY, 429);
     }
-    const body = request.body ?? {};
-    const tool = body.method === 'tools/call' && typeof body.params?.name === 'string'
-      ? body.params.name
-      : typeof body.method === 'string' ? body.method : 'http';
+    const tool = this.extractTool(request.body);
     await this.audit.record({ tokenId: null, tool, args: {}, status: 'refused', error: '401', durationMs: 0, ip });
     response.setHeader('WWW-Authenticate', 'Bearer');
     throw new UnauthorizedException('Jeton MCP invalide ou expiré.');
+  }
+
+  private extractTool(body: unknown): string {
+    if (Array.isArray(body)) {
+      return body.length === 1 ? this.extractTool(body[0]) : redactString(`batch(${body.length})`);
+    }
+    const obj = (body && typeof body === 'object' ? body : {}) as { method?: unknown; params?: { name?: unknown } };
+    const tool = obj.method === 'tools/call' && typeof obj.params?.name === 'string'
+      ? obj.params.name
+      : typeof obj.method === 'string' ? obj.method : 'http';
+    return redactString(tool);
   }
 }

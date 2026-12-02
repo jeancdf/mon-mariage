@@ -27,7 +27,7 @@ export class GuestModalComponent {
     this.isEditing = Boolean(value);
     this.form = value ? cloneGuest(value) : emptyGuest();
     this.form.plusOneRsvp ??= this.form.rsvp;
-    this.form.kids = this.form.kids.map(kid => ({ ...kid, rsvp: kid.rsvp ?? this.form.rsvp }));
+    this.form.kids = this.form.kids.map(kid => ({ ...kid, age: this.normalizeAge(kid.age), rsvp: kid.rsvp ?? this.form.rsvp }));
   }
 
   toggleEvent(eventKey: EventKey): void {
@@ -45,8 +45,11 @@ export class GuestModalComponent {
   }
 
   valid(): boolean {
-    return Boolean(this.form.firstName.trim()) && this.form.kids.every(kid => kid.name.trim()
-      && (kid.age === '' || (Number.isInteger(Number(kid.age)) && Number(kid.age) >= 0 && Number(kid.age) <= 17)));
+    return Boolean(this.form.firstName.trim()) && this.form.kids.every(kid => {
+      const age = this.normalizeAge(kid.age);
+      return Boolean(kid.name.trim())
+        && (age === '' || (Number.isInteger(Number(age)) && Number(age) >= 0 && Number(age) <= 17));
+    });
   }
 
   removeKid(index: number): void {
@@ -59,7 +62,13 @@ export class GuestModalComponent {
 
   submit(): void {
     if (this.saving || !this.valid()) return;
-    this.saveGuest.emit(cloneGuest(this.form));
+    const payload = cloneGuest(this.form);
+    payload.kids = payload.kids.map(kid => ({ ...kid, age: this.normalizeAge(kid.age) }));
+    this.saveGuest.emit(payload);
+  }
+
+  private normalizeAge(age: number | string | null | undefined): number | string {
+    return age === null || age === undefined ? '' : age;
   }
 
   @HostListener('document:keydown.escape')

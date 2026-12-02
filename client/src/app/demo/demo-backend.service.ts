@@ -58,6 +58,10 @@ export class DemoBackendService {
     this.housingStays = {};
   }
 
+  hasRsvpToken(token: string): boolean {
+    return Boolean(token) && this.data.guests.some(guest => guest.inviteToken === token);
+  }
+
   handle(method: string, path: string, body: unknown): unknown {
     const segments = path.replace(/^\/api\//, '').split('/').map(decodeURIComponent);
     const [root] = segments;
@@ -230,7 +234,10 @@ export class DemoBackendService {
         return this.data.houses;
       }
       if (method === 'DELETE' && rest.length === 2) {
+        const removedHouse = this.data.houses.find(house => house.id === rest[1]);
+        const removedRoomIds = new Set((removedHouse?.rooms ?? []).map(room => room.id));
         this.data.houses = this.data.houses.filter(house => house.id !== rest[1]);
+        this.nightAssignments = this.nightAssignments.filter(item => !removedRoomIds.has(item.roomId));
         return this.data.houses;
       }
       if (method === 'POST' && rest.length === 3 && rest[2] === 'rooms') {
@@ -266,6 +273,7 @@ export class DemoBackendService {
           ...house,
           rooms: house.rooms.filter(room => room.id !== rest[1]),
         }));
+        this.nightAssignments = this.nightAssignments.filter(item => item.roomId !== rest[1]);
         return this.data.houses;
       }
     }
@@ -390,8 +398,9 @@ export class DemoBackendService {
   }
 
   // ── Seating ───────────────────────────────────────────────────────
-  private seating(method: string, rest: string[], body: unknown): Table[] {
+  private seating(method: string, rest: string[], body: unknown): unknown {
     if (method === 'GET' && rest.length === 0) return this.data.tables;
+    if (method === 'GET' && rest.length === 1 && rest[0] === 'people') return allGuestPeople(this.data.guests);
 
     if (rest[0] === 'tables') {
       if (method === 'POST' && rest.length === 1) {
@@ -438,7 +447,24 @@ export class DemoBackendService {
 
   private fitAssignments(table: Table, seats: number | undefined): Table['assignments'] {
     if (seats === undefined || seats >= table.seats) return table.assignments;
-    return table.assignments.filter(assignment => assignment.seat < seats);
+    const kept = table.assignments.filter(assignment => assignment.seat >= 0 && assignment.seat < seats);
+    const taken = new Set(kept.map(assignment => assignment.seat));
+    const next = [...kept];
+    for (const assignment of table.assignments) {
+      if (assignment.seat >= 0 && assignment.seat < seats) continue;
+      let free: number | null = null;
+      for (let seat = 0; seat < seats; seat += 1) {
+        if (!taken.has(seat)) {
+          free = seat;
+          break;
+        }
+      }
+      if (free !== null) {
+        taken.add(free);
+        next.push({ ...assignment, seat: free });
+      }
+    }
+    return next;
   }
 
   /** Mirrors the server: take the seat, and either swap with the occupant or bump them to a free one. */
@@ -622,14 +648,17 @@ export class DemoBackendService {
   private dashboard(): DashboardSummary {
     const partySize = (guest: Guest): number =>
       1 + (guest.hasPlusOne ? 1 : 0) + guest.kids.filter(kid => kid.name.trim()).length;
-    const countBy = (rsvp: Guest['rsvp']): number => allGuestPeople(this.data.guests).filter(person => person.rsvp === rsvp).length;
+    const people = allGuestPeople(this.data.guests);
+    const countBy = (rsvp: Guest['rsvp']): number => people.filter(person => person.rsvp === rsvp).length;
+    const confirmedIds = new Set(people.filter(person => person.rsvp === 'confirmed').map(person => person.id));
 
     const rooms = this.data.houses.flatMap(house => house.rooms);
     const spentOf = (category: BudgetCategory): number =>
       category.items.reduce((total, item) => total + item.amount, 0);
     const tasks = this.data.todos.flatMap(group => group.tasks);
-    const committed = this.data.vendors.reduce(
-      (total, vendor) => total + (vendor.priceFinal || vendor.priceEstimate), 0);
+    const committed = this.data.vendors
+      .filter(vendor => vendor.status !== 'ecarte')
+      .reduce((total, vendor) => total + (vendor.priceFinal || vendor.priceEstimate), 0);
     const weddingDate = new Date(`${this.data.eventConfig.weddingDate}T00:00:00`);
     const todayStart = new Date(`${localDate(new Date())}T00:00:00`);
 
@@ -646,6 +675,10 @@ export class DemoBackendService {
       },
       seating: {
         seated: this.data.tables.reduce((total, table) => total + table.assignments.length, 0),
+        seatedConfirmed: this.data.tables.reduce(
+          (total, table) => total + table.assignments.filter(assignment => confirmedIds.has(assignment.guestId)).length,
+          0,
+        ),
         totalSeats: this.data.tables.reduce((total, table) => total + table.seats, 0),
       },
       budget: {
@@ -731,28 +764,52 @@ export class DemoBackendService {
 
   /** Expands the recurrence options the task form offers into one task per matching day. */
   private createFinalTasks(payload: TaskPayload): void {
-    const scheduledAt = payload.scheduledAt ?? new Date().toISOString();
-    const startDate = scheduledAt.slice(0, 10);
-    const duration = payload.endsAt
-      ? new Date(payload.endsAt).getTime() - new Date(scheduledAt).getTime()
+    const baseStart = new Date(payload.scheduledAt ?? Date.now());
+    if (Number.isNaN(baseStart.getTime())) {
+      throw new DemoHttpError(400, 'Date de début invalide.');
+    }
+    const baseEnd = payload.endsAt ? new Date(payload.endsAt) : null;
+    if (baseEnd && Number.isNaN(baseEnd.getTime())) {
+      throw new DemoHttpError(400, 'Date de fin invalide.');
+    }
+    const duration = baseEnd
+      ? baseEnd.getTime() - baseStart.getTime()
       : DEFAULT_TASK_DURATION;
-    const recurrence = payload.recurrence ?? { type: 'none' as const };
-    const until = recurrence.untilDate || startDate;
-    const weekdays = recurrence.weekdays ?? [];
+    if (duration <= 0) {
+      throw new DemoHttpError(400, "L'heure de fin doit être postérieure à l'heure de début.");
+    }
 
-    const dates: string[] = [];
-    for (let cursor = startDate; cursor <= until; cursor = shiftDays(cursor, 1)) {
-      const weekday = new Date(`${cursor}T12:00:00`).getDay();
-      const matches = recurrence.type === 'daily'
-        || (recurrence.type === 'weekdays' && weekdays.includes(weekday));
-      if (cursor === startDate || matches) dates.push(cursor);
-      if (recurrence.type === 'none') break;
+    const startDate = localDate(baseStart);
+    const recurrence = payload.recurrence ?? { type: 'none' as const };
+    let dates: string[];
+    if (recurrence.type === 'none') {
+      dates = [startDate];
+    } else {
+      if (recurrence.untilDate && !/^\d{4}-\d{2}-\d{2}$/.test(recurrence.untilDate)) {
+        throw new DemoHttpError(400, 'Date de fin de répétition invalide.');
+      }
+      const until = recurrence.untilDate || startDate;
+      if (until < startDate) {
+        throw new DemoHttpError(400, 'La fin de répétition précède la première occurrence.');
+      }
+      const weekdays = recurrence.weekdays ?? [];
+      dates = [];
+      for (let cursor = startDate; cursor <= until; cursor = shiftDays(cursor, 1)) {
+        const weekday = new Date(`${cursor}T12:00:00`).getDay();
+        const matches = recurrence.type === 'daily'
+          || (recurrence.type === 'weekdays' && weekdays.includes(weekday));
+        if (cursor === startDate || matches) dates.push(cursor);
+      }
     }
 
     const groupId = dates.length > 1 ? newId() : null;
-    const time = scheduledAt.slice(10);
+    const hours = baseStart.getHours();
+    const minutes = baseStart.getMinutes();
+    const seconds = baseStart.getSeconds();
+    const ms = baseStart.getMilliseconds();
     const created = dates.map(date => {
-      const start = new Date(`${date}${time}`);
+      const [year, month, day] = date.split('-').map(Number);
+      const start = new Date(year, month - 1, day, hours, minutes, seconds, ms);
       return {
         id: newId(),
         title: payload.title ?? 'Nouvelle tâche',
@@ -778,6 +835,9 @@ export class DemoBackendService {
       headcount: this.mealHeadcount(people, meal.date, meal.kind),
     }));
     const active = this.data.finalTasks.filter(task => task.status !== 'done' && task.status !== 'cancelled');
+    const declinedIds = new Set(
+      allGuestPeople(this.data.guests).filter(person => person.rsvp === 'declined').map(person => person.id),
+    );
 
     return {
       config: {
@@ -789,7 +849,7 @@ export class DemoBackendService {
         phase: this.phase(today, config),
       },
       summary: {
-        currentlyPresent: people.filter(person => this.presentAt(person, now)).length,
+        currentlyPresent: people.filter(person => !declinedIds.has(person.id) && this.presentAt(person, now)).length,
         todayMeals: Object.fromEntries(
           MEAL_KINDS.map(kind => [kind, this.mealHeadcount(people, today, kind)]),
         ) as Record<MealKind, number>,
@@ -803,11 +863,13 @@ export class DemoBackendService {
       people,
       meals,
       tasks: [...this.data.finalTasks],
-      accounts: this.data.accounts
-        .filter(account => account.status !== 'disabled')
-        .map(account => ({
-          id: account.id, guestId: account.guestId, name: account.name, status: account.status,
-        })),
+      accounts: this.data.accounts.map(account => ({
+        id: account.id,
+        guestId: account.guestId,
+        name: account.name,
+        status: account.status,
+        disabled: account.status === 'disabled',
+      })),
     };
   }
 
@@ -856,6 +918,7 @@ export class DemoBackendService {
   private presentAt(person: FinalWeeksPerson, at: Date): boolean {
     const arrival = person.arrivalAt ? new Date(person.arrivalAt) : null;
     const departure = person.departureAt ? new Date(person.departureAt) : null;
+    if (!arrival && !departure) return false;
     return (!arrival || arrival <= at) && (!departure || departure >= at);
   }
 
@@ -1075,8 +1138,8 @@ export class DemoBackendService {
         }
         const rsvpById = new Map((payload.people ?? []).map(person => [person.id, person.rsvp]));
         guest.rsvp = rsvpById.get(guest.id) ?? guest.rsvp;
-        if (guest.hasPlusOne) guest.plusOneRsvp = rsvpById.get(`${guest.id}__plus_one`) ?? guest.plusOneRsvp ?? 'pending';
-        guest.kids = guest.kids.map(kid => ({ ...kid, rsvp: rsvpById.get(kid.id) ?? kid.rsvp ?? 'pending' }));
+        if (guest.hasPlusOne) guest.plusOneRsvp = rsvpById.get(`${guest.id}__plus_one`) ?? guest.plusOneRsvp ?? guest.rsvp;
+        guest.kids = guest.kids.map(kid => ({ ...kid, rsvp: rsvpById.get(kid.id) ?? kid.rsvp ?? guest.rsvp }));
         if (payload.events) guest.events = payload.events;
         if (payload.dietary !== undefined) guest.dietary = payload.dietary;
         if (payload.transport !== undefined) guest.transport = payload.transport;
@@ -1097,12 +1160,12 @@ export class DemoBackendService {
         id: `${guest.id}__plus_one`,
         name: guest.plusOneName.trim() || 'Accompagnateur',
         kind: 'plusOne',
-        rsvp: guest.plusOneRsvp ?? 'pending',
+        rsvp: guest.plusOneRsvp ?? guest.rsvp,
       });
     }
     for (const kid of guest.kids) {
       if (!kid.name.trim()) continue;
-      people.push({ id: kid.id, name: kid.name, kind: 'kid', rsvp: kid.rsvp ?? 'pending' });
+      people.push({ id: kid.id, name: kid.name, kind: 'kid', rsvp: kid.rsvp ?? guest.rsvp });
     }
     return {
       guestId: guest.id,

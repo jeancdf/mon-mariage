@@ -3,15 +3,37 @@ import { provideRouter } from '@angular/router';
 import { GuestsComponent } from './guests.component';
 import { GuestApiService } from '../../data/guest-api.service';
 import { AuthService } from '../../auth/auth.service';
+import { ToastService } from '../../shared/toast.service';
+import { emptyGuest } from '../../shared/wedding-utils';
 import * as XLSX from 'xlsx';
 
 describe('Guest import rendering', () => {
+  let guestApi: {
+    updateGuest: ReturnType<typeof vi.fn>;
+    deleteGuest: ReturnType<typeof vi.fn>;
+    issueInviteLink: ReturnType<typeof vi.fn>;
+    regenerateInviteLink: ReturnType<typeof vi.fn>;
+  };
+  let toast: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
+
   beforeEach(() => {
+    guestApi = {
+      updateGuest: vi.fn(),
+      deleteGuest: vi.fn().mockResolvedValue(undefined),
+      issueInviteLink: vi.fn().mockResolvedValue({ token: 'tok', path: '/invitation/tok' }),
+      regenerateInviteLink: vi.fn().mockResolvedValue({ token: 'tok2', path: '/invitation/tok2' }),
+    };
+    toast = { success: vi.fn(), error: vi.fn() };
     TestBed.configureTestingModule({ providers: [
       provideRouter([]),
-      { provide: GuestApiService, useValue: {} },
+      { provide: GuestApiService, useValue: guestApi },
       { provide: AuthService, useValue: { can: () => true } },
+      { provide: ToastService, useValue: toast },
     ] });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('renders the preview after asynchronous file parsing without another user action', async () => {
@@ -35,5 +57,83 @@ describe('Guest import rendering', () => {
     await fixture.whenStable();
     expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain('Feuille invalide');
     expect(fixture.componentInstance.isImporting).toBe(false);
+  });
+
+  it('resets the RSVP select value when updateRsvp fails', async () => {
+    const guest = { ...emptyGuest(), id: 'g-rsvp', firstName: 'Alice', lastName: 'Test', rsvp: 'pending' as const };
+    guestApi.updateGuest.mockRejectedValueOnce(new Error('Server error'));
+    const fixture = TestBed.createComponent(GuestsComponent);
+    fixture.componentInstance.store.replaceGuests([guest]);
+    fixture.detectChanges();
+
+    const selectEl = document.createElement('select');
+    for (const value of ['pending', 'confirmed', 'declined']) {
+      const option = document.createElement('option');
+      option.value = value;
+      selectEl.appendChild(option);
+    }
+    selectEl.value = 'confirmed';
+
+    await fixture.componentInstance.updateRsvp(guest, 'confirmed', selectEl);
+    expect(selectEl.value).toBe('pending');
+    expect(toast.error).toHaveBeenCalled();
+  });
+
+  it('updates store and shows fallback link instead of claiming regeneration failed when clipboard fails', async () => {
+    const guest = { ...emptyGuest(), id: 'g-inv', firstName: 'Luc', lastName: 'Martin', hasInviteLink: true };
+    const writeText = vi.fn().mockRejectedValue(new Error('Clipboard blocked'));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+
+    const fixture = TestBed.createComponent(GuestsComponent);
+    fixture.componentInstance.store.replaceGuests([guest]);
+    fixture.componentInstance.requestRegenerateInvite(guest);
+    await fixture.componentInstance.confirmRegenerateInvite();
+
+    expect(guestApi.regenerateInviteLink).toHaveBeenCalledWith('g-inv');
+    expect(fixture.componentInstance.lastInviteLink()?.url).toContain('/invitation/tok2');
+    expect(toast.error).not.toHaveBeenCalledWith('Impossible de régénérer le lien.');
+  });
+
+  it('guards concurrent invite link clicks for the same guest and allows different guests', async () => {
+    let resolveFirst!: (val: { token: string; path: string }) => void;
+    guestApi.issueInviteLink.mockImplementationOnce(() => new Promise(resolve => { resolveFirst = resolve; }));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockResolvedValue(undefined) }, configurable: true });
+
+    const g1 = { ...emptyGuest(), id: 'g-1', firstName: 'Un', lastName: 'Test' };
+    const g2 = { ...emptyGuest(), id: 'g-2', firstName: 'Deux', lastName: 'Test' };
+    const component = TestBed.runInInjectionContext(() => new GuestsComponent());
+
+    const p1 = component.copyInviteLink(g1);
+    expect(component.isInviteBusy('g-1')).toBe(true);
+    await component.copyInviteLink(g1);
+    expect(guestApi.issueInviteLink).toHaveBeenCalledTimes(1);
+
+    const p2 = component.copyInviteLink(g2);
+    expect(guestApi.issueInviteLink).toHaveBeenCalledTimes(2);
+
+    resolveFirst({ token: 't1', path: '/invitation/t1' });
+    await Promise.all([p1, p2]);
+    expect(component.isInviteBusy('g-1')).toBe(false);
+    expect(component.isInviteBusy('g-2')).toBe(false);
+  });
+
+  it('displays age zero for kids and resets stale import preview when deleting a targeted guest', async () => {
+    const guest = {
+      ...emptyGuest(),
+      id: 'g-kid',
+      firstName: 'Marie',
+      lastName: 'Test',
+      kids: [{ id: 'k0', name: 'Bébé', age: 0 }],
+    };
+    const fixture = TestBed.createComponent(GuestsComponent);
+    fixture.componentInstance.store.replaceGuests([guest]);
+    fixture.componentInstance.importPreview = [{ guest: { firstName: 'Marie', lastName: 'Test' }, targetId: 'g-kid' }];
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Bébé, 0a');
+
+    fixture.componentInstance.requestDeleteGuest(guest);
+    await fixture.componentInstance.confirmDeleteGuest();
+    expect(fixture.componentInstance.importPreview?.[0].targetId).toBe('new');
   });
 });

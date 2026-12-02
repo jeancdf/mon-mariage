@@ -179,11 +179,14 @@ export const fmtCurrency = (amount: number): string =>
     maximumFractionDigits: 0,
   }).format(amount);
 
+const parseDisplayDate = (date: string): Date =>
+  new Date(typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T12:00:00` : date);
+
 export const fmtDate = (date: string): string =>
-  date ? new Date(date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  date ? parseDisplayDate(date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
 export const fmtShortDate = (date: string): string =>
-  date ? new Date(date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '';
+  date ? parseDisplayDate(date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '';
 
 export const emptyGuest = (): Guest => ({
   id: Math.random().toString(36).slice(2, 9),

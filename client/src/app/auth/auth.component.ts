@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from './auth.service';
+import { firstAllowedRoute } from './auth.guards';
 
 @Component({
   selector: 'app-auth',
@@ -52,8 +53,6 @@ export class AuthComponent {
   }
 
   private defaultDestination(): string {
-    if (this.auth.can('dashboard')) return '/dashboard';
-    if (this.auth.can('final_weeks')) return '/dernieres-semaines';
-    return '/aucun-acces';
+    return firstAllowedRoute(this.auth);
   }
 }

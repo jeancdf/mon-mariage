@@ -4,7 +4,7 @@ import { LessThan, Repository } from 'typeorm';
 import { McpAuditLogEntity } from './entities/mcp-audit-log.entity';
 import { McpIdempotencyEntity } from './entities/mcp-idempotency.entity';
 import { McpConfigService } from './mcp.config';
-import { redact, truncateJson } from './mcp-redact';
+import { redact, redactString, truncateJson } from './mcp-redact';
 import type { McpAuditEntry } from './mcp-tool-runner';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -37,13 +37,13 @@ export class McpAuditService implements OnModuleInit, OnModuleDestroy {
       const clean = (value: unknown) => (value === undefined || value === null ? null : truncateJson(redact(value)));
       await this.logs.insert({
         tokenId: entry.tokenId,
-        tool: entry.tool.slice(0, 80),
+        tool: redactString(entry.tool).slice(0, 80),
         args: clean(entry.args) ?? {},
         status: entry.status,
         entityIds: entry.entityIds ?? [],
         before: clean(entry.before),
         after: clean(entry.after),
-        error: entry.error ? String(entry.error).slice(0, 1000) : null,
+        error: entry.error ? redactString(String(entry.error)).slice(0, 1000) : null,
         durationMs: Math.max(0, Math.round(entry.durationMs)),
         ip: String(entry.ip ?? '').slice(0, 64),
       } as never);

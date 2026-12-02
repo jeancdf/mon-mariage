@@ -1,4 +1,5 @@
 import { HttpException } from '@nestjs/common';
+import { QueryFailedError } from 'typeorm';
 import { z } from 'zod';
 import { CONFIRMATION_VALIDITY_MS, canonicalArgsHash, signConfirmation, verifyConfirmation } from './mcp-crypto';
 import type { McpIdempotencyService } from './mcp-idempotency.service';
@@ -35,10 +36,18 @@ export interface McpToolRunnerOptions {
 }
 
 const INTERNAL_ERROR = 'Erreur interne. Consultez les journaux du serveur.';
+const CLIENT_PG_CODES = new Set(['22P02', '22003', '22007', '22008']);
+
+const stackFrames = (stack?: string): string => {
+  if (!stack) return '';
+  const match = /\n\s+at\s/.exec(stack);
+  return match ? stack.slice(match.index) : '';
+};
 
 export class McpToolRunner {
   private readonly byName = new Map<string, McpToolDefinition>();
   private readonly schemas = new Map<string, z.ZodObject<any>>();
+  private readonly consumedConfirmations = new Map<string, number>();
   private readonly now: () => number;
 
   constructor(private readonly options: McpToolRunnerOptions) {
@@ -107,7 +116,7 @@ export class McpToolRunner {
 
     let claimId: string | undefined;
     try {
-      if (tool.mode === 'D' && (tool.needsConfirmation?.(args) ?? true)) {
+      if (tool.mode === 'D' && ((await tool.needsConfirmation?.(args)) ?? true)) {
         const confirmation = args.confirmation_token as string | undefined;
         if (!confirmation) {
           const preview = await tool.preview!(args, ctx);
@@ -122,12 +131,18 @@ export class McpToolRunner {
             instructions: "Aucune modification effectuée. Rappelez l'outil avec les mêmes paramètres et ce confirmation_token (valable 5 minutes) pour exécuter.",
           }, false);
         }
-        if (!verifyConfirmation(confirmation, { tool: name, argsHash, tokenId: ctx.token.id, now: this.now() }, this.options.config.pepper)) {
+        const now = this.now();
+        if (!verifyConfirmation(confirmation, { tool: name, argsHash, tokenId: ctx.token.id, now }, this.options.config.pepper)) {
           return refuse('Jeton de confirmation invalide, expiré ou émis pour d\'autres paramètres.');
         }
+        this.pruneConsumedConfirmations(now);
+        if (this.consumedConfirmations.has(confirmation)) {
+          return refuse('Jeton de confirmation déjà utilisé.');
+        }
+        this.consumedConfirmations.set(confirmation, now + CONFIRMATION_VALIDITY_MS);
       }
 
-      const key =tool.idempotencyKey ? args.idempotency_key as string | undefined : undefined;
+      const key = tool.idempotencyKey ? args.idempotency_key as string | undefined : undefined;
       if (key) {
         const claim = await this.options.idempotency.claim(ctx.token.id, name, key, argsHash);
         if (claim.state === 'conflict') return refuse("Clé d'idempotence déjà utilisée avec d'autres paramètres.");
@@ -147,14 +162,34 @@ export class McpToolRunner {
       return finish('ok', result ?? { ok: true }, false);
     } catch (error) {
       // A refusal by the service wrote nothing: free the key. Unknown failures keep it reserved.
-      if (claimId && this.isRefusal(error)) await this.options.idempotency.release(claimId);
+      if (claimId && this.isRefusal(error)) {
+        try {
+          await this.options.idempotency.release(claimId);
+        } catch (releaseError) {
+          this.options.logger?.error(`Libération de clé d'idempotence impossible : ${redactString(releaseError instanceof Error ? releaseError.message : String(releaseError))}`);
+        }
+      }
       const message = this.errorMessage(error, tool.name);
       return finish('error', message, true, message);
     }
   }
 
+  private pruneConsumedConfirmations(now: number): void {
+    for (const [token, expiresAt] of this.consumedConfirmations) {
+      if (expiresAt <= now) this.consumedConfirmations.delete(token);
+    }
+  }
+
+  private isClientQueryError(error: unknown): boolean {
+    if (!(error instanceof QueryFailedError)) return false;
+    const code = (error.driverError as { code?: unknown } | undefined)?.code;
+    return typeof code === 'string' && CLIENT_PG_CODES.has(code);
+  }
+
   private isRefusal(error: unknown): boolean {
-    return error instanceof McpToolError || (error instanceof HttpException && error.getStatus() < 500);
+    return error instanceof McpToolError
+      || (error instanceof HttpException && error.getStatus() < 500)
+      || this.isClientQueryError(error);
   }
 
   private isEnabled(tool: McpToolDefinition): boolean {
@@ -183,11 +218,12 @@ export class McpToolRunner {
       const message = typeof response === 'string' ? response : (response as { message?: string | string[] }).message;
       return redactString(Array.isArray(message) ? message.join(' ') : message || error.message);
     }
+    if (this.isClientQueryError(error)) return 'Paramètre ou identifiant invalide.';
     // Keep the code location for debugging, but redact the message: it may quote SQL parameters.
-    const detail = error instanceof Error
-      ? `${error.name}: ${redactString(error.message)}\n${error.stack?.split('\n').slice(1).join('\n') ?? ''}`
-      : redactString(String(error));
-    this.options.logger?.error(`Erreur interne lors de l'appel MCP à ${tool} : ${detail}`);
+    const rawDetail = error instanceof Error
+      ? `${error.name}: ${error.message}${stackFrames(error.stack)}`
+      : String(error);
+    this.options.logger?.error(`Erreur interne lors de l'appel MCP à ${redactString(tool)} : ${redactString(rawDetail)}`);
     return INTERNAL_ERROR;
   }
 }

@@ -152,3 +152,11 @@ export interface Vendor {
   notes: string;
   details: VendorDetails;
 }
+
+export interface FinalWeeksAccount {
+  id: string;
+  guestId: string | null;
+  name: string;
+  status: string;
+  disabled?: boolean;
+}

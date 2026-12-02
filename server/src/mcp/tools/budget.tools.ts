@@ -73,10 +73,11 @@ export const budgetTools = (deps: McpToolDeps): McpToolDefinition[] => {
           throw new McpToolError('Une catégorie de budget porte déjà ce nom.');
         }
         const after = (await deps.budget.createCategory(args)).categories;
-        const [id] = newIdsAfter(before, after);
-        const created = after.find(category => category.id === id);
+        const createdIds = new Set(newIdsAfter(before, after));
+        const created = after.find(category => createdIds.has(category.id) && category.name === args.name)
+          ?? after.find(category => createdIds.has(category.id));
         if (!created) throw new McpToolError('La catégorie créée est introuvable.');
-        ctx.audit.entityIds.push(id);
+        ctx.audit.entityIds.push(created.id);
         ctx.audit.after = view(created);
         return { category: view(created), effects: [] };
       },
@@ -146,10 +147,11 @@ export const budgetTools = (deps: McpToolDeps): McpToolDefinition[] => {
         const amount = args.refund ? -args.amount : args.amount;
         const after = (await deps.budget.createItem(args.category_id, { label: args.label, amount, date: args.date }))
           .categories.find(category => category.id === args.category_id);
-        const [id] = newIdsAfter(before.items, after?.items ?? []);
-        const item = after?.items.find(candidate => candidate.id === id);
+        const createdIds = new Set(newIdsAfter(before.items, after?.items ?? []));
+        const item = after?.items.find(candidate => createdIds.has(candidate.id) && candidate.label === args.label && candidate.amount === amount && candidate.date === args.date)
+          ?? after?.items.find(candidate => createdIds.has(candidate.id));
         if (!after || !item) throw new McpToolError('La ligne créée est introuvable.');
-        ctx.audit.entityIds.push(id);
+        ctx.audit.entityIds.push(item.id);
         ctx.audit.after = item;
         return {
           item: { ...item, category_id: after.id },

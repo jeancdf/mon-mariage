@@ -37,7 +37,7 @@ describe('mcp SDK round trip', () => {
     assert.equal(body.label, 'assistant-test');
     assert.equal(body.account.email, 'j***@e***.fr');
     assert.deepEqual(body.scopes, { guests: 'view' });
-    assert.equal(body.quota.remaining, 20);
+    assert.equal(body.quota.remaining, 60);
     assert.equal(audit.length, 1);
     assert.equal(audit[0].tool, 'mcp_whoami');
 

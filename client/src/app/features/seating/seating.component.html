@@ -2,8 +2,9 @@
   <app-guest-sidebar
     label="Non placés"
     [guests]="unplacedGuests()"
-    [loading]="!store.loaded()"
+    [loading]="!store.loaded() || loadingPeople()"
     [dragDisabled]="!auth.can('seating', 'edit')"
+    (guestSelected)="selectGuestToPlace($event)"
     (guestDropped)="removeGuest($event)"
     (dragStarted)="onDragStarted()"
     (dragEnded)="onDragEnded()" />
@@ -30,23 +31,30 @@
 
     @if (addingTable) {
       <div class="inline-panel">
-        <input appAutofocus [(ngModel)]="tableForm.name" placeholder="Nom de la table…" (keydown.enter)="addTable()" />
-        <input class="number-input" type="number" min="2" max="40" [(ngModel)]="tableForm.seats" placeholder="Places" />
-        <button class="btn primary" type="button" (click)="addTable()">Ajouter</button>
-        <button class="btn secondary" type="button" (click)="addingTable = false">Annuler</button>
+        <input appAutofocus [(ngModel)]="tableForm.name" placeholder="Nom de la table…" [disabled]="savingTable()" (keydown.enter)="addTable()" />
+        <input class="number-input" type="number" min="2" max="40" [(ngModel)]="tableForm.seats" placeholder="Places" [disabled]="savingTable()" />
+        <button class="btn primary" type="button" [disabled]="savingTable()" (click)="addTable()">{{ savingTable() ? 'Ajout…' : 'Ajouter' }}</button>
+        <button class="btn secondary" type="button" [disabled]="savingTable()" (click)="addingTable = false">Annuler</button>
       </div>
     }
 
     @if (editingTableId) {
       <div class="inline-panel">
-        <input appAutofocus [(ngModel)]="editTableForm.name" placeholder="Nom de la table" (keydown.enter)="saveTable()" />
-        <input class="number-input" type="number" min="2" max="40" [(ngModel)]="editTableForm.seats" placeholder="Places" />
-        <button class="btn primary small" type="button" (click)="saveTable()">OK</button>
-        <button class="btn secondary small" type="button" (click)="cancelEditing()">Annuler</button>
+        <input appAutofocus [(ngModel)]="editTableForm.name" placeholder="Nom de la table" [disabled]="savingTable()" (keydown.enter)="saveTable()" />
+        <input class="number-input" type="number" min="2" max="40" [(ngModel)]="editTableForm.seats" placeholder="Places" [disabled]="savingTable()" />
+        <button class="btn primary small" type="button" [disabled]="savingTable()" (click)="saveTable()">{{ savingTable() ? 'Enregistrement…' : 'OK' }}</button>
+        <button class="btn secondary small" type="button" [disabled]="savingTable()" (click)="cancelEditing()">Annuler</button>
       </div>
     }
 
     <div class="floor-viewport">
+      @if (selectedGuest(); as guest) {
+        <div class="pair-suggestion floor-suggestion" role="status">
+          <span>Touchez un siège ou une table pour placer <strong>{{ guest.firstName }} {{ guest.lastName }}</strong></span>
+          <button class="btn secondary small" type="button" (click)="clearSelectedGuest()">Annuler</button>
+        </div>
+      }
+
       @if (pairSuggestion(); as suggestion) {
         <div class="pair-suggestion floor-suggestion">
           <span>Placer aussi <strong>{{ suggestion.partnerName }}</strong> à la table {{ suggestion.tableName }}{{ suggestion.seat !== null ? ', juste à côté' : '' }} ?</span>
@@ -109,6 +117,7 @@
                     <div
                       class="table-shape rect"
                       [class.full]="full"
+                      [class.tap-target]="!!selectedGuestId() && !full"
                       [style.width.px]="layout.width"
                       [style.height.px]="layout.height"
                       cdkDropList
@@ -116,6 +125,7 @@
                       [cdkDropListDisabled]="!auth.can('seating', 'edit')"
                       [cdkDropListData]="table"
                       [cdkDropListEnterPredicate]="tableEnterPredicate(table)"
+                      (click)="onTableClick(table)"
                       (cdkDropListDropped)="onTableDrop($event, table)">
                       <div class="table-shape-label" [style.transform]="'rotate(' + (-table.rotation) + 'deg)'">
                         <span class="table-name">{{ table.name }}</span>
@@ -130,6 +140,7 @@
                         [attr.data-table-id]="table.id"
                         [attr.data-seat]="spot.index"
                         [class.occupied]="guest"
+                        [class.tap-target]="!!selectedGuestId() && !guest"
                         [class.neighbor]="isNeighborSeat(table, spot.index)"
                         [class.hovered]="isHoveredSeat(table, spot.index)"
                         [style.left.px]="spot.x"
@@ -139,6 +150,7 @@
                         [cdkDropListDisabled]="!auth.can('seating', 'edit')"
                         [cdkDropListData]="table"
                         [cdkDropListEnterPredicate]="seatEnterPredicate(table, spot.index)"
+                        (click)="$event.stopPropagation(); onSeatClick(table, spot.index)"
                         (cdkDropListDropped)="onSeatDrop($event, table, spot.index)">
                         @if (guest) {
                           <div

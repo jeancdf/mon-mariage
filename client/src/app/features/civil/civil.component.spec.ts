@@ -25,19 +25,29 @@ describe('Civil wedding page', () => {
   };
   let component: CivilComponent;
   let saveStay: ReturnType<typeof vi.fn>;
+  let deleteRoom: ReturnType<typeof vi.fn>;
+  let updateRoom: ReturnType<typeof vi.fn>;
+  let removePhoto: ReturnType<typeof vi.fn>;
   let toast: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
     saveStay = vi.fn().mockResolvedValue(structuredClone(state));
+    deleteRoom = vi.fn().mockResolvedValue({ ...structuredClone(state), rooms: [structuredClone(state.rooms[1])] });
+    updateRoom = vi.fn().mockResolvedValue(structuredClone(state));
+    removePhoto = vi.fn().mockResolvedValue(structuredClone(state));
     toast = { success: vi.fn(), error: vi.fn() };
     TestBed.configureTestingModule({ providers: [
-      { provide: CivilApiService, useValue: { load: async () => structuredClone(state), saveStay } },
+      { provide: CivilApiService, useValue: { load: async () => structuredClone(state), saveStay, deleteRoom, updateRoom, removePhoto } },
       { provide: AuthService, useValue: { can: () => true } },
       { provide: ToastService, useValue: toast },
     ] });
     component = TestBed.runInInjectionContext(() => new CivilComponent());
     await Promise.resolve();
     await Promise.resolve();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('groups rooms by building and shows who sleeps where', () => {
@@ -91,5 +101,44 @@ describe('Civil wedding page', () => {
     expect(component.viewed()).toMatchObject({ index: 0, room: { id: 'r1' } });
     component.onKeydown(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(component.viewed()).toBeNull();
+  });
+
+  it('syncs stayRoomId when moving the selected person or deleting their room', async () => {
+    component.selectPerson('a');
+    expect(component.stayRoomId).toBe('r1');
+
+    const clearedState = structuredClone(state);
+    clearedState.stays[0].roomId = null;
+    saveStay.mockResolvedValueOnce(clearedState);
+    await component.moveTo('a', null);
+    expect(component.stayRoomId).toBe('');
+
+    component.stayRoomId = 'r1';
+    component.roomPendingDeletion = state.rooms[0];
+    await component.confirmDeleteRoom();
+    expect(deleteRoom).toHaveBeenCalledWith('r1');
+    expect(component.stayRoomId).toBe('');
+  });
+
+  it('blocks concurrent room edits and photo deletions while uploading', async () => {
+    component.managing.set(true);
+    component.startEditingRoom(state.rooms[0]);
+    component.uploading.set(true);
+
+    component.toggleManaging();
+    expect(component.managing()).toBe(true);
+
+    await component.saveRoom(state.rooms[0]);
+    expect(updateRoom).not.toHaveBeenCalled();
+
+    await component.removePhoto(state.rooms[0], 'p1');
+    expect(removePhoto).not.toHaveBeenCalled();
+  });
+
+  it('displays the oversized photo error message instead of generic unreadable error', async () => {
+    vi.stubGlobal('createImageBitmap', vi.fn().mockRejectedValue(new Error('Photo trop lourde, même réduite.')));
+    const input = { files: [new File(['x'], 'big.jpg', { type: 'image/jpeg' })], value: 'big.jpg' } as unknown as HTMLInputElement;
+    await component.addPhotos(state.rooms[1], { target: input } as unknown as Event);
+    expect(toast.error).toHaveBeenCalledWith('Photo trop lourde, même réduite.');
   });
 });

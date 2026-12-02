@@ -122,9 +122,10 @@
                 <td>{{ profileLabel(account) }}</td>
                 <td>
                   <select
+                    #statusSelect
                     [disabled]="account.isOrganizer || account.status === 'pending'"
                     [ngModel]="account.status"
-                    (ngModelChange)="setStatus(account, $event)"
+                    (ngModelChange)="setStatus(account, $event, statusSelect)"
                   >
                     @if (account.status === 'pending') {
                       <option value="pending" disabled>Mot de passe à définir</option>
@@ -137,8 +138,8 @@
                 <td>
                   <div class="row-actions">
                     @if (canInvite(account)) {
-                      <button class="btn ghost small" type="button" [disabled]="invitationPendingId === account.id" (click)="inviteAccount(account)">
-                        {{ invitationPendingId === account.id
+                      <button class="btn ghost small" type="button" [disabled]="isInvitationPending(account.id)" (click)="inviteAccount(account)">
+                        {{ isInvitationPending(account.id)
                           ? 'Envoi…'
                           : (account.invitationSentAt ? 'Renvoyer l’invitation' : (account.hasPassword ? 'Envoyer un lien de nouveau mot de passe' : 'Envoyer l’invitation')) }}
                       </button>
@@ -166,8 +167,8 @@
         <div class="chip-row">
           @for (guest of store.guests(); track guest.id) {
             @if (guest.email && !hasAccount(guest.id)) {
-              <button class="chip" type="button" [disabled]="invitationPendingId === guest.id" (click)="inviteGuest(guest)">
-                {{ invitationPendingId === guest.id ? 'Envoi…' : '+ Créer et inviter' }} {{ guest.firstName }} {{ guest.lastName }}
+              <button class="chip" type="button" [disabled]="isInvitationPending(guest.id)" (click)="inviteGuest(guest)">
+                {{ isInvitationPending(guest.id) ? 'Envoi…' : '+ Créer et inviter' }} {{ guest.firstName }} {{ guest.lastName }}
               </button>
             }
           }
@@ -188,7 +189,7 @@
               @let right = permission(profile, section.key);
               <div class="permission-row">
                 <span>{{ section.label }}</span>
-                <input type="checkbox" [(ngModel)]="right.canView" [disabled]="profile.key === 'organizer'" />
+                <input type="checkbox" [ngModel]="right.canView" (ngModelChange)="setProfileView(right, $event)" [disabled]="profile.key === 'organizer'" />
                 <input type="checkbox" [(ngModel)]="right.canEdit" [disabled]="profile.key === 'organizer' || !right.canView" />
               </div>
             }

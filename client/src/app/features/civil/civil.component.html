@@ -5,7 +5,7 @@
     [loading]="loading()"
     [showCategories]="false"
     emptyLabel="Tout le monde a une chambre"
-    [dragDisabled]="!auth.can('housing', 'edit') || saving()"
+    [dragDisabled]="!auth.can('housing', 'edit') || saving() || uploading()"
     (guestSelected)="selectPerson($event)"
     (guestDropped)="moveTo($event, null)"
     (dragStarted)="dragging.set(true)"
@@ -18,7 +18,7 @@
         <p>{{ totals().occupied }} / {{ totals().capacity }} places occupées · {{ totals().expected }} personne{{ totals().expected > 1 ? 's' : '' }} avec un séjour</p>
       </div>
       @if (auth.can('housing', 'edit')) {
-        <button class="btn secondary" type="button" [attr.aria-pressed]="managing()" (click)="toggleManaging()">
+        <button class="btn secondary" type="button" [disabled]="saving() || uploading()" [attr.aria-pressed]="managing()" (click)="toggleManaging()">
           {{ managing() ? 'Terminer' : 'Gérer le lieu et les chambres' }}
         </button>
       }
@@ -35,8 +35,8 @@
             <label class="field"><span>Adresse</span><input [(ngModel)]="venueForm.address" maxlength="500" /></label>
             <label class="field"><span>Informations pratiques</span><textarea rows="7" [(ngModel)]="venueForm.notes" maxlength="5000"></textarea></label>
             <div class="stay-actions">
-              <button class="btn primary" type="button" [disabled]="saving() || !venueForm.name.trim()" (click)="saveVenue()">{{ saving() ? 'Enregistrement…' : 'Enregistrer' }}</button>
-              <button class="btn secondary" type="button" (click)="editingVenue = false">Annuler</button>
+              <button class="btn primary" type="button" [disabled]="saving() || uploading() || !venueForm.name.trim()" (click)="saveVenue()">{{ saving() ? 'Enregistrement…' : 'Enregistrer' }}</button>
+              <button class="btn secondary" type="button" [disabled]="saving() || uploading()" (click)="editingVenue = false">Annuler</button>
             </div>
           </div>
         } @else {
@@ -76,9 +76,9 @@
             </div>
             @if (stayInvalid()) { <p class="field-error">Le départ doit être après l’arrivée.</p> }
             <div class="stay-actions">
-              <button class="btn primary" type="button" [disabled]="saving() || stayInvalid()" (click)="saveStay()">{{ saving() ? 'Enregistrement…' : 'Enregistrer' }}</button>
+              <button class="btn primary" type="button" [disabled]="saving() || uploading() || stayInvalid()" (click)="saveStay()">{{ saving() ? 'Enregistrement…' : 'Enregistrer' }}</button>
               @if (stayMap().has(person.id)) {
-                <button class="btn ghost" type="button" [disabled]="saving()" (click)="clearStay()">Retirer chambre et horaires</button>
+                <button class="btn ghost" type="button" [disabled]="saving() || uploading()" (click)="clearStay()">Retirer chambre et horaires</button>
               }
             </div>
           } @else {
@@ -107,8 +107,8 @@
               <option value="">Ambiance non précisée</option>
               @for (option of ambiances; track option.value) { <option [value]="option.value">{{ option.label }}</option> }
             </select>
-            <button class="btn primary small" type="button" [disabled]="saving()" (click)="addRoom()">Ajouter</button>
-            <button class="btn secondary small" type="button" (click)="addingRoom = false">Annuler</button>
+            <button class="btn primary small" type="button" [disabled]="saving() || uploading()" (click)="addRoom()">Ajouter</button>
+            <button class="btn secondary small" type="button" [disabled]="saving() || uploading()" (click)="addingRoom = false">Annuler</button>
           </div>
         } @else {
           <button class="btn ghost add-house" type="button" (click)="startAddingRoom()"><app-icon name="plus" /> Ajouter une chambre</button>
@@ -125,7 +125,7 @@
               <h2>{{ building.name }}</h2>
               <span class="muted">{{ buildingOccupied(building.rooms) }} / {{ buildingCapacity(building.rooms) }} places</span>
               @if (managing()) {
-                <button class="btn ghost small" type="button" (click)="startAddingRoom(building.name)"><app-icon name="plus" /> Chambre</button>
+                <button class="btn ghost small" type="button" [disabled]="saving() || uploading()" (click)="startAddingRoom(building.name)"><app-icon name="plus" /> Chambre</button>
               }
             </header>
 
@@ -137,7 +137,7 @@
                   class="room-card"
                   cdkDropList
                   cdkDropListSortingDisabled
-                  [cdkDropListDisabled]="!auth.can('housing', 'edit') || saving()"
+                  [cdkDropListDisabled]="!auth.can('housing', 'edit') || saving() || uploading()"
                   [cdkDropListData]="room"
                   [cdkDropListEnterPredicate]="roomEnterPredicate(room)"
                   [class.full]="full && !editing"
@@ -162,8 +162,8 @@
                       </span>
                     </div>
                     @if (managing() && !editing) {
-                      <button class="icon-button" type="button" (click)="startEditingRoom(room)" aria-label="Modifier la chambre"><app-icon name="edit" /></button>
-                      <button class="icon-button danger" type="button" (click)="roomPendingDeletion = room" aria-label="Supprimer la chambre"><app-icon name="trash" /></button>
+                      <button class="icon-button" type="button" [disabled]="saving() || uploading()" (click)="startEditingRoom(room)" aria-label="Modifier la chambre"><app-icon name="edit" /></button>
+                      <button class="icon-button danger" type="button" [disabled]="saving() || uploading()" (click)="roomPendingDeletion = room" aria-label="Supprimer la chambre"><app-icon name="trash" /></button>
                     }
                   </header>
 
@@ -182,8 +182,8 @@
                         <option value="">Ambiance non précisée</option>
                         @for (option of ambiances; track option.value) { <option [value]="option.value">{{ option.label }}</option> }
                       </select>
-                      <button class="btn primary small" type="button" [disabled]="saving()" (click)="saveRoom(room)">OK</button>
-                      <button class="btn secondary small" type="button" (click)="editingRoomId = null">Annuler</button>
+                      <button class="btn primary small" type="button" [disabled]="saving() || uploading()" (click)="saveRoom(room)">OK</button>
+                      <button class="btn secondary small" type="button" [disabled]="saving() || uploading()" (click)="editingRoomId = null">Annuler</button>
                     </div>
                     <div class="civil-photo-manager" role="group" [attr.aria-label]="'Photos de ' + room.name">
                       <span class="muted">Photos · {{ room.photos.length }}/{{ maxPhotos }} · enregistrées dès l’ajout</span>
@@ -191,7 +191,7 @@
                         @for (photo of room.photos; track photo.id; let index = $index) {
                           <div class="civil-photo-thumb">
                             <img [src]="photo.url" alt="" draggable="false" />
-                            <button type="button" [disabled]="saving()" (click)="removePhoto(room, photo.id)" [attr.aria-label]="'Retirer la photo ' + (index + 1)">
+                            <button type="button" [disabled]="saving() || uploading()" (click)="removePhoto(room, photo.id)" [attr.aria-label]="'Retirer la photo ' + (index + 1)">
                               <app-icon name="x" [size]="11" />
                             </button>
                           </div>
@@ -212,14 +212,14 @@
                         <div
                           class="room-guest draggable-chip"
                           cdkDrag
-                          [cdkDragDisabled]="!auth.can('housing', 'edit') || saving()"
+                          [cdkDragDisabled]="!auth.can('housing', 'edit') || saving() || uploading()"
                           [cdkDragData]="personId"
                           (click)="selectPerson(personId)"
                           (cdkDragStarted)="dragging.set(true)"
                           (cdkDragEnded)="dragging.set(false)">
                           <span>{{ personLabel(personId) }}</span>
                           @if (auth.can('housing', 'edit')) {
-                            <button type="button" [disabled]="saving()" (click)="$event.stopPropagation(); moveTo(personId, null)" [attr.aria-label]="'Retirer ' + personLabel(personId) + ' de cette chambre'">
+                            <button type="button" [disabled]="saving() || uploading()" (click)="$event.stopPropagation(); moveTo(personId, null)" [attr.aria-label]="'Retirer ' + personLabel(personId) + ' de cette chambre'">
                               <app-icon name="x" [size]="11" />
                             </button>
                           }

@@ -17,6 +17,7 @@ import { ToastComponent } from '../shared/toast.component';
 import { ToastService } from '../shared/toast.service';
 import { NAV_ITEMS, THEMES, THEME_KEYS } from '../shared/wedding-utils';
 import { AuthService } from '../auth/auth.service';
+import { firstAllowedRoute } from '../auth/auth.guards';
 import { EventConfigService } from '../data/event-config.service';
 
 const LOGISTICS_PAGES = new Set(['housing', 'civil', 'seating', 'final_weeks']);
@@ -60,6 +61,7 @@ export class WeddingShellComponent {
   private readonly todosApi = inject(TodosApiService);
   private readonly vendorsApi = inject(VendorsApiService);
   readonly navItems = computed(() => NAV_ITEMS.filter(item => this.auth.can(item.section)));
+  readonly homeRoute = computed(() => firstAllowedRoute(this.auth));
   /** Planning pages first, then the on-site logistics the couple uses closer to the day. */
   readonly navGroups = computed(() => [
     { label: 'Organisation', items: this.navItems().filter(item => !LOGISTICS_PAGES.has(item.id)) },

@@ -117,9 +117,11 @@ export const housingTools = ({ housing }: McpToolDeps): McpToolDefinition[] => {
       handler: async (args: { name: string }, ctx) => {
         const before = await housesSnapshot();
         const after = await housing.createHouse({ name: args.name });
-        const [id] = newIdsAfter(before, after);
-        const house = compactHouse(after.find(item => item.id === id)!);
-        ctx.audit.entityIds.push(id);
+        const createdIds = new Set(newIdsAfter(before, after));
+        const created = after.find(item => createdIds.has(item.id) && item.name === args.name) ?? after.find(item => createdIds.has(item.id));
+        if (!created) throw new McpToolError('La maison créée est introuvable.');
+        const house = compactHouse(created);
+        ctx.audit.entityIds.push(created.id);
         ctx.audit.after = house;
         return { house, effects: ['Maison créée sans chambre : ajoutez-en avec housing_create_room.'] };
       },
@@ -132,9 +134,11 @@ export const housingTools = ({ housing }: McpToolDeps): McpToolDefinition[] => {
       input: z.object({ house_id: zId, name: zText(120).min(1) }).strict(),
       handler: async (args: { house_id: string; name: string }, ctx) => {
         const before = (await housesSnapshot()).find(item => item.id === args.house_id);
-        const after = (await housing.updateHouse(args.house_id, { name: args.name })).find(item => item.id === args.house_id)!;
+        if (!before) throw new McpToolError('Maison introuvable : utilisez housing_list_houses.');
+        const after = (await housing.updateHouse(args.house_id, { name: args.name })).find(item => item.id === args.house_id);
+        if (!after) throw new McpToolError('Maison introuvable après mise à jour.');
         ctx.audit.entityIds.push(args.house_id);
-        ctx.audit.before = before && compactHouse(before);
+        ctx.audit.before = compactHouse(before);
         ctx.audit.after = compactHouse(after);
         return { house: compactHouse(after), effects: [] };
       },
@@ -159,9 +163,10 @@ export const housingTools = ({ housing }: McpToolDeps): McpToolDefinition[] => {
       },
       handler: async (args: { house_id: string }, ctx) => {
         const before = (await housesSnapshot()).find(item => item.id === args.house_id);
+        if (!before) throw new McpToolError('Maison introuvable : utilisez housing_list_houses.');
         await housing.deleteHouse(args.house_id);
         ctx.audit.entityIds.push(args.house_id);
-        ctx.audit.before = before && compactHouse(before);
+        ctx.audit.before = compactHouse(before);
         return { deleted_house_id: args.house_id, effects: ['Chambres et réservations de la maison supprimées.'] };
       },
     },
@@ -172,10 +177,16 @@ export const housingTools = ({ housing }: McpToolDeps): McpToolDefinition[] => {
       toolset: 'housing', mode: 'W', access: [{ section: 'housing', level: 'edit' }], idempotencyKey: true,
       input: z.object({ house_id: zId, name: zText(120).min(1), bed_type: bedType, beds: z.number().int().min(1).max(8) }).strict(),
       handler: async (args: { house_id: string; name: string; bed_type: 'single' | 'double'; beds: number }, ctx) => {
-        const before = (await housesSnapshot()).flatMap(house => house.rooms);
+        const housesBefore = await housesSnapshot();
+        if (!housesBefore.some(item => item.id === args.house_id)) throw new McpToolError('Maison introuvable : utilisez housing_list_houses.');
+        const before = housesBefore.flatMap(house => house.rooms);
         const after = await housing.createRoom(args.house_id, { name: args.name, bedType: args.bed_type, beds: args.beds });
-        const [id] = newIdsAfter(before, after.flatMap(house => house.rooms));
-        const room = after.flatMap(house => house.rooms).find(item => item.id === id)!;
+        const createdIds = new Set(newIdsAfter(before, after.flatMap(house => house.rooms)));
+        const targetHouse = after.find(house => house.id === args.house_id);
+        const room = targetHouse?.rooms.find(item => createdIds.has(item.id) && item.name === args.name)
+          ?? after.flatMap(house => house.rooms).find(item => createdIds.has(item.id));
+        if (!room) throw new McpToolError('La chambre créée est introuvable.');
+        const id = room.id;
         const result = { id, house_id: args.house_id, name: room.name, bed_type: room.bedType, beds: room.beds, capacity: capacityOf(room) };
         ctx.audit.entityIds.push(id);
         ctx.audit.after = result;
@@ -192,7 +203,8 @@ export const housingTools = ({ housing }: McpToolDeps): McpToolDefinition[] => {
         if (args.name === undefined && args.bed_type === undefined && args.beds === undefined) throw new McpToolError('Indiquez au moins un champ à modifier (name, bed_type ou beds).');
         const { room: previous } = await roomLookup(args.room_id);
         const patch = { ...(args.name !== undefined && { name: args.name }), ...(args.bed_type !== undefined && { bedType: args.bed_type }), ...(args.beds !== undefined && { beds: args.beds }) };
-        const after = (await housing.updateRoom(args.room_id, patch)).flatMap(house => house.rooms).find(item => item.id === args.room_id)!;
+        const after = (await housing.updateRoom(args.room_id, patch)).flatMap(house => house.rooms).find(item => item.id === args.room_id);
+        if (!after) throw new McpToolError('Chambre introuvable après mise à jour.');
         const result = { id: after.id, name: after.name, bed_type: after.bedType, beds: after.beds, capacity: capacityOf(after) };
         ctx.audit.entityIds.push(args.room_id);
         ctx.audit.before = { id: previous.id, name: previous.name, bed_type: previous.bedType, beds: previous.beds, capacity: capacityOf(previous) };
@@ -231,6 +243,9 @@ export const housingTools = ({ housing }: McpToolDeps): McpToolDefinition[] => {
       input: z.object({ person_id: zId, room_id: zId.nullable(), from: zDate.optional(), until: zDate.optional() }).strict(),
       handler: async (args: { person_id: string; room_id: string | null; from?: string; until?: string }, ctx) => {
         const beforeCal = await housing.calendar();
+        if (args.room_id !== null && !beforeCal.houses.some(house => house.rooms.some(room => room.id === args.room_id))) {
+          throw new McpToolError('Chambre introuvable : utilisez housing_list_houses pour obtenir les identifiants.');
+        }
         await housing.assignGuest(args.person_id, args.room_id, args.from, args.until);
         const afterCal = await housing.calendar();
         const { before, after } = await assignmentSummary(args.person_id, beforeCal, afterCal, ctx);
@@ -285,6 +300,12 @@ export const housingTools = ({ housing }: McpToolDeps): McpToolDefinition[] => {
       }).strict(),
       handler: async (args: { assignments: { person_id: string; room_id: string; from: string; until: string }[]; dry_run: boolean }, ctx) => {
         const beforeCal = await housing.calendar();
+        const knownRooms = new Set(beforeCal.houses.flatMap(house => house.rooms.map(room => room.id)));
+        for (const [index, item] of args.assignments.entries()) {
+          if (!knownRooms.has(item.room_id)) {
+            throw new McpToolError(`Affectation n°${index + 1} (${item.person_id}) : chambre introuvable (${item.room_id}). Aucune affectation du lot n’a été enregistrée.`);
+          }
+        }
         const { dryRun, results } = await housing.bulkAssign(
           args.assignments.map(item => ({ guestId: item.person_id, roomId: item.room_id, from: item.from, until: item.until })), args.dry_run);
         const people = new Map(beforeCal.people.map(person => [person.id, fullName(person)]));

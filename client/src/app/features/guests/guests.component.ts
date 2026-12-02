@@ -39,7 +39,7 @@ export class GuestsComponent {
   private readonly guestApi = inject(GuestApiService);
   private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
-  private readonly changeDetector = inject(ChangeDetectorRef);
+  private readonly changeDetector = inject(ChangeDetectorRef, { optional: true });
   readonly auth = inject(AuthService);
   readonly importInput = viewChild<ElementRef<HTMLInputElement>>('importInput');
   readonly categoryOptions = CATEGORY_OPTIONS;
@@ -66,7 +66,8 @@ export class GuestsComponent {
   skippedImportRows = 0;
   guestPendingDeletion: Guest | null = null;
   guestPendingInvite: Guest | null = null;
-  inviteBusyId: string | null = null;
+  readonly inviteBusyIds = signal<Set<string>>(new Set());
+  readonly lastInviteLink = signal<{ guestName: string; url: string } | null>(null);
 
   readonly filteredGuests = computed(() => {
     const query = this.search().trim().toLowerCase();
@@ -164,6 +165,11 @@ export class GuestsComponent {
     try {
       await this.guestApi.deleteGuest(id);
       this.store.deleteGuest(id);
+      if (this.importPreview) {
+        this.importPreview = this.importPreview.map(row =>
+          row.targetId === id ? { ...row, targetId: 'new' } : row,
+        );
+      }
     } catch {
       this.toast.error("Impossible de supprimer l'invité.");
     }
@@ -186,12 +192,15 @@ export class GuestsComponent {
       this.toast.error("Impossible d'exporter les invités.");
     } finally {
       this.isExporting = false;
-      this.changeDetector.markForCheck();
+      this.changeDetector?.markForCheck();
     }
   }
 
-  async updateRsvp(guest: Guest, rsvp: Rsvp): Promise<void> {
-    if (!this.auth.can('guests', 'edit') || this.rsvpBusyId) return;
+  async updateRsvp(guest: Guest, rsvp: Rsvp, selectEl?: HTMLSelectElement): Promise<void> {
+    if (!this.auth.can('guests', 'edit') || this.rsvpBusyId) {
+      if (selectEl) selectEl.value = guest.rsvp;
+      return;
+    }
     if (guest.rsvp === rsvp) return;
     this.rsvpBusyId = guest.id;
     try {
@@ -199,9 +208,11 @@ export class GuestsComponent {
       this.store.updateGuest(savedGuest);
       if (rsvp === 'declined') this.toast.success('Réponse enregistrée ; chambre et siège libérés pour cette personne.');
     } catch (error) {
+      if (selectEl) selectEl.value = guest.rsvp;
       this.toast.error(apiError(error, "Impossible de modifier le RSVP."));
     } finally {
       this.rsvpBusyId = null;
+      this.changeDetector?.markForCheck();
     }
   }
 
@@ -212,6 +223,8 @@ export class GuestsComponent {
     input.value = '';
     this.importError = '';
     this.importMessage = '';
+    this.importPreview = null;
+    this.skippedImportRows = 0;
 
     if (!file) return;
 
@@ -220,7 +233,7 @@ export class GuestsComponent {
     try {
       const importResult = await parseGuestWorkbook(file);
       if (!importResult.guests.length) {
-        this.importError = 'Aucun invité valide trouvé dans les 2 premières feuilles.';
+        this.importError = 'Aucun invité valide trouvé dans le fichier.';
         return;
       }
 
@@ -230,7 +243,7 @@ export class GuestsComponent {
       this.importError = error instanceof Error ? error.message : 'Import impossible. Vérifiez le fichier.';
     } finally {
       this.isImporting = false;
-      this.changeDetector.markForCheck();
+      this.changeDetector?.markForCheck();
     }
   }
 
@@ -276,28 +289,62 @@ export class GuestsComponent {
       this.importError = apiError(error, error instanceof Error ? error.message : 'Import impossible. Aucune modification enregistrée.');
     } finally {
       this.isImporting = false;
-      this.changeDetector.markForCheck();
+      this.changeDetector?.markForCheck();
     }
   }
 
 
-  async copyInviteLink(guest: Guest): Promise<void> {
-    if (!this.auth.can('guests', 'edit')) return;
-    this.inviteBusyId = guest.id;
+  isInviteBusy(guestId: string): boolean {
+    return this.inviteBusyIds().has(guestId);
+  }
+
+  private setInviteBusy(guestId: string, busy: boolean): void {
+    this.inviteBusyIds.update(current => {
+      const next = new Set(current);
+      if (busy) next.add(guestId);
+      else next.delete(guestId);
+      return next;
+    });
+  }
+
+  private async copyUrlOrShowFallback(guest: Guest, path: string, successMessage: string, fallbackErrorMessage: string): Promise<void> {
+    const url = `${window.location.origin}${path}`;
     try {
-      const link = await this.guestApi.issueInviteLink(guest.id);
-      this.store.updateGuest({ ...guest, hasInviteLink: true });
-      await navigator.clipboard.writeText(`${window.location.origin}${link.path}`);
-      this.toast.success('Lien d’invitation copié.');
+      await navigator.clipboard.writeText(url);
+      this.lastInviteLink.set(null);
+      this.toast.success(successMessage);
     } catch {
-      this.toast.error('Impossible de copier le lien d’invitation.');
+      this.lastInviteLink.set({ guestName: `${guest.firstName} ${guest.lastName}`.trim(), url });
+      this.toast.error(fallbackErrorMessage);
+    }
+  }
+
+  async copyInviteLink(guest: Guest): Promise<void> {
+    if (!this.auth.can('guests', 'edit') || this.isInviteBusy(guest.id)) return;
+    this.setInviteBusy(guest.id, true);
+    try {
+      let path: string;
+      try {
+        const link = await this.guestApi.issueInviteLink(guest.id);
+        this.store.updateGuest({ ...guest, hasInviteLink: true });
+        path = link.path;
+      } catch {
+        this.toast.error('Impossible de créer le lien d’invitation.');
+        return;
+      }
+      await this.copyUrlOrShowFallback(
+        guest,
+        path,
+        'Lien d’invitation copié.',
+        'Lien généré, mais copie automatique impossible. Copiez-le ci-dessous.',
+      );
     } finally {
-      this.inviteBusyId = null;
+      this.setInviteBusy(guest.id, false);
     }
   }
 
   requestRegenerateInvite(guest: Guest): void {
-    if (!this.auth.can('guests', 'edit')) return;
+    if (!this.auth.can('guests', 'edit') || this.isInviteBusy(guest.id)) return;
     this.guestPendingInvite = guest;
   }
 
@@ -307,18 +354,27 @@ export class GuestsComponent {
 
   async confirmRegenerateInvite(): Promise<void> {
     const guest = this.guestPendingInvite;
-    if (!guest) return;
+    if (!guest || this.isInviteBusy(guest.id)) return;
     this.guestPendingInvite = null;
-    this.inviteBusyId = guest.id;
+    this.setInviteBusy(guest.id, true);
     try {
-      const link = await this.guestApi.regenerateInviteLink(guest.id);
-      this.store.updateGuest({ ...guest, hasInviteLink: true });
-      await navigator.clipboard.writeText(`${window.location.origin}${link.path}`);
-      this.toast.success('Nouveau lien copié. L’ancien ne fonctionne plus.');
-    } catch {
-      this.toast.error('Impossible de régénérer le lien.');
+      let path: string;
+      try {
+        const link = await this.guestApi.regenerateInviteLink(guest.id);
+        this.store.updateGuest({ ...guest, hasInviteLink: true });
+        path = link.path;
+      } catch {
+        this.toast.error('Impossible de régénérer le lien.');
+        return;
+      }
+      await this.copyUrlOrShowFallback(
+        guest,
+        path,
+        'Nouveau lien copié. L’ancien ne fonctionne plus.',
+        'Nouveau lien généré (l’ancien ne fonctionne plus), mais copie automatique impossible. Copiez-le ci-dessous.',
+      );
     } finally {
-      this.inviteBusyId = null;
+      this.setInviteBusy(guest.id, false);
     }
   }
 

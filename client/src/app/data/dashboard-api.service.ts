@@ -15,6 +15,7 @@ export interface DashboardSummary {
   };
   seating: {
     seated: number;
+    seatedConfirmed?: number;
     totalSeats: number;
   };
   budget: {

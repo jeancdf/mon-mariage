@@ -234,6 +234,15 @@ export const getVendorCategoryDef = (key: string): VendorCategoryDef | undefined
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+const isRealIsoDate = (value: string): boolean => {
+  if (!DATE.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return parsed.getUTCFullYear() === year
+    && parsed.getUTCMonth() === month - 1
+    && parsed.getUTCDate() === day;
+};
+
 /** Returns the French error messages for `details` values that do not match the category schema. */
 export const validateVendorDetails = (category: string, details: Record<string, unknown>): string[] => {
   const def = getVendorCategoryDef(category);
@@ -258,7 +267,7 @@ export const validateVendorDetails = (category: string, details: Record<string, 
         }
         break;
       case 'date':
-        if (typeof value !== 'string' || (value !== '' && !DATE.test(value))) errors.push(`${key} : date AAAA-MM-JJ attendue.`);
+        if (typeof value !== 'string' || (value !== '' && !isRealIsoDate(value))) errors.push(`${key} : date AAAA-MM-JJ attendue.`);
         break;
       default:
         if (typeof value !== 'string' || value.length > 2000) errors.push(`${key} : texte de 2000 caractères maximum attendu.`);

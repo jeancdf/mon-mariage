@@ -9,8 +9,8 @@ export async function shrinkPhoto(file: Blob): Promise<string> {
     for (const [edge, quality] of ATTEMPTS) {
       const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height));
       const canvas = document.createElement('canvas');
-      canvas.width = Math.round(bitmap.width * scale);
-      canvas.height = Math.round(bitmap.height * scale);
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
       const context = canvas.getContext('2d')!;
       // JPEG has no transparency: transparent PNG areas would otherwise turn black.
       context.fillStyle = '#fff';

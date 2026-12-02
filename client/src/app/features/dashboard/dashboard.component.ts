@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DashboardApiService, DashboardSummary } from '../../data/dashboard-api.service';
+import { apiError } from '../../shared/api-error';
 import { ToastService } from '../../shared/toast.service';
 import { fmtCurrency } from '../../shared/wedding-utils';
 import { EventConfigService } from '../../data/event-config.service';
@@ -20,12 +21,26 @@ export class DashboardComponent {
   readonly fmtCurrency = fmtCurrency;
   readonly Math = Math;
   readonly summary = signal<DashboardSummary | null>(null);
+  readonly loadError = signal<string | null>(null);
   readonly greeting = new Date().getHours() < 18 ? 'Bonjour' : 'Bonsoir';
   readonly subtitle = computed(() => {
+    const date = this.eventConfig.dateLabel();
     const place = this.eventConfig.configuration()?.weddingPlace;
+    const base = [date, place ? `à ${place}` : ''].filter(Boolean).join(' ');
     const days = this.summary()?.daysRemaining;
-    const when = days === undefined ? '' : `, dans ${days} ${days === 1 ? 'jour' : 'jours'}`;
-    return `${this.eventConfig.dateLabel()}${place ? ` à ${place}` : ''}${when}.`;
+    let when = '';
+    if (days !== undefined) {
+      if (days === 0) {
+        when = "aujourd'hui";
+      } else if (days < 0) {
+        const elapsed = Math.abs(days);
+        when = `il y a ${elapsed} ${elapsed === 1 ? 'jour' : 'jours'}`;
+      } else {
+        when = `dans ${days} ${days === 1 ? 'jour' : 'jours'}`;
+      }
+    }
+    const parts = [base, when].filter(Boolean);
+    return parts.length ? `${parts.join(', ')}.` : '';
   });
 
   /** The few things that most need attention, phrased as next actions. */
@@ -37,7 +52,7 @@ export class DashboardComponent {
     if (can('guests') && s.guests.pending) {
       steps.push({ label: `${s.guests.pending} réponse${s.guests.pending > 1 ? 's' : ''} RSVP en attente`, link: '/invites' });
     }
-    const unseated = s.guests.confirmed - s.seating.seated;
+    const unseated = Math.max(0, s.guests.confirmed - (s.seating.seatedConfirmed ?? s.seating.seated));
     if (can('seating') && unseated > 0) {
       steps.push({ label: `${unseated} invité${unseated > 1 ? 's' : ''} confirmé${unseated > 1 ? 's' : ''} sans place à table`, link: '/plan-de-table' });
     }
@@ -64,20 +79,26 @@ export class DashboardComponent {
     return total ? Math.round((value / total) * 100) : 0;
   }
 
-  budgetCategoryPercent(category: DashboardSummary['budget']['categories'][number]): number {
-    return category.estimated ? Math.min((category.spent / category.estimated) * 100, 100) : 0;
+  budgetCategoryPercent(category: Pick<DashboardSummary['budget']['categories'][number], 'estimated' | 'spent'>): number {
+    if (category.estimated <= 0) {
+      return category.spent > 0 ? 100 : 0;
+    }
+    return Math.min((category.spent / category.estimated) * 100, 100);
   }
 
-  isOverBudget(category: DashboardSummary['budget']['categories'][number]): boolean {
-    return category.estimated > 0 && category.spent > category.estimated;
+  isOverBudget(category: Pick<DashboardSummary['budget']['categories'][number], 'estimated' | 'spent'>): boolean {
+    return category.estimated === 0 ? category.spent > 0 : category.spent > category.estimated;
   }
 
-  private async loadSummary(): Promise<void> {
+  async loadSummary(): Promise<void> {
+    this.loadError.set(null);
     try {
       this.summary.set(await this.dashboardApi.loadSummary());
-    } catch {
+    } catch (error) {
       this.summary.set(null);
-      this.toast.error('Impossible de charger le tableau de bord.');
+      const message = apiError(error, 'Impossible de charger le tableau de bord.');
+      this.loadError.set(message);
+      this.toast.error(message);
     }
   }
 }

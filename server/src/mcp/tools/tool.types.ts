@@ -46,7 +46,7 @@ export interface McpToolDefinition<T = any> {
   input: z.ZodObject<any>;
   idempotent?: boolean;
   idempotencyKey?: boolean;
-  needsConfirmation?: (args: T) => boolean;
+  needsConfirmation?: (args: T) => boolean | Promise<boolean>;
   preview?: (args: T, ctx: McpCallContext) => Promise<{ summary: string; impact: Record<string, unknown> }>;
   handler: (args: T, ctx: McpCallContext) => Promise<unknown>;
 }

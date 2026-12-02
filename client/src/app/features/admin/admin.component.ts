@@ -30,7 +30,7 @@ export class AdminComponent {
   readonly mailTestError = signal<string | null>(null);
   readonly organizerEmail = computed(() => this.auth.account()?.email ?? '');
   readonly partnerBusy = signal(false);
-  invitationPendingId: string | null = null;
+  readonly invitationPendingIds = signal(new Set<string>());
   accountPendingAction: { account: AdminAccount; kind: 'delete' | 'cancel' } | null = null;
   currentPassword = '';
   newPassword = '';
@@ -85,6 +85,24 @@ export class AdminComponent {
     return profile.permissions.find(permission => permission.section === section)!;
   }
 
+  setProfileView(right: { canView: boolean; canEdit: boolean }, canView: boolean): void {
+    right.canView = canView;
+    if (!canView) right.canEdit = false;
+  }
+
+  isInvitationPending(id: string): boolean {
+    return this.invitationPendingIds().has(id);
+  }
+
+  private setInvitationPending(id: string, pending: boolean): void {
+    this.invitationPendingIds.update(current => {
+      const next = new Set(current);
+      if (pending) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
   async saveProfile(profile: AdminProfile): Promise<void> {
     try {
       const saved = await this.api.saveProfile(profile);
@@ -116,20 +134,22 @@ export class AdminComponent {
   }
 
   async inviteGuest(guest: Guest): Promise<void> {
-    this.invitationPendingId = guest.id;
+    if (this.isInvitationPending(guest.id)) return;
+    this.setInvitationPending(guest.id, true);
     try {
       await this.api.enableGuest(guest.id);
-      await this.reload({ silent: true });
       this.toast.success(`Compte créé et invitation envoyée à ${guest.email}.`);
     } catch (error: unknown) {
       this.toast.error(this.messageOf(error, "Impossible d'envoyer l'invitation."));
     } finally {
-      this.invitationPendingId = null;
+      await this.reload({ silent: true });
+      this.setInvitationPending(guest.id, false);
     }
   }
 
   async inviteAccount(account: AdminAccount): Promise<void> {
-    this.invitationPendingId = account.id;
+    if (this.isInvitationPending(account.id)) return;
+    this.setInvitationPending(account.id, true);
     try {
       await this.api.invite(account.id);
       await this.reload({ silent: true });
@@ -137,14 +157,17 @@ export class AdminComponent {
     } catch (error: unknown) {
       this.toast.error(this.messageOf(error, "Impossible d'envoyer l'invitation."));
     } finally {
-      this.invitationPendingId = null;
+      this.setInvitationPending(account.id, false);
     }
   }
 
-  async setStatus(account: AdminAccount, status: 'active' | 'disabled'): Promise<void> {
+  async setStatus(account: AdminAccount, status: 'active' | 'disabled', select?: HTMLSelectElement): Promise<void> {
     if (account.status === status) return;
-    try { await this.api.setStatus(account.id, status); await this.reload({ silent: true }); }
-    catch (error: unknown) {
+    try {
+      await this.api.setStatus(account.id, status);
+      await this.reload({ silent: true });
+    } catch (error: unknown) {
+      if (select) select.value = account.status;
       this.toast.error(this.messageOf(error, 'Impossible de modifier ce compte.'));
     }
   }

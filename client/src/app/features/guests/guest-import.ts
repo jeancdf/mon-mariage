@@ -12,10 +12,26 @@ export async function parseGuestWorkbook(file: File): Promise<GuestImportResult>
   const xlsx = await import('xlsx');
   const workbook = xlsx.read(await file.arrayBuffer(), { type: 'array' });
   const result: GuestImportResult = { guests: [], skippedRows: 0 };
-  for (const sheetName of workbook.SheetNames.slice(0, 2)) {
-    const parsed = parseGuestRows(xlsx.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, blankrows: false }) as unknown[][], sheetName);
-    result.guests.push(...parsed.guests);
-    result.skippedRows += parsed.skippedRows;
+  let validSheets = 0;
+  let lastMissingColumnsError: Error | null = null;
+  for (const sheetName of workbook.SheetNames) {
+    const rows = xlsx.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, blankrows: false }) as unknown[][];
+    if (!rows.length) continue;
+    try {
+      const parsed = parseGuestRows(rows, sheetName);
+      validSheets += 1;
+      result.guests.push(...parsed.guests);
+      result.skippedRows += parsed.skippedRows;
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('colonne Prénom ou Nom complet manquante')) {
+        lastMissingColumnsError = error;
+        continue;
+      }
+      throw error;
+    }
+  }
+  if (validSheets === 0 && lastMissingColumnsError) {
+    throw lastMissingColumnsError;
   }
   return result;
 }
@@ -56,13 +72,14 @@ export function parseGuestRows(rows: unknown[][], sheetName = 'Invités'): Guest
         if (!roles[normalize(value)] && value) throw new Error(`Rôle inconnu : ${value}`);
         if (value) guest.organizationRole = roles[normalize(value)];
       });
-      read(['RSVP'], value => guest.rsvp = parseRsvp(value));
+      read(['RSVP'], value => { if (value) guest.rsvp = parseRsvp(value); });
       read(['+1 (nom)', 'Plus 1'], value => { guest.plusOneName = value; guest.hasPlusOne = Boolean(value); });
       read(['Accompagnateur autorisé'], value => guest.hasPlusOne = parseBoolean(value));
-      read(['RSVP accompagnateur'], value => guest.plusOneRsvp = parseRsvp(value));
+      read(['RSVP accompagnateur'], value => { if (value) guest.plusOneRsvp = parseRsvp(value); });
       if (column('Enfants JSON') >= 0) {
         read(['Enfants JSON'], value => {
-          const kids: unknown = JSON.parse(value || '[]');
+          if (!value) return;
+          const kids: unknown = JSON.parse(value);
           if (!Array.isArray(kids)) throw new Error('Liste des enfants invalide.');
           guest.kids = kids.map(item => {
             if (!item || typeof item.name !== 'string' || !item.name.trim()) throw new Error('Prénom enfant manquant.');
@@ -70,18 +87,22 @@ export function parseGuestRows(rows: unknown[][], sheetName = 'Invités'): Guest
           });
         });
       } else {
-        read(['Enfants'], value => guest.kids = value.split(',').map(part => part.trim()).filter(Boolean).map(part => {
-          const match = part.match(/^(.*?)\s*\((\d+)\s*(?:ans?)?\)$/i);
-          return { id: gid(), name: match?.[1]?.trim() || part, age: match?.[2] ?? '' };
-        }));
+        read(['Enfants'], value => {
+          if (!value) return;
+          guest.kids = value.split(',').map(part => part.trim()).filter(Boolean).map(part => {
+            const match = part.match(/^(.*?)\s*\((\d+)\s*(?:ans?)?\)$/i);
+            return { id: gid(), name: match?.[1]?.trim() || part, age: match?.[2] ?? '' };
+          });
+        });
       }
       read(['Régime', 'Restrictions alimentaires'], value => guest.dietary = value);
       read(['Événements'], value => {
-        guest.events = value ? value.split(',').map(part => {
+        const parts = value.split(',').map(part => part.trim()).filter(Boolean);
+        guest.events = parts.map(part => {
           const event = (Object.keys(EVENT_LABELS) as EventKey[]).find(key => normalize(key) === normalize(part) || normalize(EVENT_LABELS[key]) === normalize(part));
           if (!event) throw new Error(`Événement inconnu : ${part}`);
           return event;
-        }) : [];
+        });
       });
       read(['Transport'], value => guest.transport = value);
       read(['Besoin de couchage'], value => guest.needsHousing = parseBoolean(value));
@@ -118,7 +139,12 @@ export function previewGuestImport(rows: GuestImportRow[], existing: Guest[]): I
 
 export function importPayload(row: ImportPreviewRow, existing: Guest[]): Partial<Guest> {
   const { id: _id, ...patch } = row.guest;
-  if (row.targetId === 'new') return patch;
+  if (row.targetId === 'new') {
+    return {
+      ...patch,
+      ...(patch.kids ? { kids: patch.kids.map(({ id: _kidId, ...kid }) => ({ ...kid, id: '' })) } : {}),
+    };
+  }
   const target = existing.find(guest => guest.id === row.targetId);
   if (!target) throw new Error('Choisissez le foyer à mettre à jour.');
   // Preserve child IDs in legacy spreadsheets when an unambiguous name matches.

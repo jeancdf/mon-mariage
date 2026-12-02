@@ -37,7 +37,7 @@ export class HousingComponent {
   private readonly housingApi = inject(HousingApiService);
   private readonly toast = inject(ToastService);
   readonly auth = inject(AuthService);
-  addingHouse = false;
+  showAddHouse = false;
   houseName = '';
   addingRoomFor: string | null = null;
   roomForm: RoomFormState = { name: '', bedType: 'double', beds: 1 };
@@ -48,6 +48,8 @@ export class HousingComponent {
   readonly dragging = signal(false);
   readonly pairSuggestion = signal<PairSuggestion | null>(null);
   readonly assigning = signal(false);
+  readonly addingHouse = signal(false);
+  readonly addingRoom = signal(false);
   readonly housingFilter = signal<'requested' | 'all' | 'pending'>('all');
   /** Add, edit and delete controls stay hidden until the organiser asks for them. */
   readonly managing = signal(false);
@@ -129,6 +131,11 @@ export class HousingComponent {
     this.assignmentFrom = night;
     this.assignmentUntil = this.nextDate(night);
     this.pairSuggestion.set(null);
+    if (this.selectedPersonId) {
+      this.selectedRoomId = this.calendar()?.assignments.find(
+        item => item.guestId === this.selectedPersonId && item.night === night,
+      )?.roomId ?? '';
+    }
   }
 
   nightLabel(night: string): string {
@@ -164,7 +171,7 @@ export class HousingComponent {
 
   toggleManaging(): void {
     this.managing.update(value => !value);
-    this.addingHouse = false;
+    this.showAddHouse = false;
     this.addingRoomFor = null;
     this.cancelEditingRoom();
   }
@@ -321,16 +328,19 @@ export class HousingComponent {
   }
 
   async addHouse(): Promise<void> {
-    if (!this.auth.can('housing', 'edit')) return;
+    if (!this.auth.can('housing', 'edit') || this.addingHouse()) return;
     const name = this.houseName.trim();
     if (!name) return;
+    this.addingHouse.set(true);
     try {
       const houses = await this.housingApi.createHouse(name);
       await this.refreshHousing(houses);
       this.houseName = '';
-      this.addingHouse = false;
+      this.showAddHouse = false;
     } catch {
       this.toast.error("Impossible d'ajouter le logement.");
+    } finally {
+      this.addingHouse.set(false);
     }
   }
 
@@ -347,22 +357,37 @@ export class HousingComponent {
     const house = this.housePendingDeletion;
     if (!house) return;
     this.housePendingDeletion = null;
-    await this.deleteHouse(house.id);
+    await this.deleteHouse(house);
   }
 
-  private async deleteHouse(id: string): Promise<void> {
+  private async deleteHouse(house: House): Promise<void> {
     try {
-      const houses = await this.housingApi.deleteHouse(id);
+      const houses = await this.housingApi.deleteHouse(house.id);
       await this.refreshHousing(houses);
+      if (house.rooms.some(room => room.id === this.selectedRoomId)) {
+        this.selectedRoomId = '';
+      }
+      if (this.addingRoomFor === house.id) {
+        this.addingRoomFor = null;
+      }
+      if (house.rooms.some(room => room.id === this.editingRoomId)) {
+        this.cancelEditingRoom();
+      }
     } catch {
       this.toast.error('Impossible de supprimer le logement.');
     }
   }
 
+  openAddRoom(houseId: string): void {
+    this.roomForm = { name: '', bedType: 'double', beds: 1 };
+    this.addingRoomFor = houseId;
+  }
+
   async addRoom(houseId: string): Promise<void> {
-    if (!this.auth.can('housing', 'edit')) return;
+    if (!this.auth.can('housing', 'edit') || this.addingRoom()) return;
     const name = this.roomForm.name.trim();
     if (!name) return;
+    this.addingRoom.set(true);
     try {
       const houses = await this.housingApi.createRoom(houseId, {
         name,
@@ -374,6 +399,8 @@ export class HousingComponent {
       this.addingRoomFor = null;
     } catch {
       this.toast.error("Impossible d'ajouter la chambre.");
+    } finally {
+      this.addingRoom.set(false);
     }
   }
 
@@ -433,6 +460,9 @@ export class HousingComponent {
     try {
       const houses = await this.housingApi.deleteRoom(roomId);
       await this.refreshHousing(houses);
+      if (this.selectedRoomId === roomId) {
+        this.selectedRoomId = '';
+      }
       if (this.editingRoomId === roomId) {
         this.cancelEditingRoom();
       }

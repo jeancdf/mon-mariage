@@ -217,7 +217,7 @@ export class CivilComponent {
   }
 
   async saveVenue(): Promise<void> {
-    if (!this.venueForm.name.trim()) return;
+    if (this.uploading() || !this.venueForm.name.trim()) return;
     if (await this.write(() => this.api.updateVenue(this.venueForm), 'Impossible d’enregistrer le lieu.')) this.editingVenue = false;
   }
 
@@ -243,7 +243,7 @@ export class CivilComponent {
   }
 
   async saveStay(): Promise<void> {
-    if (!this.selectedPersonId || this.stayInvalid()) return;
+    if (this.uploading() || !this.selectedPersonId || this.stayInvalid()) return;
     const saved = await this.write(() => this.api.saveStay(this.selectedPersonId, {
       roomId: this.stayRoomId || null, arrivalAt: this.stayArrival || null, departureAt: this.stayDeparture || null,
     }), 'Impossible d’enregistrer le séjour.', 'Séjour enregistré.');
@@ -251,7 +251,7 @@ export class CivilComponent {
   }
 
   async clearStay(): Promise<void> {
-    if (!this.selectedPersonId) return;
+    if (this.uploading() || !this.selectedPersonId) return;
     const saved = await this.write(() => this.api.saveStay(this.selectedPersonId, { roomId: null, arrivalAt: null, departureAt: null }),
       'Impossible de retirer cette personne.', 'Chambre et horaires retirés.');
     if (saved) this.closePerson();
@@ -267,15 +267,20 @@ export class CivilComponent {
   }
 
   async moveTo(personId: string, room: CivilRoom | null): Promise<void> {
+    if (this.uploading()) return;
     if (room && this.isRoomFull(room)) {
       this.toast.error('Cette chambre est complète. Choisissez une autre chambre.');
       return;
     }
-    await this.write(() => this.api.saveStay(personId, { roomId: room?.id ?? null }), 'Impossible d’enregistrer la chambre.');
+    const saved = await this.write(() => this.api.saveStay(personId, { roomId: room?.id ?? null }), 'Impossible d’enregistrer la chambre.');
+    if (saved && this.selectedPersonId === personId) {
+      this.stayRoomId = this.stayMap().get(personId)?.roomId ?? '';
+    }
   }
 
   // ── Rooms ─────────────────────────────────────────────────────────
   toggleManaging(): void {
+    if (this.uploading() || this.saving()) return;
     this.managing.update(value => !value);
     this.addingRoom = false;
     this.editingRoomId = null;
@@ -288,7 +293,7 @@ export class CivilComponent {
   }
 
   async addRoom(): Promise<void> {
-    if (!this.roomForm.building.trim() || !this.roomForm.name.trim()) return;
+    if (this.uploading() || !this.roomForm.building.trim() || !this.roomForm.name.trim()) return;
     const room = { ...this.roomForm, beds: this.normalizeBeds(this.roomForm.beds) };
     if (await this.write(() => this.api.createRoom(room), 'Impossible d’ajouter la chambre.')) this.addingRoom = false;
   }
@@ -300,7 +305,7 @@ export class CivilComponent {
   }
 
   async saveRoom(room: CivilRoom): Promise<void> {
-    if (!this.editRoomForm.building.trim() || !this.editRoomForm.name.trim()) return;
+    if (this.uploading() || !this.editRoomForm.building.trim() || !this.editRoomForm.name.trim()) return;
     const values = { ...this.editRoomForm, beds: this.normalizeBeds(this.editRoomForm.beds) };
     const occupied = this.roomGuests(room).length;
     if (this.capacity(values) < occupied) {
@@ -313,7 +318,13 @@ export class CivilComponent {
   async confirmDeleteRoom(): Promise<void> {
     const room = this.roomPendingDeletion;
     this.roomPendingDeletion = null;
-    if (room) await this.write(() => this.api.deleteRoom(room.id), 'Impossible de supprimer la chambre.');
+    if (!room || this.uploading()) return;
+    const deleted = await this.write(() => this.api.deleteRoom(room.id), 'Impossible de supprimer la chambre.');
+    if (deleted) {
+      if (this.stayRoomId === room.id) this.stayRoomId = '';
+      if (this.editingRoomId === room.id) this.editingRoomId = null;
+      if (this.viewer()?.roomId === room.id) this.viewer.set(null);
+    }
   }
 
   // ── Photos ────────────────────────────────────────────────────────
@@ -340,6 +351,7 @@ export class CivilComponent {
     const input = event.target as HTMLInputElement;
     const chosen = [...(input.files ?? [])];
     input.value = '';
+    if (!this.auth.can('housing', 'edit') || this.uploading() || this.saving()) return;
     const files = chosen.slice(0, MAX_ROOM_PHOTOS - room.photos.length);
     if (!files.length) return;
     this.uploading.set(true);
@@ -347,8 +359,11 @@ export class CivilComponent {
     try {
       for (const file of files) {
         let data: string;
-        try { data = await shrinkPhoto(file); } catch {
-          this.toast.error(`« ${file.name} » n’est pas une image lisible.`);
+        try { data = await shrinkPhoto(file); } catch (error) {
+          const message = error instanceof Error && error.message.includes('Photo trop lourde')
+            ? error.message
+            : `« ${file.name} » n’est pas une image lisible.`;
+          this.toast.error(message);
           continue;
         }
         if (!(await this.write(() => this.api.addPhoto(room.id, data), 'Impossible d’ajouter la photo.'))) break;
@@ -360,6 +375,7 @@ export class CivilComponent {
   }
 
   async removePhoto(room: CivilRoom, photoId: string): Promise<void> {
+    if (this.uploading()) return;
     await this.write(() => this.api.removePhoto(room.id, photoId), 'Impossible de retirer la photo.', 'Photo retirée.');
   }
 

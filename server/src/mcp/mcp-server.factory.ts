@@ -82,12 +82,11 @@ export class McpServerFactory {
 
   private callContext({ token, account, ip }: McpRequestContext): McpCallContext {
     const minute = this.limits.perToken.peek(token.id);
-    const burst = this.limits.burst.peek(token.id);
     return {
       token, account, ip,
       can: (section, level) => hasScope(token.scopes, section, level),
       canAdminRead: () => token.scopes.admin_read === true,
-      quota: { remaining: Math.min(minute.remaining, burst.remaining), resetInSeconds: 60 },
+      quota: { remaining: minute.remaining, resetInSeconds: 60 },
       audit: { entityIds: [] },
     };
   }

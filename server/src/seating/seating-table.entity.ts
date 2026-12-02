@@ -25,8 +25,6 @@ export class SeatingTableEntity {
   @Column({ type: 'int', default: 0 })
   rotation!: number;
 
-  @OneToMany(() => TableGuestEntity, assignment => assignment.table, {
-    cascade: true,
-  })
+  @OneToMany(() => TableGuestEntity, assignment => assignment.table)
   assignments!: TableGuestEntity[];
 }

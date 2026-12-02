@@ -96,14 +96,14 @@
       </section>
     }
 
-    @if (managing() && addingHouse) {
+    @if (managing() && showAddHouse) {
       <div class="inline-panel">
-        <input appAutofocus [(ngModel)]="houseName" placeholder="Nom de la maison…" (keydown.enter)="addHouse()" />
-        <button class="btn primary" type="button" (click)="addHouse()">Ajouter</button>
-        <button class="btn secondary" type="button" (click)="addingHouse = false">Annuler</button>
+        <input appAutofocus [(ngModel)]="houseName" placeholder="Nom de la maison…" [disabled]="addingHouse()" (keydown.enter)="addHouse()" />
+        <button class="btn primary" type="button" [disabled]="addingHouse()" (click)="addHouse()">{{ addingHouse() ? 'Ajout…' : 'Ajouter' }}</button>
+        <button class="btn secondary" type="button" [disabled]="addingHouse()" (click)="showAddHouse = false">Annuler</button>
       </div>
     } @else if (managing()) {
-      <button class="btn ghost add-house" type="button" (click)="addingHouse = true"><app-icon name="plus" /> Ajouter une maison</button>
+      <button class="btn ghost add-house" type="button" (click)="showAddHouse = true"><app-icon name="plus" /> Ajouter une maison</button>
     }
 
     <div class="stack houses">
@@ -204,17 +204,17 @@
           @if (managing()) {
             @if (addingRoomFor === house.id) {
               <div class="inline-form room-form">
-                <input appAutofocus [(ngModel)]="roomForm.name" placeholder="Nom de la chambre" />
-                <select [(ngModel)]="roomForm.bedType">
+                <input appAutofocus [(ngModel)]="roomForm.name" placeholder="Nom de la chambre" [disabled]="addingRoom()" (keydown.enter)="addRoom(house.id)" />
+                <select [(ngModel)]="roomForm.bedType" [disabled]="addingRoom()">
                   <option value="double">Lit double</option>
                   <option value="single">Lit(s) simple(s)</option>
                 </select>
-                <input class="number-input" type="number" min="1" max="8" [(ngModel)]="roomForm.beds" />
-                <button class="btn primary small" type="button" (click)="addRoom(house.id)">Ajouter</button>
-                <button class="btn secondary small" type="button" (click)="addingRoomFor = null">Annuler</button>
+                <input class="number-input" type="number" min="1" max="8" [(ngModel)]="roomForm.beds" [disabled]="addingRoom()" />
+                <button class="btn primary small" type="button" [disabled]="addingRoom()" (click)="addRoom(house.id)">{{ addingRoom() ? 'Ajout…' : 'Ajouter' }}</button>
+                <button class="btn secondary small" type="button" [disabled]="addingRoom()" (click)="addingRoomFor = null">Annuler</button>
               </div>
             } @else {
-              <button class="btn ghost small" type="button" (click)="addingRoomFor = house.id">
+              <button class="btn ghost small" type="button" (click)="openAddRoom(house.id)">
                 <app-icon name="plus" /> Ajouter une chambre
               </button>
             }

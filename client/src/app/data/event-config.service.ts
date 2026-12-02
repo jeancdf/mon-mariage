@@ -20,14 +20,27 @@ export class EventConfigService {
   load(): Promise<EventConfiguration> {
     if (this.configuration()) return Promise.resolve(this.configuration()!);
     if (!this.loading) {
-      this.loading = firstValueFrom(this.http.get<EventConfiguration>('/api/event-config'))
+      const request = firstValueFrom(this.http.get<EventConfiguration>('/api/event-config'))
         .then(config => {
-          this.configuration.set({ ...config, coupleNames: config.coupleNames ?? [] });
-          return this.configuration()!;
+          const normalized = { ...config, coupleNames: config.coupleNames ?? [] };
+          if (this.loading === request) {
+            this.configuration.set(normalized);
+          }
+          return normalized;
         })
-        .finally(() => { this.loading = null; });
+        .finally(() => {
+          if (this.loading === request) {
+            this.loading = null;
+          }
+        });
+      this.loading = request;
     }
     return this.loading;
+  }
+
+  reset(): void {
+    this.configuration.set(null);
+    this.loading = null;
   }
 
   dateLabel(): string {

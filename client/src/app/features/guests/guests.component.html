@@ -32,6 +32,13 @@
   @if (importError) {
     <p class="form-error" role="alert">{{ importError }}</p>
   }
+  @if (lastInviteLink(); as fallback) {
+    <div class="inline-panel" role="status">
+      <span>Lien pour <strong>{{ fallback.guestName }}</strong> :</span>
+      <input readonly [value]="fallback.url" aria-label="Lien d’invitation généré" (click)="$any($event.target).select()" />
+      <button class="btn secondary small" type="button" (click)="lastInviteLink.set(null)">Fermer</button>
+    </div>
+  }
 
   @if (importPreview; as rows) {
     <section class="panel import-preview" aria-labelledby="import-preview-title">
@@ -127,6 +134,7 @@
             <td><app-badge [category]="guest.category">{{ cats[guest.category].short }}</app-badge></td>
             <td>
               <select
+                #rsvpSelect
                 class="rsvp-select"
                 [class.confirmed]="guest.rsvp === 'confirmed'"
                 [class.pending]="guest.rsvp === 'pending'"
@@ -134,7 +142,7 @@
                 [ngModel]="guest.rsvp"
                 [disabled]="!auth.can('guests', 'edit') || !!rsvpBusyId"
                 [attr.aria-label]="'RSVP de ' + guest.firstName"
-                (ngModelChange)="updateRsvp(guest, $event)">
+                (ngModelChange)="updateRsvp(guest, $event, rsvpSelect)">
                 @for (option of rsvpOptions; track option.value) {
                   <option [value]="option.value">{{ option.label }}</option>
                 }
@@ -147,7 +155,7 @@
               @if (guest.kids.length) {
                 <div class="mini-list">
                   @for (kid of guest.kids; track kid.id) {
-                    <app-badge>{{ kid.name }}{{ kid.age ? ', ' + kid.age + 'a' : '' }}</app-badge>
+                    <app-badge>{{ kid.name }}{{ kid.age !== '' && kid.age !== null && kid.age !== undefined ? ', ' + kid.age + 'a' : '' }}</app-badge>
                   }
                 </div>
               } @else {
@@ -168,7 +176,7 @@
                 <button
                   class="btn ghost small"
                   type="button"
-                  [disabled]="inviteBusyId === guest.id"
+                  [disabled]="isInviteBusy(guest.id)"
                   [attr.title]="guest.hasInviteLink ? 'Copier le lien d’invitation' : 'Créer le lien d’invitation'"
                   (click)="copyInviteLink(guest)">
                   <app-icon name="link" /> {{ guest.hasInviteLink ? 'Copier' : 'Créer' }}
@@ -177,7 +185,7 @@
                   <button
                     class="btn ghost small"
                     type="button"
-                    [disabled]="inviteBusyId === guest.id"
+                    [disabled]="isInviteBusy(guest.id)"
                     title="Régénérer le lien (l’ancien ne fonctionnera plus)"
                     (click)="requestRegenerateInvite(guest)">
                     Régénérer

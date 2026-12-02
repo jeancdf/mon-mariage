@@ -4,7 +4,7 @@ const REDACTED = '[expurgé]';
 const EMBEDDED_CREDENTIAL = /mmcp_[\w-]+|(?:^|[^\w-])[\w-]{43}(?![\w-])|eyJ[\w-]+\.[\w-]+|\/i\/[\w-]+|\b(?:bearer|basic)\s+\S+|scrypt:[^\s:]+:[^\s]+|[a-z][a-z\d+.-]*:\/\/[^\s/@]+:[^\s/@]+@/i;
 const ASSIGNED_CREDENTIAL = /(?:token|passw(?:or)?d|secret|hash|pepper|smtp\w*|authorization|cookie|session|api[-_]?key|credential|mot de passe)["']?\s*[:=]/i;
 const PHONE_KEY = /phone|telephone|tel$/i;
-const EMAIL = /^([^@\s])[^@\s]*@([^@\s.])[^@\s]*\.([^@\s.]+)$/;
+const EMAIL = /([A-Z0-9])[A-Z0-9._%+-]*@([A-Z0-9])[A-Z0-9.-]*\.([A-Z]{2,})/gi;
 const MAX_STRING = 500;
 
 const maskPhone = (value: string): string => {
@@ -16,7 +16,7 @@ export const maskEmail = (value: string): string => value.replace(EMAIL, '$1***@
 
 export const redactString = (value: string): string => {
   if (EMBEDDED_CREDENTIAL.test(value) || ASSIGNED_CREDENTIAL.test(value)) return REDACTED;
-  const masked = EMAIL.test(value.trim()) ? maskEmail(value.trim()) : value;
+  const masked = maskEmail(value);
   return masked.length > MAX_STRING ? `${masked.slice(0, MAX_STRING)}…` : masked;
 };
 

@@ -7,7 +7,7 @@ on:
 
 concurrency:
   group: deploy-fullstack-compose
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -203,6 +203,7 @@ jobs:
             docker compose --project-name mon-mariage --env-file .env.production -f docker-compose.prod.yml exec -T postgres \
               sh -c 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' < /dev/null > "${BACKUP_PATH}"
             test -s "${BACKUP_PATH}"
+            ls -1t "${APP_DIR}/backups"/before-deploy-*.dump 2>/dev/null | tail -n +11 | xargs -r rm -f
           fi
           docker compose --project-name mon-mariage --env-file .env.production -f docker-compose.prod.yml up -d --remove-orphans
           docker compose --project-name mon-mariage --env-file .env.production -f docker-compose.prod.yml up -d --no-deps --force-recreate frontend
@@ -220,13 +221,23 @@ jobs:
           ssh -p "${VPS_PORT}" "${VPS_USER}@${VPS_HOST}" \
             "FRONTEND_HOST_PORT='${FRONTEND_HOST_PORT}' BACKEND_HOST_PORT='${BACKEND_HOST_PORT}' DEPLOY_SHA='${DEPLOY_SHA}' DEPLOY_VERSION='${DEPLOY_VERSION}' DEPLOYED_AT='${DEPLOYED_AT}' bash -s" << 'EOF'
           set -euo pipefail
-          wget -qO- "http://localhost:${BACKEND_HOST_PORT}/api/health" >/dev/null
-          wget -qO- "http://localhost:${BACKEND_HOST_PORT}/api/auth/setup" | grep '"configured":true' >/dev/null
-          wget -qO- "http://localhost:${FRONTEND_HOST_PORT}/" >/dev/null
-          DEPLOY_METADATA="$(wget -qO- "http://localhost:${FRONTEND_HOST_PORT}/deploy-version.json")"
-          printf '%s' "${DEPLOY_METADATA}" | grep "\"revision\":\"${DEPLOY_SHA}\"" >/dev/null
-          printf '%s' "${DEPLOY_METADATA}" | grep "\"version\":${DEPLOY_VERSION}" >/dev/null
-          printf '%s' "${DEPLOY_METADATA}" | grep "\"deployedAt\":\"${DEPLOYED_AT}\"" >/dev/null
+          check_endpoints() {
+            wget -qO- "http://localhost:${BACKEND_HOST_PORT}/api/health" >/dev/null
+            wget -qO- "http://localhost:${BACKEND_HOST_PORT}/api/auth/setup" | grep '"configured":true' >/dev/null
+            wget -qO- "http://localhost:${FRONTEND_HOST_PORT}/" >/dev/null
+            DEPLOY_METADATA="$(wget -qO- "http://localhost:${FRONTEND_HOST_PORT}/deploy-version.json")"
+            printf '%s' "${DEPLOY_METADATA}" | grep "\"revision\":\"${DEPLOY_SHA}\"" >/dev/null
+            printf '%s' "${DEPLOY_METADATA}" | grep "\"version\":${DEPLOY_VERSION}" >/dev/null
+            printf '%s' "${DEPLOY_METADATA}" | grep "\"deployedAt\":\"${DEPLOYED_AT}\"" >/dev/null
+          }
+          for attempt in $(seq 1 10); do
+            if check_endpoints; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Local healthchecks failed after 10 attempts" >&2
+          exit 1
           EOF
 
       - name: Public HTTPS healthcheck

@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { Table, TableShape } from './types';
+import { GuestPerson } from '../shared/wedding-utils';
 
 @Injectable({ providedIn: 'root' })
 export class SeatingApiService {
@@ -9,6 +10,10 @@ export class SeatingApiService {
 
   async loadTables(): Promise<Table[]> {
     return firstValueFrom(this.http.get<Table[]>('/api/seating'));
+  }
+
+  async loadPeople(): Promise<GuestPerson[]> {
+    return firstValueFrom(this.http.get<GuestPerson[]>('/api/seating/people'));
   }
 
   async createTable(table: { name: string; seats: number; shape: TableShape; x: number; y: number }): Promise<Table[]> {

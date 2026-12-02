@@ -164,7 +164,9 @@ export const overviewTools = (deps: McpToolDeps): McpToolDefinition[] => [
       }
       if (calendar) {
         const nightsOf = (arrival: string | null, departure: string | null): string[] =>
-          arrival && departure ? calendar.nights.filter(night => night >= arrival && night < departure) : calendar.nights;
+          arrival && departure
+            ? calendar.nights.filter(night => night >= arrival && night < departure)
+            : (calendar.weddingDate ? [calendar.weddingDate] : calendar.nights);
         const housedNights = new Map<string, Set<string>>();
         for (const assignment of calendar.assignments) {
           const set = housedNights.get(assignment.guestId) ?? new Set<string>();

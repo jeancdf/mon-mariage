@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { Budget, BudgetCategory, BudgetItem } from '../planner/planner-state.entity';
@@ -59,18 +59,32 @@ export class BudgetService implements OnApplicationBootstrap {
   }
 
   async createCategory(input: { name: string; estimated: number }): Promise<Budget> {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new BadRequestException('Données de catégorie invalides.');
+    }
+    const name = this.requireNonEmptyText(input.name, 'Le nom de la catégorie est obligatoire.');
+    const estimated = input.estimated === undefined
+      ? 0
+      : this.parseNonNegativeNumber(input.estimated, 'Le montant estimé');
     await this.categoriesRepository.save(this.categoriesRepository.create({
-      name: String(input.name ?? '').trim(),
-      estimated: Number(input.estimated) || 0,
+      name,
+      estimated,
     }));
     return this.find();
   }
 
   async updateCategory(id: string, input: Partial<BudgetCategory>): Promise<Budget> {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new BadRequestException('Données de catégorie invalides.');
+    }
     const category = await this.categoriesRepository.findOne({ where: { id } });
     if (!category) throw new NotFoundException('Budget category not found');
-    category.name = String(input.name ?? category.name).trim();
-    category.estimated = Number(input.estimated ?? category.estimated) || 0;
+    if (input.name !== undefined) {
+      category.name = this.requireNonEmptyText(input.name, 'Le nom de la catégorie est obligatoire.');
+    }
+    if (input.estimated !== undefined) {
+      category.estimated = this.parseNonNegativeNumber(input.estimated, 'Le montant estimé');
+    }
     await this.categoriesRepository.save(category);
     return this.find();
   }
@@ -82,25 +96,73 @@ export class BudgetService implements OnApplicationBootstrap {
   }
 
   async createItem(categoryId: string, input: Omit<BudgetItem, 'id'>): Promise<Budget> {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new BadRequestException('Données de dépense invalides.');
+    }
+    const label = this.requireNonEmptyText(input.label, 'Le libellé de la dépense est obligatoire.');
+    const amount = input.amount === undefined
+      ? 0
+      : this.parseFiniteNumber(input.amount, 'Le montant');
     const category = await this.categoriesRepository.findOne({ where: { id: categoryId } });
     if (!category) throw new NotFoundException('Budget category not found');
     await this.itemsRepository.save(this.itemsRepository.create({
       categoryId,
-      label: String(input.label ?? '').trim(),
-      amount: Number(input.amount) || 0,
+      label,
+      amount,
       date: String(input.date ?? ''),
     }));
     return this.find();
   }
 
   async updateItem(id: string, input: Partial<BudgetItem>): Promise<Budget> {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new BadRequestException('Données de dépense invalides.');
+    }
     const item = await this.itemsRepository.findOne({ where: { id } });
     if (!item) throw new NotFoundException('Budget item not found');
-    item.label = String(input.label ?? item.label).trim();
-    item.amount = Number(input.amount ?? item.amount) || 0;
-    item.date = String(input.date ?? item.date);
+    if (input.label !== undefined) {
+      item.label = this.requireNonEmptyText(input.label, 'Le libellé de la dépense est obligatoire.');
+    }
+    if (input.amount !== undefined) {
+      item.amount = this.parseFiniteNumber(input.amount, 'Le montant');
+    }
+    if (input.date !== undefined) {
+      item.date = String(input.date ?? '');
+    }
     await this.itemsRepository.save(item);
     return this.find();
+  }
+
+  private requireNonEmptyText(value: unknown, message: string): string {
+    if (typeof value !== 'string' || !value.trim()) {
+      throw new BadRequestException(message);
+    }
+    return value.trim();
+  }
+
+  private parseFiniteNumber(value: unknown, label: string): number {
+    if (
+      typeof value === 'boolean'
+      || value === null
+      || value === undefined
+      || typeof value === 'object'
+      || (typeof value === 'string' && !value.trim())
+    ) {
+      throw new BadRequestException(`${label} invalide.`);
+    }
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) {
+      throw new BadRequestException(`${label} doit être un nombre valide.`);
+    }
+    return parsed;
+  }
+
+  private parseNonNegativeNumber(value: unknown, label: string): number {
+    const parsed = this.parseFiniteNumber(value, label);
+    if (parsed < 0) {
+      throw new BadRequestException(`${label} doit être un nombre positif ou nul.`);
+    }
+    return parsed;
   }
 
   async deleteItem(id: string): Promise<Budget> {

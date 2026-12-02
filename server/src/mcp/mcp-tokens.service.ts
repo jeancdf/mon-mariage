@@ -67,6 +67,7 @@ export class McpTokensService {
     if (typeof rawToken !== 'string' || !TOKEN_FORMAT.test(rawToken)) return null;
     const bootstrapHash = this.config.bootstrapHash;
     let context: McpTokenContext | null = null;
+    let dbTokenId: string | null = null;
 
     if (bootstrapHash && safeEqualHex(sha256Hex(rawToken), bootstrapHash)) {
       const organizer = await this.firstActiveOrganizer();
@@ -79,7 +80,7 @@ export class McpTokensService {
       if (!row || !safeEqualHex(row.tokenHash, tokenHash)) return null;
       if (row.revokedAt || row.expiresAt.getTime() <= Date.now()) return null;
       context = { id: row.id, label: row.label, scopes: row.scopes, expiresAt: row.expiresAt, accountId: row.accountId };
-      this.touch(row.id);
+      dbTokenId = row.id;
     }
 
     const account = await this.accounts.findOne({
@@ -87,6 +88,7 @@ export class McpTokensService {
       relations: { profile: { permissions: true } },
     });
     if (!account || account.status !== 'active' || !account.isOrganizer) return null;
+    if (dbTokenId) this.touch(dbTokenId);
     return { token: context, account };
   }
 

@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { CdkDrag, CdkDragDrop, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { FormsModule } from '@angular/forms';
 import { Table } from '../../data/types';
@@ -75,6 +75,7 @@ export class SeatingComponent {
   readonly store = inject(WeddingStore);
   private readonly seatingApi = inject(SeatingApiService);
   private readonly toast = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
   readonly auth = inject(AuthService);
 
   readonly floorWidth = FLOOR_WIDTH;
@@ -91,9 +92,25 @@ export class SeatingComponent {
   readonly draggingTableId = signal<string | null>(null);
   readonly hoveredSeat = signal<SeatRef | null>(null);
   readonly pairSuggestion = signal<PairSuggestion | null>(null);
+  readonly savingTable = signal(false);
+  readonly seatingPeople = signal<GuestPerson[]>([]);
+  readonly loadingPeople = signal(false);
+  readonly selectedGuestId = signal<string | null>(null);
 
-  readonly guests = computed(() => allGuestPeople(this.store.guests()));
+  private activeDragCleanup: (() => void) | null = null;
+  private mutationQueue: Promise<void> = Promise.resolve();
+  private latestMutationSeq = 0;
+  private pendingMutations = 0;
+  private lastConfirmedTables: Table[] = [];
+
+  readonly guests = computed(() =>
+    this.auth.can('guests') ? allGuestPeople(this.store.guests()) : this.seatingPeople(),
+  );
   readonly guestMap = computed(() => new Map(this.guests().map(guest => [guest.id, guest])));
+  readonly selectedGuest = computed(() => {
+    const id = this.selectedGuestId();
+    return id ? this.guestMap().get(id) ?? null : null;
+  });
   readonly assignedIds = computed(() =>
     new Set(this.store.tables().flatMap(table => table.assignments.map(assignment => assignment.guestId))));
   readonly unplacedGuests = computed(() =>
@@ -151,6 +168,26 @@ export class SeatingComponent {
     };
   });
 
+  constructor() {
+    this.destroyRef.onDestroy(() => this.activeDragCleanup?.());
+    if (!this.auth.can('guests')) {
+      void this.loadSeatingPeople();
+    }
+  }
+
+  async loadSeatingPeople(): Promise<void> {
+    const loadPeople = (this.seatingApi as SeatingApiService & { loadPeople?: () => Promise<GuestPerson[]> }).loadPeople;
+    if (typeof loadPeople !== 'function') return;
+    this.loadingPeople.set(true);
+    try {
+      this.seatingPeople.set(await loadPeople.call(this.seatingApi));
+    } catch {
+      this.toast.error('Impossible de charger les invités du plan de table.');
+    } finally {
+      this.loadingPeople.set(false);
+    }
+  }
+
   // ── Geometry ──────────────────────────────────────────────────────
 
   private computeLayout(table: Table): TableLayout {
@@ -196,6 +233,18 @@ export class SeatingComponent {
 
   layoutOf(table: Table): TableLayout {
     return this.layouts().get(table.id) ?? this.computeLayout(table);
+  }
+
+  boundingHalfExtents(layout: Pick<TableLayout, 'width' | 'height'>, rotation: number): { halfW: number; halfH: number } {
+    const localHalfW = layout.width / 2 + 12;
+    const localHalfH = layout.height / 2 + SEAT_GAP + 12;
+    const rad = (rotation * Math.PI) / 180;
+    const cos = Math.abs(Math.cos(rad));
+    const sin = Math.abs(Math.sin(rad));
+    return {
+      halfW: localHalfW * cos + localHalfH * sin,
+      halfH: localHalfW * sin + localHalfH * cos,
+    };
   }
 
   occupant(table: Table, seat: number): GuestPerson | undefined {
@@ -245,16 +294,19 @@ export class SeatingComponent {
   onTablePointerDown(event: PointerEvent, table: Table): void {
     if (!this.auth.can('seating', 'edit')) return;
     if (event.button !== 0) return;
-    const target = event.target as HTMLElement;
-    if (target.closest('.floor-seat, .floor-table-actions, button, input, select')) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('.floor-seat, .floor-table-actions, button, a, input, select')) return;
     event.preventDefault();
+    this.activeDragCleanup?.();
+
     const layout = this.layoutOf(table);
-    const margin = layout.extent;
+    const { halfW, halfH } = this.boundingHalfExtents(layout, table.rotation);
+    const minX = Math.min(halfW, FLOOR_WIDTH / 2);
+    const minY = Math.min(halfH, FLOOR_HEIGHT / 2);
     const startX = event.clientX;
     const startY = event.clientY;
     const originX = table.x;
     const originY = table.y;
-    const snapshot = this.store.tables();
     let moved = false;
 
     const onMove = (moveEvent: PointerEvent) => {
@@ -264,43 +316,91 @@ export class SeatingComponent {
       moved = true;
       this.draggingTableId.set(table.id);
       this.store.updateTableGeometry(table.id, {
-        x: Math.round(Math.min(Math.max(originX + dx, margin), FLOOR_WIDTH - margin)),
-        y: Math.round(Math.min(Math.max(originY + dy, margin), FLOOR_HEIGHT - margin)),
+        x: Math.round(Math.min(Math.max(originX + dx, minX), FLOOR_WIDTH - minX)),
+        y: Math.round(Math.min(Math.max(originY + dy, minY), FLOOR_HEIGHT - minY)),
       });
     };
 
-    const onUp = async () => {
+    const removeListeners = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
       this.draggingTableId.set(null);
-      if (!moved) return;
-      const current = this.store.tables().find(t => t.id === table.id);
-      if (!current) return;
-      try {
-        const tables = await this.seatingApi.updateTable(table.id, { x: current.x, y: current.y });
-        this.store.replaceTables(tables);
-      } catch {
-        this.store.tables.set(snapshot);
-        this.toast.error("Impossible d'enregistrer la position de la table.");
+      this.activeDragCleanup = null;
+    };
+
+    const onCancel = () => {
+      removeListeners();
+      if (moved) {
+        this.store.updateTableGeometry(table.id, { x: originX, y: originY });
       }
     };
 
+    const onUp = async () => {
+      removeListeners();
+      if (!moved) return;
+      const current = this.store.tables().find(t => t.id === table.id);
+      if (!current) return;
+      const nextX = current.x;
+      const nextY = current.y;
+      if (nextX === originX && nextY === originY) return;
+      this.store.updateTableGeometry(table.id, { x: originX, y: originY });
+      await this.runOptimisticMutation(
+        () => this.store.updateTableGeometry(table.id, { x: nextX, y: nextY }),
+        () => this.seatingApi.updateTable(table.id, { x: nextX, y: nextY }),
+        "Impossible d'enregistrer la position de la table.",
+      );
+    };
+
+    this.activeDragCleanup = onCancel;
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
   }
 
   async rotateTable(table: Table): Promise<void> {
     if (!this.auth.can('seating', 'edit')) return;
-    const rotation = (table.rotation + 45) % 360;
-    const snapshot = this.store.tables();
-    this.store.updateTableGeometry(table.id, { rotation });
-    try {
-      const tables = await this.seatingApi.updateTable(table.id, { rotation });
-      this.store.replaceTables(tables);
-    } catch {
-      this.store.tables.set(snapshot);
-      this.toast.error("Impossible d'enregistrer la rotation.");
+    const current = this.store.tables().find(t => t.id === table.id) ?? table;
+    const rotation = (current.rotation + 45) % 360;
+    await this.runOptimisticMutation(
+      () => this.store.updateTableGeometry(current.id, { rotation }),
+      () => this.seatingApi.updateTable(current.id, { rotation }),
+      "Impossible d'enregistrer la rotation.",
+    );
+  }
+
+  private runOptimisticMutation(
+    applyOptimistic: () => void,
+    persist: () => Promise<Table[]>,
+    errorMessage: string,
+    onLatestSuccess?: () => void,
+  ): Promise<void> {
+    if (this.pendingMutations === 0) {
+      this.lastConfirmedTables = this.store.tables();
     }
+    this.pendingMutations += 1;
+    const seq = ++this.latestMutationSeq;
+    applyOptimistic();
+
+    const task = this.mutationQueue.then(async () => {
+      try {
+        const tables = await persist();
+        this.lastConfirmedTables = tables;
+        if (seq === this.latestMutationSeq) {
+          this.store.replaceTables(tables);
+          onLatestSuccess?.();
+        }
+      } catch {
+        this.toast.error(errorMessage);
+        if (seq === this.latestMutationSeq) {
+          this.store.tables.set(this.lastConfirmedTables);
+        }
+      } finally {
+        this.pendingMutations -= 1;
+      }
+    });
+    this.mutationQueue = task.catch(() => undefined);
+    return task;
   }
 
   // ── Guest placement ───────────────────────────────────────────────
@@ -321,10 +421,41 @@ export class SeatingComponent {
     this.dragging.set(true);
     this.hoveredSeat.set(null);
     this.pairSuggestion.set(null);
+    this.selectedGuestId.set(null);
   }
 
   onDragEnded(): void {
     this.dragging.set(false);
+  }
+
+  selectGuestToPlace(guestId: string): void {
+    if (!this.auth.can('seating', 'edit')) return;
+    this.pairSuggestion.set(null);
+    this.selectedGuestId.update(current => (current === guestId ? null : guestId));
+  }
+
+  clearSelectedGuest(): void {
+    this.selectedGuestId.set(null);
+  }
+
+  onSeatClick(table: Table, seat: number): void {
+    const guestId = this.selectedGuestId();
+    if (!guestId || !this.auth.can('seating', 'edit')) return;
+    const occupant = table.assignments.find(assignment => assignment.seat === seat);
+    if (occupant && occupant.guestId === guestId) return;
+    if (occupant && this.isTableFull(table) && !table.assignments.some(assignment => assignment.guestId === guestId)) {
+      return;
+    }
+    this.selectedGuestId.set(null);
+    void this.placeGuest(guestId, table.id, seat);
+  }
+
+  onTableClick(table: Table): void {
+    const guestId = this.selectedGuestId();
+    if (!guestId || !this.auth.can('seating', 'edit')) return;
+    if (this.isTableFull(table)) return;
+    this.selectedGuestId.set(null);
+    void this.placeGuest(guestId, table.id, null);
   }
 
   async onTableDrop(event: CdkDragDrop<Table>, table: Table): Promise<void> {
@@ -351,16 +482,13 @@ export class SeatingComponent {
   private async placeGuest(guestId: string, tableId: string | null, seat: number | null): Promise<void> {
     if (!this.auth.can('seating', 'edit')) return;
     this.hoveredSeat.set(null);
-    const snapshot = this.store.tables();
-    this.store.assignGuestTable(guestId, tableId, seat);
-    try {
-      const tables = await this.seatingApi.assignGuest(guestId, tableId, seat);
-      this.store.replaceTables(tables);
-      if (tableId) this.suggestPartner(guestId, tableId);
-    } catch {
-      this.store.tables.set(snapshot);
-      this.toast.error("Impossible d'enregistrer le placement. Vérifiez la connexion et réessayez.");
-    }
+    this.selectedGuestId.set(null);
+    await this.runOptimisticMutation(
+      () => this.store.assignGuestTable(guestId, tableId, seat),
+      () => this.seatingApi.assignGuest(guestId, tableId, seat),
+      "Impossible d'enregistrer le placement. Vérifiez la connexion et réessayez.",
+      () => { if (tableId) this.suggestPartner(guestId, tableId); },
+    );
   }
 
   async acceptPairSuggestion(): Promise<void> {
@@ -403,11 +531,12 @@ export class SeatingComponent {
   // ── Table CRUD ────────────────────────────────────────────────────
 
   async addTable(): Promise<void> {
-    if (!this.auth.can('seating', 'edit')) return;
+    if (!this.auth.can('seating', 'edit') || this.savingTable()) return;
     const name = this.tableForm.name.trim();
     if (!name) return;
     const seats = this.normalizeSeats(this.tableForm.seats);
-    const position = this.findFreeSpot();
+    const position = this.findFreeSpot(seats);
+    this.savingTable.set(true);
     try {
       const tables = await this.seatingApi.createTable({
         name,
@@ -416,25 +545,43 @@ export class SeatingComponent {
         x: position.x,
         y: position.y,
       });
+      this.lastConfirmedTables = tables;
       this.store.replaceTables(tables);
       this.tableForm = { name: '', seats: DEFAULT_TABLE_SEATS };
       this.addingTable = false;
     } catch {
       this.toast.error('Impossible de créer la table.');
+    } finally {
+      this.savingTable.set(false);
     }
   }
 
-  private findFreeSpot(): { x: number; y: number } {
+  findFreeSpot(seats = DEFAULT_TABLE_SEATS): { x: number; y: number } {
     const tables = this.store.tables();
+    const layout = this.computeLayout({ id: '', name: '', seats, shape: 'rect', x: 0, y: 0, rotation: 0, assignments: [] });
+    const { halfW, halfH } = this.boundingHalfExtents(layout, 0);
+    const minX = Math.min(halfW, FLOOR_WIDTH / 2);
+    const maxX = FLOOR_WIDTH - minX;
+    const minY = Math.min(halfH, FLOOR_HEIGHT / 2);
+    const maxY = FLOOR_HEIGHT - minY;
+    const clampSpot = (rawX: number, rawY: number) => ({
+      x: Math.round(Math.min(Math.max(rawX, minX), maxX)),
+      y: Math.round(Math.min(Math.max(rawY, minY), maxY)),
+    });
+    const gap = 20;
+
     for (let row = 0; row < 3; row += 1) {
       for (let col = 0; col < 4; col += 1) {
-        const x = 190 + col * 330;
-        const y = 170 + row * 270;
-        const free = tables.every(table => Math.hypot(table.x - x, table.y - y) > 250);
+        const { x, y } = clampSpot(190 + col * 330, 170 + row * 270);
+        const free = tables.every(table => {
+          const other = this.boundingHalfExtents(this.layoutOf(table), table.rotation);
+          return Math.abs(table.x - x) >= halfW + other.halfW + gap
+            || Math.abs(table.y - y) >= halfH + other.halfH + gap;
+        });
         if (free) return { x, y };
       }
     }
-    return { x: FLOOR_WIDTH / 2, y: FLOOR_HEIGHT / 2 };
+    return clampSpot(FLOOR_WIDTH / 2, FLOOR_HEIGHT / 2);
   }
 
   startEditing(table: Table): void {
@@ -450,22 +597,26 @@ export class SeatingComponent {
   }
 
   async saveTable(): Promise<void> {
-    if (!this.auth.can('seating', 'edit')) return;
+    if (!this.auth.can('seating', 'edit') || this.savingTable()) return;
     const id = this.editingTableId;
     if (!id) return;
     const name = this.editTableForm.name.trim();
     if (!name) return;
     const seats = this.normalizeSeats(this.editTableForm.seats);
+    this.savingTable.set(true);
     try {
       const tables = await this.seatingApi.updateTable(id, {
         name,
         seats,
         shape: 'rect',
       });
+      this.lastConfirmedTables = tables;
       this.store.replaceTables(tables);
       this.cancelEditing();
     } catch (error: unknown) {
       this.toast.error(apiError(error, 'Impossible de modifier la table.'));
+    } finally {
+      this.savingTable.set(false);
     }
   }
 
@@ -484,6 +635,7 @@ export class SeatingComponent {
     this.tablePendingDeletion = null;
     try {
       const tables = await this.seatingApi.deleteTable(table.id);
+      this.lastConfirmedTables = tables;
       this.store.replaceTables(tables);
       if (this.editingTableId === table.id) {
         this.cancelEditing();
@@ -493,7 +645,8 @@ export class SeatingComponent {
     }
   }
 
-  private normalizeSeats(value: number | string): number {
+  private normalizeSeats(value: number | string | null | undefined): number {
+    if (value === null || value === undefined || value === '') return DEFAULT_TABLE_SEATS;
     const seats = Math.trunc(Number(value));
     if (!Number.isFinite(seats)) return DEFAULT_TABLE_SEATS;
     return Math.min(Math.max(seats, 2), 40);

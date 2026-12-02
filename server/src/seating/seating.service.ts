@@ -1,4 +1,4 @@
-import { ConflictException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
 import { SeatingTableEntity } from './seating-table.entity';
@@ -6,6 +6,22 @@ import { TableGuestEntity } from './table-guest.entity';
 import { FLOOR_HEIGHT, FLOOR_WIDTH, Table, TableShape } from './seating.types';
 import { guestPeople, GUEST_PLACEMENT_LOCK } from '../guests/guest-people';
 import { GuestEntity } from '../guests/guest.entity';
+
+export interface SeatingPerson {
+  id: string;
+  guestId: string;
+  parentGuestId: string;
+  firstName: string;
+  lastName: string;
+  fullName: string;
+  category: GuestEntity['category'];
+  rsvp: GuestEntity['rsvp'];
+  dietary: string;
+  isPlusOne: boolean;
+  isKid: boolean;
+  age: number | string | null;
+  needsHousing: boolean;
+}
 
 type PlacementOutcome =
   | { status: 'unassigned' }
@@ -29,7 +45,58 @@ export class SeatingService {
     private readonly tablesRepository: Repository<SeatingTableEntity>,
     @InjectRepository(TableGuestEntity)
     private readonly assignmentsRepository: Repository<TableGuestEntity>,
+    @Optional()
+    @InjectRepository(GuestEntity)
+    private readonly guestsRepository?: Repository<GuestEntity>,
   ) {}
+
+  private async withPlacementLock<T>(
+    work: (
+      tablesRepo: Repository<SeatingTableEntity>,
+      assignmentsRepo: Repository<TableGuestEntity>,
+    ) => Promise<T>,
+  ): Promise<T> {
+    const manager = this.tablesRepository.manager ?? this.assignmentsRepository.manager;
+    if (manager?.transaction) {
+      return manager.transaction(async txManager => {
+        if (txManager.query) {
+          await txManager.query('SELECT pg_advisory_xact_lock($1)', [GUEST_PLACEMENT_LOCK]);
+        }
+        return work(
+          txManager.getRepository(SeatingTableEntity),
+          txManager.getRepository(TableGuestEntity),
+        );
+      });
+    }
+    return work(this.tablesRepository, this.assignmentsRepository);
+  }
+
+  async findPeople(): Promise<SeatingPerson[]> {
+    const repo = this.guestsRepository ?? this.tablesRepository.manager?.getRepository(GuestEntity);
+    if (!repo) return [];
+    const guests = await repo.find({ order: { firstName: 'ASC', lastName: 'ASC' } });
+    return guests.flatMap(guest => {
+      const kidsById = new Map((guest.kids ?? []).map(kid => [kid.id, kid]));
+      return guestPeople(guest).map(person => {
+        const kid = person.isKid ? kidsById.get(person.id) : undefined;
+        return {
+          id: person.id,
+          guestId: guest.id,
+          parentGuestId: person.parentGuestId,
+          firstName: person.firstName,
+          lastName: person.lastName,
+          fullName: `${person.firstName} ${person.lastName}`.trim(),
+          category: person.category,
+          rsvp: person.rsvp,
+          dietary: guest.dietary ?? '',
+          isPlusOne: person.isPlusOne,
+          isKid: person.isKid,
+          age: kid?.age ?? null,
+          needsHousing: person.needsHousing,
+        };
+      });
+    });
+  }
 
   async findAll(): Promise<Table[]> {
     const tables = await this.tablesRepository.find({
@@ -41,51 +108,84 @@ export class SeatingService {
   }
 
   async createTable(input: { name: string; seats: number; shape?: TableShape; x?: number; y?: number }): Promise<Table[]> {
-    await this.tablesRepository.save(this.tablesRepository.create({
-      name: String(input.name ?? '').trim(),
-      seats: this.normalizeSeats(input.seats),
-      shape: 'rect',
-      x: this.clamp(Number(input.x), 0, FLOOR_WIDTH),
-      y: this.clamp(Number(input.y), 0, FLOOR_HEIGHT),
-      rotation: 0,
-    }));
+    const name = typeof input?.name === 'string' ? input.name.trim() : '';
+    if (!name) throw new BadRequestException('Le nom de la table est obligatoire.');
+    await this.withPlacementLock(async tablesRepo => {
+      await tablesRepo.save(tablesRepo.create({
+        name,
+        seats: this.normalizeSeats(input.seats),
+        shape: 'rect',
+        x: this.clamp(Number(input.x), 0, FLOOR_WIDTH),
+        y: this.clamp(Number(input.y), 0, FLOOR_HEIGHT),
+        rotation: 0,
+      }));
+    });
     return this.findAll();
   }
 
   async updateTable(id: string, input: Partial<Table>): Promise<Table[]> {
-    const table = await this.tablesRepository.findOne({
-      where: { id },
-      relations: { assignments: true },
-    });
-    if (!table) throw new NotFoundException('Table not found');
-    if (input.name !== undefined) table.name = String(input.name).trim();
-    if (input.seats !== undefined) {
-      const seats = this.normalizeSeats(input.seats);
-      const seated = (table.assignments ?? []).length;
-      if (seats < seated) {
-        throw new ConflictException(`${seated} invités sont assis à cette table. Déplacez-en ${seated - seats} avant de réduire le nombre de places.`);
+    if (!input || typeof input !== 'object') throw new BadRequestException('Données invalides.');
+    let validatedName: string | undefined;
+    if (input.name !== undefined) {
+      if (typeof input.name !== 'string' || !input.name.trim()) {
+        throw new BadRequestException('Le nom de la table est obligatoire.');
       }
-      table.seats = seats;
+      validatedName = input.name.trim();
     }
-    table.shape = 'rect';
-    if (input.x !== undefined) table.x = this.clamp(Number(input.x), 0, FLOOR_WIDTH);
-    if (input.y !== undefined) table.y = this.clamp(Number(input.y), 0, FLOOR_HEIGHT);
-    if (input.rotation !== undefined) table.rotation = Math.round(Number(input.rotation) || 0) % 360;
-    await this.tablesRepository.save(table);
-    await this.relocateOverflow(table);
+    let validatedRotation: number | undefined;
+    if (input.rotation !== undefined) {
+      const rawRotation: unknown = input.rotation;
+      if (
+        typeof rawRotation === 'boolean'
+        || rawRotation === null
+        || (typeof rawRotation === 'string' && !rawRotation.trim())
+        || !Number.isFinite(Number(rawRotation))
+      ) {
+        throw new BadRequestException('Rotation invalide.');
+      }
+      const rot = Number(rawRotation);
+      validatedRotation = ((Math.round(rot) % 360) + 360) % 360;
+    }
+
+    await this.withPlacementLock(async (tablesRepo, assignmentsRepo) => {
+      const table = await tablesRepo.findOne({
+        where: { id },
+        relations: { assignments: true },
+      });
+      if (!table) throw new NotFoundException('Table not found');
+      if (validatedName !== undefined) table.name = validatedName;
+      if (input.seats !== undefined) {
+        const seats = this.normalizeSeats(input.seats);
+        const seated = (table.assignments ?? []).length;
+        if (seats < seated) {
+          throw new ConflictException(`${seated} invités sont assis à cette table. Déplacez-en ${seated - seats} avant de réduire le nombre de places.`);
+        }
+        table.seats = seats;
+      }
+      table.shape = 'rect';
+      if (input.x !== undefined) table.x = this.clamp(Number(input.x), 0, FLOOR_WIDTH);
+      if (input.y !== undefined) table.y = this.clamp(Number(input.y), 0, FLOOR_HEIGHT);
+      if (validatedRotation !== undefined) table.rotation = validatedRotation;
+      const { assignments: _assignments, ...tableScalars } = table;
+      await tablesRepo.save(tableScalars);
+      await this.relocateOverflow(table, assignmentsRepo);
+    });
     return this.findAll();
   }
 
   async deleteTable(id: string): Promise<Table[]> {
-    const result = await this.tablesRepository.delete(id);
-    if (!result.affected) throw new NotFoundException('Table not found');
+    await this.withPlacementLock(async tablesRepo => {
+      const result = await tablesRepo.delete(id);
+      if (!result.affected) throw new NotFoundException('Table not found');
+    });
     return this.findAll();
   }
 
   async assignGuest(guestId: string, tableId: string | null, seat?: number | null): Promise<Table[]> {
     await this.assignmentsRepository.manager.transaction(async manager => {
       await manager.query('SELECT pg_advisory_xact_lock($1)', [GUEST_PLACEMENT_LOCK]);
-      await this.placeGuest(manager, guestId, tableId, seat);
+      const outcome = await this.placeGuest(manager, guestId, tableId, seat);
+      if (outcome.status === 'full') throw new ConflictException('Cette table est complète.');
     });
     return this.findAll();
   }
@@ -179,24 +279,26 @@ export class SeatingService {
     return { status: 'placed', tableId, seat: targetSeat, previous: previousPlace, swapped };
   }
 
-  /** Reseat assignments left out of range after a seat-count reduction; drop those that no longer fit. */
-  private async relocateOverflow(table: SeatingTableEntity): Promise<void> {
-    const assignments = await this.assignmentsRepository.find({ where: { tableId: table.id } });
+  /** Reseat assignments left out of range after a seat-count reduction; fail if any no longer fit. */
+  private async relocateOverflow(
+    table: SeatingTableEntity,
+    assignmentsRepo: Repository<TableGuestEntity> = this.assignmentsRepository,
+  ): Promise<void> {
+    const assignments = await assignmentsRepo.find({ where: { tableId: table.id } });
     const taken = new Set(
       assignments
-        .filter(assignment => assignment.seat !== null && assignment.seat < table.seats)
+        .filter(assignment => assignment.seat !== null && assignment.seat >= 0 && assignment.seat < table.seats)
         .map(assignment => assignment.seat as number),
     );
     for (const assignment of assignments) {
-      if (assignment.seat !== null && assignment.seat < table.seats) continue;
+      if (assignment.seat !== null && assignment.seat >= 0 && assignment.seat < table.seats) continue;
       const free = this.firstFreeSeat(table.seats, taken);
       if (free === null) {
-        await this.assignmentsRepository.delete(assignment.id);
-      } else {
-        assignment.seat = free;
-        taken.add(free);
-        await this.assignmentsRepository.save(assignment);
+        throw new ConflictException('Cette table est complète.');
       }
+      assignment.seat = free;
+      taken.add(free);
+      await assignmentsRepo.save(assignment);
     }
   }
 
@@ -230,10 +332,14 @@ export class SeatingService {
         used.add(seatNumber);
       }
     });
-    if (dirtyTables.length) {
-      await this.tablesRepository.save(dirtyTables.map(({ assignments: _assignments, ...rest }) => rest));
+    if (dirtyTables.length || dirtyAssignments.length) {
+      await this.withPlacementLock(async (lockedTablesRepo, lockedAssignmentsRepo) => {
+        if (dirtyTables.length) {
+          await lockedTablesRepo.save(dirtyTables.map(({ assignments: _assignments, ...rest }) => rest));
+        }
+        if (dirtyAssignments.length) await lockedAssignmentsRepo.save(dirtyAssignments);
+      });
     }
-    if (dirtyAssignments.length) await this.assignmentsRepository.save(dirtyAssignments);
   }
 
   private firstFreeSeat(seats: number, taken: Set<number>): number | null {

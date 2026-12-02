@@ -33,7 +33,7 @@ export class OperationalTaskEntity {
   @Column({ type: 'uuid', nullable: true })
   createdByAccountId!: string | null;
 
-  @OneToMany(() => TaskAssigneeEntity, assignee => assignee.task, { cascade: true })
+  @OneToMany(() => TaskAssigneeEntity, assignee => assignee.task)
   assignees!: TaskAssigneeEntity[];
 
   @CreateDateColumn()

@@ -118,11 +118,13 @@ const seatingTools = (deps: McpToolDeps): McpToolDefinition[] => [
     handler: async (args, ctx) => {
       const before = await deps.seating.findAll();
       const after = await deps.seating.createTable({ name: args.name, seats: args.seats, x: args.x, y: args.y });
-      const [id] = newIdsAfter(before, after);
-      const created = after.find(table => table.id === id);
-      ctx.audit.entityIds.push(id);
+      const createdIds = new Set(newIdsAfter(before, after));
+      const created = after.find(table => createdIds.has(table.id) && table.name === args.name && table.seats === args.seats)
+        ?? after.find(table => createdIds.has(table.id));
+      if (!created) throw new McpToolError('La table créée est introuvable.');
+      ctx.audit.entityIds.push(created.id);
       ctx.audit.after = created;
-      return { table: created ? compactTable(created, new Map()) : null, effects: [`Table « ${args.name} » créée avec ${args.seats} places.`] };
+      return { table: compactTable(created, new Map()), effects: [`Table « ${args.name} » créée avec ${args.seats} places.`] };
     },
   },
   {
@@ -149,6 +151,7 @@ const seatingTools = (deps: McpToolDeps): McpToolDefinition[] => [
       const after = (await deps.seating.updateTable(args.table_id, {
         name: args.name, seats: args.seats, x: args.x, y: args.y, rotation: args.rotation,
       })).find(table => table.id === args.table_id);
+      if (!after) throw new McpToolError('Table introuvable après mise à jour.');
       ctx.audit.entityIds.push(args.table_id);
       ctx.audit.before = before;
       ctx.audit.after = after;
@@ -255,7 +258,10 @@ const seatingTools = (deps: McpToolDeps): McpToolDefinition[] => [
       const [before, people] = await Promise.all([deps.seating.findAll(), loadPeople(deps)]);
       for (const [index, item] of args.assignments.entries()) {
         const table = before.find(candidate => candidate.id === item.table_id);
-        if (table && item.seat !== undefined && item.seat > table.seats) {
+        if (!table) {
+          throw new McpToolError(`Affectation ${index + 1} (${item.person_id}) : table introuvable (${item.table_id}).`);
+        }
+        if (item.seat !== undefined && item.seat > table.seats) {
           throw new McpToolError(`Affectation ${index + 1} (${item.person_id}) : la table « ${table.name} » n'a que ${table.seats} places.`);
         }
       }

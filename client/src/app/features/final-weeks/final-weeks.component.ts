@@ -47,6 +47,7 @@ interface GanttRow {
 
 type FinalWeeksPage = 'gantt' | 'tasks' | 'presence' | 'meals';
 type GanttMode = 'week' | 'day';
+type FinalWeeksAccount = FinalWeeksHub['accounts'][number] & { disabled?: boolean };
 
 const DEFAULT_TASK_DURATION = 2 * 60 * 60 * 1000;
 
@@ -96,13 +97,19 @@ export class FinalWeeksComponent {
   taskPendingDeletion: FinalWeeksTask | null = null;
   editingTaskId: string | null = null;
   taskForm = this.emptyTaskForm();
+  private readonly mealDrafts = new Map<string, FinalWeeksMeal>();
+
+  readonly activeAccounts = computed<FinalWeeksAccount[]>(() =>
+    ((this.hub()?.accounts ?? []) as FinalWeeksAccount[]).filter(account => !this.isDisabledAccount(account)),
+  );
 
   readonly ganttDays = computed<GanttDay[]>(() => {
     const hub = this.hub();
-    if (!hub) return [];
+    if (!hub || !this.isIsoDate(hub.config.dailyStart)) return [];
     const days: GanttDay[] = [];
     for (let offset = 0; offset <= 7; offset += 1) {
       const date = this.addDays(hub.config.dailyStart, offset);
+      if (!date) continue;
       days.push({
         date,
         label: offset === 7 ? 'Jour J' : `J−${7 - offset}`,
@@ -117,9 +124,12 @@ export class FinalWeeksComponent {
     if (!hub) return [];
     const dayMode = this.ganttMode() === 'day';
     const rangeStart = dayMode ? this.selectedDate() : hub.config.dailyStart;
+    if (!this.isIsoDate(rangeStart)) return [];
     const rangeEnd = dayMode ? this.addDays(rangeStart, 1) : this.addDays(hub.config.weddingDate, 1);
-    const start = new Date(`${rangeStart}T00:00:00`).getTime();
-    const end = new Date(`${rangeEnd}T00:00:00`).getTime();
+    if (!this.isIsoDate(rangeEnd)) return [];
+    const start = this.zonedTimeToEpoch(rangeStart, 0);
+    const end = this.zonedTimeToEpoch(rangeEnd, 0);
+    if (Number.isNaN(start) || Number.isNaN(end) || end <= start) return [];
     const visibleTasks = hub.tasks
       .filter(task => {
         const taskStart = new Date(task.scheduledAt).getTime();
@@ -181,13 +191,15 @@ export class FinalWeeksComponent {
       ));
     }
 
-    for (const account of hub.accounts.filter(item => !representedAccountIds.has(item.id))) {
+    for (const account of (hub.accounts as FinalWeeksAccount[]).filter(item => !representedAccountIds.has(item.id))) {
+      const accountTasks = visibleTasks.filter(task => task.assigneeIds.includes(account.id));
+      if (this.isDisabledAccount(account) && accountTasks.length === 0) continue;
       rows.push(createRow(
         `account-${account.id}`,
-        account.name,
-        'Compte organisateur',
+        this.isDisabledAccount(account) ? `${account.name} (désactivé)` : account.name,
+        this.isDisabledAccount(account) ? 'Compte désactivé' : 'Compte organisateur',
         null,
-        visibleTasks.filter(task => task.assigneeIds.includes(account.id)),
+        accountTasks,
       ));
     }
     return rows;
@@ -204,6 +216,7 @@ export class FinalWeeksComponent {
   async reload(): Promise<void> {
     try {
       const hub = await this.api.load();
+      this.mealDrafts.clear();
       this.hub.set(hub);
       const minimumDate = this.page === 'tasks' ? hub.config.preparationStart : hub.config.dailyStart;
       this.selectedDate.set(this.clampDate(this.selectedDate() || hub.config.today, minimumDate, hub.config.weddingDate));
@@ -218,35 +231,51 @@ export class FinalWeeksComponent {
   }
 
   formatDate(date: string, withTime = false): string {
-    const value = new Date(date.length === 10 ? `${date}T12:00:00` : date);
+    if (!date) return '';
+    const isPureDate = /^\d{4}-\d{2}-\d{2}$/.test(date);
+    if (isPureDate && !this.isIsoDate(date)) return '';
+    const value = new Date(isPureDate ? `${date}T12:00:00Z` : date);
+    if (Number.isNaN(value.getTime())) return '';
+    const timeZone = isPureDate ? 'UTC' : this.timeZone();
     return new Intl.DateTimeFormat('fr-FR', withTime
-      ? { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
-      : { weekday: 'short', day: 'numeric', month: 'short' }).format(value);
+      ? { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone }
+      : { weekday: 'short', day: 'numeric', month: 'short', timeZone }).format(value);
   }
 
   shortDate(date: string): string {
-    return new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric' }).format(new Date(`${date}T12:00:00`));
+    if (!this.isIsoDate(date)) return '';
+    const value = new Date(`${date}T12:00:00Z`);
+    if (Number.isNaN(value.getTime())) return '';
+    return new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', timeZone: 'UTC' }).format(value);
   }
 
   taskTime(task: FinalWeeksTask): string {
     const start = new Date(task.scheduledAt);
-    const end = task.endsAt ? new Date(task.endsAt) : new Date(start.getTime() + DEFAULT_TASK_DURATION);
-    const time = (value: Date) => new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' }).format(value);
-    return `${time(start)}–${time(end)}`;
+    if (Number.isNaN(start.getTime())) return '';
+    const parsedEnd = task.endsAt ? new Date(task.endsAt) : null;
+    const end = parsedEnd && !Number.isNaN(parsedEnd.getTime())
+      ? parsedEnd
+      : new Date(start.getTime() + DEFAULT_TASK_DURATION);
+    const formatter = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: this.timeZone() });
+    return `${formatter.format(start)}–${formatter.format(end)}`;
   }
 
   toInputDateTime(value: string | null): string {
     if (!value) return '';
     const date = new Date(value);
-    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-    return local.toISOString().slice(0, 16);
+    if (Number.isNaN(date.getTime())) return '';
+    const parts = this.zonedParts(date, this.timeZone());
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}T${pad(parts.hour)}:${pad(parts.minute)}`;
   }
 
   selectDay(date: string): void {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !this.isIsoDate(date)) return;
     this.selectedDate.set(date);
   }
 
   openGanttDay(date: string): void {
+    if (!this.isIsoDate(date)) return;
     this.selectedDate.set(date);
     this.ganttMode.set('day');
   }
@@ -266,17 +295,33 @@ export class FinalWeeksComponent {
   selectTask(task: FinalWeeksTask): void {
     this.selectedTaskId.set(task.id);
     this.showTaskForm.set(false);
-    const date = this.toInputDateTime(task.scheduledAt).slice(0, 10);
     const hub = this.hub();
-    if (hub && date >= hub.config.dailyStart && date <= hub.config.weddingDate) this.selectedDate.set(date);
+    if (!hub) return;
+    if (this.ganttMode() === 'day') {
+      const current = this.selectedDate();
+      if (this.isIsoDate(current)) {
+        const dayStart = this.zonedTimeToEpoch(current, 0);
+        const dayEnd = this.zonedTimeToEpoch(this.addDays(current, 1), 0);
+        const taskStart = new Date(task.scheduledAt).getTime();
+        const taskEnd = task.endsAt ? new Date(task.endsAt).getTime() : taskStart + DEFAULT_TASK_DURATION;
+        if (!Number.isNaN(dayStart) && !Number.isNaN(dayEnd) && taskStart < dayEnd && taskEnd > dayStart) {
+          return;
+        }
+      }
+    }
+    const date = this.toInputDateTime(task.scheduledAt).slice(0, 10);
+    if (this.isIsoDate(date) && date >= hub.config.dailyStart && date <= hub.config.weddingDate) {
+      this.selectedDate.set(date);
+    }
   }
 
   updateDateTime(person: FinalWeeksPerson, field: 'arrivalAt' | 'departureAt', value: string): void {
-    person[field] = value ? new Date(value).toISOString() : null;
+    person[field] = this.inputDateTimeToIso(value);
   }
 
   canEditPerson(person: FinalWeeksPerson): boolean {
-    return this.auth.isOrganizer() || this.auth.account()?.guestId === person.id;
+    if (this.auth.isOrganizer()) return true;
+    return this.auth.can('final_weeks', 'edit') && this.auth.account()?.guestId === person.id;
   }
 
   isPresentOnSelectedDate(person: FinalWeeksPerson): boolean {
@@ -290,20 +335,33 @@ export class FinalWeeksComponent {
   async togglePersonMeal(person: FinalWeeksPerson, kind: MealKind): Promise<void> {
     if (!this.canEditPerson(person)) return;
     const date = this.selectedDate();
+    if (!this.isIsoDate(date)) return;
     const values = person.mealSelections[date] ?? [];
-    person.mealSelections = {
-      ...person.mealSelections,
-      [date]: values.includes(kind) ? values.filter(value => value !== kind) : [...values, kind],
+    const nextPerson: FinalWeeksPerson = {
+      ...person,
+      mealSelections: {
+        ...person.mealSelections,
+        [date]: values.includes(kind) ? values.filter(value => value !== kind) : [...values, kind],
+      },
     };
-    await this.savePresence(person, false);
+    await this.savePresence(nextPerson, false);
   }
 
   async savePresence(person: FinalWeeksPerson, notify = true): Promise<void> {
+    if (!this.canEditPerson(person)) return;
     this.saving.set(true);
     try {
       await this.api.savePresence(person);
+      this.hub.update(current => {
+        if (!current) return current;
+        return {
+          ...current,
+          people: current.people.map(item => (item.id === person.id
+            ? { ...item, arrivalAt: person.arrivalAt, departureAt: person.departureAt, mealSelections: { ...person.mealSelections } }
+            : item)),
+        };
+      });
       if (notify) this.toast.success(`Présence de ${person.firstName} enregistrée.`);
-      await this.reload();
     } catch {
       this.toast.error("Impossible d'enregistrer cette présence.");
     } finally {
@@ -313,34 +371,57 @@ export class FinalWeeksComponent {
 
   mealFor(kind: MealKind): FinalWeeksMeal {
     const hub = this.hub()!;
-    let meal = hub.meals.find(item => item.date === this.selectedDate() && item.kind === kind);
-    if (!meal) {
-      meal = { date: this.selectedDate(), kind, menu: '', notes: '', cookIds: [], headcount: this.mealHeadcount(kind) };
-      hub.meals.push(meal);
+    const date = this.selectedDate();
+    const existing = hub.meals.find(item => item.date === date && item.kind === kind);
+    if (existing) return existing;
+    const draftKey = `${date}:${kind}`;
+    let draft = this.mealDrafts.get(draftKey);
+    if (!draft) {
+      draft = { date, kind, menu: '', notes: '', cookIds: [], headcount: this.mealHeadcount(kind) };
+      this.mealDrafts.set(draftKey, draft);
+    } else {
+      draft.headcount = this.mealHeadcount(kind);
     }
-    return meal;
+    return draft;
   }
 
   mealHeadcount(kind: MealKind): number {
+    const date = this.selectedDate();
+    if (!this.isIsoDate(date)) return 0;
     return (this.hub()?.people ?? []).filter(person => this.mealSelected(person, kind)
-      && this.presentOnDate(person, this.selectedDate(), kind)).length;
+      && this.presentOnDate(person, date, kind)).length;
   }
 
   canEditMeal(meal: FinalWeeksMeal): boolean {
-    return this.auth.isOrganizer() || meal.cookIds.includes(this.auth.account()?.id ?? '');
+    if (this.auth.isOrganizer()) return true;
+    return this.auth.can('final_weeks', 'edit') && meal.cookIds.includes(this.auth.account()?.id ?? '');
+  }
+
+  mealCookAccounts(meal: FinalWeeksMeal): FinalWeeksAccount[] {
+    const accounts = (this.hub()?.accounts ?? []) as FinalWeeksAccount[];
+    return accounts.filter(account => !this.isDisabledAccount(account) || meal.cookIds.includes(account.id));
   }
 
   toggleCook(meal: FinalWeeksMeal, accountId: string): void {
     if (!this.auth.isOrganizer()) return;
-    meal.cookIds = meal.cookIds.includes(accountId)
-      ? meal.cookIds.filter(id => id !== accountId)
-      : [...meal.cookIds, accountId];
+    if (meal.cookIds.includes(accountId)) {
+      meal.cookIds = meal.cookIds.filter(id => id !== accountId);
+      return;
+    }
+    if (!this.activeAccounts().some(account => account.id === accountId)) return;
+    meal.cookIds = [...meal.cookIds, accountId];
   }
 
   async saveMeal(meal: FinalWeeksMeal): Promise<void> {
+    if (!this.canEditMeal(meal)) return;
+    const activeIds = new Set(this.activeAccounts().map(account => account.id));
+    const cleanedMeal: FinalWeeksMeal = {
+      ...meal,
+      cookIds: meal.cookIds.filter(id => activeIds.has(id)),
+    };
     this.saving.set(true);
     try {
-      await this.api.saveMeal(meal);
+      await this.api.saveMeal(cleanedMeal);
       this.toast.success('Repas enregistré.');
       await this.reload();
     } catch {
@@ -365,10 +446,22 @@ export class FinalWeeksComponent {
     this.showTaskForm.set(true);
   }
 
+  taskFormAccounts(): FinalWeeksAccount[] {
+    const accounts = (this.hub()?.accounts ?? []) as FinalWeeksAccount[];
+    return accounts.filter(account => !this.isDisabledAccount(account) || this.taskForm.assigneeIds.includes(account.id));
+  }
+
+  isDisabledAccount(account: FinalWeeksAccount): boolean {
+    return Boolean(account.disabled) || account.status === 'disabled';
+  }
+
   toggleTaskAssignee(accountId: string): void {
-    this.taskForm.assigneeIds = this.taskForm.assigneeIds.includes(accountId)
-      ? this.taskForm.assigneeIds.filter(id => id !== accountId)
-      : [...this.taskForm.assigneeIds, accountId];
+    if (this.taskForm.assigneeIds.includes(accountId)) {
+      this.taskForm.assigneeIds = this.taskForm.assigneeIds.filter(id => id !== accountId);
+      return;
+    }
+    if (!this.activeAccounts().some(account => account.id === accountId)) return;
+    this.taskForm.assigneeIds = [...this.taskForm.assigneeIds, accountId];
   }
 
   toggleWeekday(day: number): void {
@@ -408,22 +501,28 @@ export class FinalWeeksComponent {
   }
 
   taskTimesValid(): boolean {
+    const startIso = this.inputDateTimeToIso(this.taskForm.scheduledAt);
+    const endIso = this.inputDateTimeToIso(this.taskForm.endsAt);
     return Boolean(
-      this.taskForm.scheduledAt
-      && this.taskForm.endsAt
-      && new Date(this.taskForm.endsAt) > new Date(this.taskForm.scheduledAt),
+      startIso
+      && endIso
+      && new Date(endIso).getTime() > new Date(startIso).getTime(),
     );
   }
 
   async submitTask(): Promise<void> {
-    if (!this.taskFormValid()) return;
+    if (!this.auth.isOrganizer() || !this.taskFormValid()) return;
+    const scheduledAt = this.inputDateTimeToIso(this.taskForm.scheduledAt);
+    const endsAt = this.inputDateTimeToIso(this.taskForm.endsAt);
+    if (!scheduledAt || !endsAt) return;
+    const activeIds = new Set(this.activeAccounts().map(account => account.id));
     const payload: TaskPayload = {
       title: this.taskForm.title,
       notes: this.taskForm.notes,
       category: this.taskForm.category,
-      scheduledAt: new Date(this.taskForm.scheduledAt).toISOString(),
-      endsAt: new Date(this.taskForm.endsAt).toISOString(),
-      assigneeIds: this.taskForm.assigneeIds,
+      scheduledAt,
+      endsAt,
+      assigneeIds: this.taskForm.assigneeIds.filter(id => activeIds.has(id)),
     };
     if (!this.editingTaskId) {
       payload.recurrence = {
@@ -448,7 +547,8 @@ export class FinalWeeksComponent {
   }
 
   canUpdateTask(task: FinalWeeksTask): boolean {
-    return this.auth.isOrganizer() || task.assigneeIds.includes(this.auth.account()?.id ?? '');
+    if (this.auth.isOrganizer()) return true;
+    return this.auth.can('final_weeks', 'edit') && task.assigneeIds.includes(this.auth.account()?.id ?? '');
   }
 
   async updateTaskStatus(task: FinalWeeksTask, status: TaskStatus): Promise<void> {
@@ -468,7 +568,7 @@ export class FinalWeeksComponent {
   async confirmDeleteTask(): Promise<void> {
     const task = this.taskPendingDeletion;
     this.taskPendingDeletion = null;
-    if (!task) return;
+    if (!task || !this.auth.isOrganizer()) return;
     try {
       await this.api.deleteTask(task.id);
       this.selectedTaskId.set(null);
@@ -480,7 +580,9 @@ export class FinalWeeksComponent {
   }
 
   accountName(accountId: string): string {
-    return this.hub()?.accounts.find(account => account.id === accountId)?.name ?? 'Compte inconnu';
+    const account = (this.hub()?.accounts as FinalWeeksAccount[] | undefined)?.find(item => item.id === accountId);
+    if (!account) return 'Compte inconnu';
+    return this.isDisabledAccount(account) ? `${account.name} (désactivé)` : account.name;
   }
 
   assigneeNames(task: FinalWeeksTask): string {
@@ -516,30 +618,110 @@ export class FinalWeeksComponent {
   }
 
   private presentOnDate(person: FinalWeeksPerson, date: string, kind: MealKind = 'lunch'): boolean {
+    if (!this.isIsoDate(date)) return false;
     const hour = kind === 'breakfast' ? 8 : kind === 'lunch' ? 13 : 20;
-    const at = new Date(`${date}T${String(hour).padStart(2, '0')}:00:00`);
-    const arrival = person.arrivalAt ? new Date(person.arrivalAt) : null;
-    const departure = person.departureAt ? new Date(person.departureAt) : null;
-    return Boolean(arrival || departure) && (!arrival || arrival <= at) && (!departure || departure >= at);
+    const atMs = this.zonedTimeToEpoch(date, hour);
+    if (Number.isNaN(atMs)) return false;
+    const arrivalMs = person.arrivalAt ? new Date(person.arrivalAt).getTime() : null;
+    const departureMs = person.departureAt ? new Date(person.departureAt).getTime() : null;
+    return Boolean(arrivalMs !== null || departureMs !== null)
+      && (arrivalMs === null || arrivalMs <= atMs)
+      && (departureMs === null || departureMs >= atMs);
   }
 
   private clampDate(date: string, min: string, max: string): string {
+    if (!this.isIsoDate(date)) return min;
     if (date < min) return min;
     if (date > max) return max;
     return date;
   }
 
   private addDays(date: string, amount: number): string {
+    if (!this.isIsoDate(date)) return '';
     const value = new Date(`${date}T12:00:00Z`);
+    if (Number.isNaN(value.getTime())) return '';
     value.setUTCDate(value.getUTCDate() + amount);
     return value.toISOString().slice(0, 10);
   }
 
   private addHoursToInput(value: string, hours: number): string {
-    const date = new Date(value);
-    date.setHours(date.getHours() + hours);
-    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-    return local.toISOString().slice(0, 16);
+    const iso = this.inputDateTimeToIso(value);
+    if (!iso) return '';
+    return this.toInputDateTime(new Date(new Date(iso).getTime() + hours * 3_600_000).toISOString());
+  }
+
+  private isIsoDate(date: string): boolean {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    const [year, month, day] = date.split('-').map(Number);
+    const utc = new Date(Date.UTC(year, month - 1, day));
+    return utc.getUTCFullYear() === year && utc.getUTCMonth() === month - 1 && utc.getUTCDate() === day;
+  }
+
+  private timeZone(): string {
+    return (this.hub()?.config as { timeZone?: string } | undefined)?.timeZone || 'Europe/Paris';
+  }
+
+  private zonedParts(date: Date, timeZone: string): { year: number; month: number; day: number; hour: number; minute: number; second: number } {
+    let formatter: Intl.DateTimeFormat;
+    try {
+      formatter = new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      });
+    } catch {
+      formatter = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'UTC',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      });
+    }
+    const map: Record<string, string> = {};
+    for (const part of formatter.formatToParts(date)) {
+      if (part.type !== 'literal') map[part.type] = part.value;
+    }
+    return {
+      year: Number(map['year']),
+      month: Number(map['month']),
+      day: Number(map['day']),
+      hour: Number(map['hour']) % 24,
+      minute: Number(map['minute']),
+      second: Number(map['second']),
+    };
+  }
+
+  private zonedTimeToEpoch(date: string, hour: number, minute = 0): number {
+    if (!this.isIsoDate(date)) return Number.NaN;
+    const [year, month, day] = date.split('-').map(Number);
+    const tz = this.timeZone();
+    const targetUtc = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
+    const pass1 = this.zonedParts(new Date(targetUtc), tz);
+    const obs1 = Date.UTC(pass1.year, pass1.month - 1, pass1.day, pass1.hour, pass1.minute, pass1.second, 0);
+    const candidate = targetUtc - (obs1 - targetUtc);
+    const pass2 = this.zonedParts(new Date(candidate), tz);
+    const obs2 = Date.UTC(pass2.year, pass2.month - 1, pass2.day, pass2.hour, pass2.minute, pass2.second, 0);
+    return targetUtc - (obs2 - candidate);
+  }
+
+  private inputDateTimeToIso(value: string): string | null {
+    if (!value) return null;
+    const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/.exec(value);
+    if (match) {
+      const epoch = this.zonedTimeToEpoch(match[1], Number(match[2]), Number(match[3]));
+      if (!Number.isNaN(epoch)) return new Date(epoch).toISOString();
+    }
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
   }
 
   private emptyTaskForm() {

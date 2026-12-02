@@ -8,6 +8,7 @@ import { RoomEntity } from './room.entity';
 import { GuestEntity } from '../guests/guest.entity';
 import { guestPeople, GUEST_PLACEMENT_LOCK } from '../guests/guest-people';
 import { addDays, EventConfigService } from '../event-config/event-config.service';
+import { isRealIsoDate } from '../final-weeks/final-weeks.utils';
 import { HousingStayEntity } from './housing-stay.entity';
 import { PresenceEntity } from '../final-weeks/entities/presence.entity';
 
@@ -38,9 +39,7 @@ export class HousingService implements OnApplicationBootstrap {
 
   private nights(from: string, until: string): string[] {
     const { startDate, endDate } = this.window();
-    const valid = (value: string) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
-      && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
-    if (!valid(from) || !valid(until) || from < startDate || until > endDate || until <= from) {
+    if (!isRealIsoDate(from) || !isRealIsoDate(until) || from < startDate || until > endDate || until <= from) {
       throw new BadRequestException(`Choisissez un séjour entre le ${startDate} et le ${endDate}, avec un départ après l’arrivée.`);
     }
     const result: string[] = [];
@@ -63,7 +62,12 @@ export class HousingService implements OnApplicationBootstrap {
       const people = guests.flatMap(guestPeople).map(person => {
         const stay = stays.find(item => item.guestId === person.id);
         const presence = presences.find(item => item.guestPersonId === person.id);
-        return { ...person, needsHousing: person.needsHousing || Boolean(stay), arrivalDate: stay?.arrivalDate ?? dateInZone(presence?.arrivalAt), departureDate: stay?.departureDate ?? dateInZone(presence?.departureAt) };
+        return {
+          ...person,
+          needsHousing: person.rsvp !== 'declined' && (person.needsHousing || Boolean(stay)),
+          arrivalDate: stay?.arrivalDate ?? dateInZone(presence?.arrivalAt),
+          departureDate: stay?.departureDate ?? dateInZone(presence?.departureAt),
+        };
       });
       return { ...window, nights: this.nights(window.startDate, window.endDate),
         houses: houses.map(house => this.mapHouse(house)), people,
@@ -77,6 +81,7 @@ export class HousingService implements OnApplicationBootstrap {
     await this.transaction(async manager => {
       const person = (await manager.getRepository(GuestEntity).find()).flatMap(guestPeople).find(item => item.id === guestId);
       if (!person) throw new NotFoundException('Personne introuvable.');
+      if (person.rsvp === 'declined') throw new ConflictException('Cette personne a décliné l’invitation.');
       const assignments = manager.getRepository(RoomGuestEntity);
       const existing = await assignments.find({ where: { guestId } });
       if (existing.some(item => !nights.has(item.night ?? this.window().weddingDate))) {
@@ -182,7 +187,8 @@ export class HousingService implements OnApplicationBootstrap {
   async assignGuest(guestId: string, roomId: string | null, from?: string, until?: string): Promise<House[]> {
     if (roomId !== null && (typeof roomId !== 'string' || !roomId)) throw new BadRequestException('Choisissez une chambre.');
     const firstNight = from ?? this.window().weddingDate;
-    const nights = this.nights(firstNight, until ?? (Number.isFinite(Date.parse(firstNight)) ? addDays(firstNight, 1) : firstNight));
+    const checkout = until ?? (isRealIsoDate(firstNight) ? addDays(firstNight, 1) : '');
+    const nights = this.nights(firstNight, checkout);
     await this.transaction(manager => this.placeGuest(manager, guestId, roomId, nights));
     return this.findAll();
   }

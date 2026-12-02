@@ -17,7 +17,7 @@
 
         <div class="vendor-editor-header-actions">
           <button class="btn secondary" type="button" (click)="cancelEdit()">Annuler</button>
-          <button class="btn primary" type="button" (click)="save()">Enregistrer</button>
+          <button class="btn primary" type="button" [disabled]="savingVendor()" (click)="save()">Enregistrer</button>
         </div>
       </header>
 
@@ -36,7 +36,7 @@
               </label>
               <label class="field">
                 <span>Note interne (0-5)</span>
-                <input type="number" min="0" max="5" [ngModel]="v.rating" (ngModelChange)="updateField('rating', +$event)" />
+                <input type="number" step="1" min="0" max="5" [ngModel]="v.rating" (ngModelChange)="updateField('rating', +$event)" />
               </label>
             </div>
           </section>
@@ -190,7 +190,7 @@
           <button class="btn danger" type="button" (click)="requestDeleteVendor(v)">Supprimer</button>
         }
         <button class="btn secondary" type="button" (click)="cancelEdit()">Annuler</button>
-        <button class="btn primary" type="button" (click)="save()">Enregistrer</button>
+        <button class="btn primary" type="button" [disabled]="savingVendor()" (click)="save()">Enregistrer</button>
       </div>
     </div>
   } @else {

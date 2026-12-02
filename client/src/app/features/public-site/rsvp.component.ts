@@ -1,4 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { EventKey, Rsvp } from '../../data/types';
@@ -28,26 +29,34 @@ export class RsvpComponent {
   dietary = '';
   transport = '';
   needsHousing = false;
+  private currentToken = '';
+  private loadSequence = 0;
 
   constructor() {
-    void this.load();
+    this.route.paramMap
+      .pipe(takeUntilDestroyed())
+      .subscribe(params => {
+        this.currentToken = params.get('token') ?? '';
+        this.submitted.set(false);
+        this.error.set('');
+        void this.load(this.currentToken);
+      });
   }
 
-  private token(): string {
-    return this.route.snapshot.paramMap.get('token') ?? '';
-  }
-
-  private async load(): Promise<void> {
+  private async load(token: string): Promise<void> {
+    const seq = ++this.loadSequence;
     this.loading.set(true);
     try {
-      const household = await this.api.loadHousehold(this.token());
+      const household = await this.api.loadHousehold(token);
+      if (seq !== this.loadSequence) return;
       this.applyHousehold(household);
       this.error.set('');
     } catch {
+      if (seq !== this.loadSequence) return;
       this.household = null;
       this.error.set('Cette invitation est introuvable ou n’est plus valable.');
     } finally {
-      this.loading.set(false);
+      if (seq === this.loadSequence) this.loading.set(false);
     }
   }
 
@@ -63,10 +72,11 @@ export class RsvpComponent {
 
   async submit(): Promise<void> {
     if (!this.household || this.people.some(person => person.rsvp === 'pending')) return;
+    this.submitted.set(false);
     this.saving.set(true);
     this.error.set('');
     try {
-      const saved = await this.api.submitHousehold(this.token(), {
+      const saved = await this.api.submitHousehold(this.currentToken, {
         people: this.people.map(person => ({ id: person.id, rsvp: person.rsvp })),
         events: this.events,
         dietary: this.dietary,

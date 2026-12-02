@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PlannerState, PlannerStateEntity } from './planner-state.entity';
@@ -21,6 +21,9 @@ export class PlannerService {
   }
 
   async save(state: PlannerState): Promise<PlannerState> {
+    if (!state || typeof state !== 'object' || Array.isArray(state)) {
+      throw new BadRequestException('État du planificateur invalide.');
+    }
     const normalizedState = this.normalizeState(state);
 
     await this.plannerRepository.upsert(
@@ -32,13 +35,15 @@ export class PlannerService {
   }
 
   private normalizeState(state: PlannerState): PlannerState {
+    const safeState = state && typeof state === 'object' ? state : ({} as Partial<PlannerState>);
     return {
-      guests: Array.isArray(state.guests) ? state.guests : [],
-      houses: Array.isArray(state.houses) ? state.houses : [],
-      tables: Array.isArray(state.tables) ? state.tables : [],
-      budget: state.budget?.categories ? state.budget : { categories: [] },
-      todos: Array.isArray(state.todos) ? state.todos : [],
-      theme: state.theme ?? 'blanc',
+      guests: Array.isArray(safeState.guests) ? safeState.guests : [],
+      houses: Array.isArray(safeState.houses) ? safeState.houses : [],
+      tables: Array.isArray(safeState.tables) ? safeState.tables : [],
+      budget: safeState.budget && Array.isArray(safeState.budget.categories) ? safeState.budget : { categories: [] },
+      todos: Array.isArray(safeState.todos) ? safeState.todos : [],
+      theme: safeState.theme ?? 'blanc',
+      vendors: Array.isArray(safeState.vendors) ? safeState.vendors : [],
     };
   }
 }

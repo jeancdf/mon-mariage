@@ -42,4 +42,18 @@ export class EventConfigService {
       this.config.get<string>('COUPLE_NAME_2', ''),
     ].map(name => name.trim()).filter(Boolean);
   }
+
+  getDaysRemaining(now = new Date()): number {
+    const weddingDate = this.getConfiguration().weddingDate;
+    const todayInZone = new Intl.DateTimeFormat('en-CA', {
+      timeZone: this.getTimeZone(),
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(now);
+    const weddingUtc = Date.parse(`${weddingDate}T00:00:00Z`);
+    const todayUtc = Date.parse(`${todayInZone}T00:00:00Z`);
+    if (!Number.isFinite(weddingUtc) || !Number.isFinite(todayUtc)) return 0;
+    return Math.round((weddingUtc - todayUtc) / 86_400_000);
+  }
 }

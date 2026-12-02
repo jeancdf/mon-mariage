@@ -13,6 +13,11 @@ export class SeatingController {
     return this.seatingService.findAll();
   }
 
+  @Get('people')
+  findPeople() {
+    return this.seatingService.findPeople();
+  }
+
   @Post('tables')
   @RequirePermission('seating', 'edit')
   createTable(
@@ -39,7 +44,7 @@ export class SeatingController {
     @Param('guestId') guestId: string,
     @Body() body: { tableId: string | null; seat?: number | null },
   ): Promise<Table[]> {
-    return this.seatingService.assignGuest(guestId, body.tableId, body.seat);
+    return this.seatingService.assignGuest(guestId, body?.tableId ?? null, body?.seat ?? null);
   }
 
   @Delete('assignments/:guestId')

@@ -184,8 +184,15 @@ export class CivilService implements OnApplicationBootstrap {
 
   async deleteRoom(roomId: string): Promise<CivilState> {
     return this.transaction(async manager => {
-      // Occupants keep their arrival and departure; they simply have no room any more.
-      await manager.getRepository(CivilStayEntity).update({ roomId }, { roomId: null });
+      // Occupants keep their arrival and departure; stays with neither room nor dates are removed.
+      const stays = manager.getRepository(CivilStayEntity);
+      for (const stay of await stays.find({ where: { roomId } })) {
+        if (stay.arrivalAt || stay.departureAt) {
+          await stays.update({ personId: stay.personId }, { roomId: null });
+        } else {
+          await stays.delete(stay.personId);
+        }
+      }
       await manager.getRepository(CivilRoomPhotoEntity).delete({ roomId });
       const result = await manager.getRepository(CivilRoomEntity).delete(roomId);
       if (!result.affected) throw new NotFoundException('Chambre introuvable.');
@@ -251,6 +258,7 @@ export class CivilService implements OnApplicationBootstrap {
         const roomId = body.roomId;
         if (roomId !== null && (typeof roomId !== 'string' || !roomId)) throw new BadRequestException('Choisissez une chambre.');
         if (roomId && roomId !== stay.roomId) {
+          if (!UUID.test(roomId)) throw new NotFoundException('Chambre introuvable.');
           const room = await manager.getRepository(CivilRoomEntity).findOne({ where: { id: roomId } });
           if (!room) throw new NotFoundException('Chambre introuvable.');
           if (await stays.count({ where: { roomId } }) >= capacity(room)) throw new ConflictException('Cette chambre est complète.');

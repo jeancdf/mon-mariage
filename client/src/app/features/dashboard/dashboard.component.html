@@ -17,7 +17,12 @@
     </section>
   }
 
-  @if (!s) {
+  @if (loadError(); as error) {
+    <section class="panel" role="alert">
+      <p class="form-error">{{ error }}</p>
+      <button class="btn secondary small" type="button" (click)="loadSummary()">Réessayer</button>
+    </section>
+  } @else if (!s) {
     <div class="stat-grid" aria-busy="true">
       @for (placeholder of [1, 2, 3, 4, 5, 6]; track placeholder) {
         <div class="stat-card skeleton"></div>
@@ -55,7 +60,7 @@
       <strong>{{ fmtCurrency(s.budget.totalSpent) }}</strong>
       <span>sur {{ fmtCurrency(s.budget.totalEstimated) }} prévus</span>
       <div class="progress-track slim">
-        <i [class.danger-fill]="s.budget.totalSpent > s.budget.totalEstimated" [style.width.%]="Math.min(percent(s.budget.totalSpent, s.budget.totalEstimated), 100)"></i>
+        <i [class.danger-fill]="isOverBudget({ estimated: s.budget.totalEstimated, spent: s.budget.totalSpent })" [style.width.%]="budgetCategoryPercent({ estimated: s.budget.totalEstimated, spent: s.budget.totalSpent })"></i>
       </div>
     </a>
     }

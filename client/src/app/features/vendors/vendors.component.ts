@@ -47,6 +47,7 @@ export class VendorsComponent {
   readonly editing = signal<Vendor | null>(null);
   readonly addingFor = signal<VendorCategoryKey | null>(null);
   readonly vendorPendingDeletion = signal<Vendor | null>(null);
+  readonly savingVendor = signal(false);
 
   readonly vendorsByCategory = computed(() => {
     const all = this.store.vendors();
@@ -179,14 +180,16 @@ export class VendorsComponent {
   }
 
   async save(): Promise<void> {
-    if (!this.auth.can('vendors', 'edit')) return;
+    if (!this.auth.can('vendors', 'edit') || this.savingVendor()) return;
     const vendor = this.editing();
     if (!vendor || !vendor.name.trim()) return;
     const payload: Vendor = {
       ...vendor,
       name: vendor.name.trim(),
+      rating: Math.min(5, Math.max(0, Math.round(Number(vendor.rating) || 0))),
       details: { ...defaultDetailsFor(vendor.category), ...vendor.details },
     };
+    this.savingVendor.set(true);
     try {
       const list = this.addingFor()
         ? await this.api.createVendor(payload)
@@ -195,6 +198,8 @@ export class VendorsComponent {
       this.cancelEdit();
     } catch {
       this.toast.error("Impossible d'enregistrer le prestataire.");
+    } finally {
+      this.savingVendor.set(false);
     }
   }
 
@@ -238,7 +243,11 @@ export class VendorsComponent {
   contactHref(vendor: Vendor, kind: ContactLinkKind): string {
     if (kind === 'phone') return `tel:${vendor.phone}`;
     if (kind === 'email') return `mailto:${vendor.email}`;
-    if (kind === 'instagram') return `https://instagram.com/${vendor.instagram.replace(/^@/, '')}`;
-    return vendor.website.startsWith('http') ? vendor.website : `https://${vendor.website}`;
+    if (kind === 'instagram') {
+      const handle = vendor.instagram.trim();
+      return /^https?:\/\//i.test(handle) ? handle : `https://instagram.com/${handle.replace(/^@/, '')}`;
+    }
+    const site = vendor.website.trim();
+    return /^https?:\/\//i.test(site) ? site : `https://${site}`;
   }
 }

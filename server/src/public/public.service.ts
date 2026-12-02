@@ -18,15 +18,12 @@ export class PublicService {
 
   getSite(): PublicSiteInfo {
     const config = this.eventConfig.getConfiguration();
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const wedding = new Date(`${config.weddingDate}T00:00:00`);
     return {
       coupleNames: config.coupleNames,
       weddingDate: config.weddingDate,
       weddingPlace: config.weddingPlace,
       timeZone: config.timeZone,
-      daysRemaining: Math.max(0, Math.round((wedding.getTime() - today.getTime()) / 86_400_000)),
+      daysRemaining: Math.max(0, this.eventConfig.getDaysRemaining()),
       events: (Object.keys(PUBLIC_EVENT_LABELS) as EventKey[]).map(key => ({
         key,
         label: PUBLIC_EVENT_LABELS[key],

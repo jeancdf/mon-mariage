@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AssigneeId, Task, TodoGroup } from '../../data/types';
 import { TodosApiService } from '../../data/todos-api.service';
@@ -25,7 +25,8 @@ export class TodosComponent {
   readonly assignees = ASSIGNEES;
   readonly assigneeOptions = ASSIGNEE_OPTIONS;
   readonly fmtShortDate = fmtShortDate;
-  readonly today = new Date().toISOString().slice(0, 10);
+  readonly savingGroup = signal(false);
+  readonly savingTask = signal(false);
 
   expanded: Record<string, boolean> = Object.fromEntries(this.store.todos().map(group => [group.id, true]));
   addingGroup = false;
@@ -62,8 +63,16 @@ export class TodosComponent {
     });
   }
 
+  today(): string {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
   isOverdue(task: Task): boolean {
-    return Boolean(task.dueDate) && !task.done && task.dueDate < this.today;
+    return Boolean(task.dueDate) && !task.done && task.dueDate < this.today();
   }
 
   toggleGroup(groupId: string): void {
@@ -71,9 +80,10 @@ export class TodosComponent {
   }
 
   async addGroup(): Promise<void> {
-    if (!this.auth.can('todos', 'edit')) return;
+    if (!this.auth.can('todos', 'edit') || this.savingGroup()) return;
     const title = this.groupName.trim();
     if (!title) return;
+    this.savingGroup.set(true);
     try {
       const todos = await this.todosApi.createGroup(title);
       this.store.replaceTodos(todos);
@@ -81,6 +91,8 @@ export class TodosComponent {
       this.addingGroup = false;
     } catch {
       this.toast.error('Impossible de créer la liste.');
+    } finally {
+      this.savingGroup.set(false);
     }
   }
 
@@ -143,12 +155,13 @@ export class TodosComponent {
     }
   }
 
-  async updateAssignee(_groupId: string, task: Task, assignee: AssigneeId): Promise<void> {
+  async updateAssignee(_groupId: string, task: Task, assignee: AssigneeId, select?: HTMLSelectElement): Promise<void> {
     if (!this.auth.can('todos', 'edit')) return;
     try {
       const todos = await this.todosApi.updateTask({ ...task, assignee });
       this.store.replaceTodos(todos);
     } catch {
+      if (select) select.value = task.assignee;
       this.toast.error('Impossible de mettre à jour la tâche.');
     }
   }
@@ -178,9 +191,10 @@ export class TodosComponent {
   }
 
   async addTask(groupId: string): Promise<void> {
-    if (!this.auth.can('todos', 'edit')) return;
+    if (!this.auth.can('todos', 'edit') || this.savingTask()) return;
     const label = this.taskForm.label.trim();
     if (!label) return;
+    this.savingTask.set(true);
     try {
       const todos = await this.todosApi.createTask(groupId, {
         label,
@@ -193,6 +207,8 @@ export class TodosComponent {
       this.addingTaskFor = null;
     } catch {
       this.toast.error("Impossible d'ajouter la tâche.");
+    } finally {
+      this.savingTask.set(false);
     }
   }
 

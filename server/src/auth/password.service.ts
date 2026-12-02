@@ -4,6 +4,7 @@ import { promisify } from 'util';
 
 const scrypt = promisify(scryptCallback);
 const KEY_LENGTH = 64;
+const DUMMY_SALT = Buffer.from('0123456789abcdef0123456789abcdef', 'hex');
 
 @Injectable()
 export class PasswordService {
@@ -24,7 +25,17 @@ export class PasswordService {
   }
 
   async verify(password: string, storedHash: string | null): Promise<boolean> {
-    if (!storedHash || typeof password !== 'string') return false;
+    if (typeof password !== 'string' || password.length === 0 || password.length > 256) {
+      return false;
+    }
+    if (!storedHash) {
+      try {
+        await scrypt(password, DUMMY_SALT, KEY_LENGTH);
+      } catch {
+        // Ignore dummy hashing failures.
+      }
+      return false;
+    }
     const [algorithm, saltValue, hashValue] = storedHash.split(':');
     if (algorithm !== 'scrypt' || !saltValue || !hashValue) return false;
     try {

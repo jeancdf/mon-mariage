@@ -22,10 +22,18 @@ describe('Housing calendar', () => {
   };
   let component: HousingComponent;
   let assignGuest: ReturnType<typeof vi.fn>;
+  let createHouse: ReturnType<typeof vi.fn>;
+  let createRoom: ReturnType<typeof vi.fn>;
+  let deleteRoom: ReturnType<typeof vi.fn>;
+  let deleteHouse: ReturnType<typeof vi.fn>;
   beforeEach(async () => {
     assignGuest = vi.fn().mockRejectedValue({ error: { message: 'Chambre complète.' } });
+    createHouse = vi.fn().mockResolvedValue(structuredClone(calendar.houses));
+    createRoom = vi.fn().mockResolvedValue(structuredClone(calendar.houses));
+    deleteRoom = vi.fn().mockResolvedValue([{ ...structuredClone(calendar.houses[0]), rooms: [structuredClone(calendar.houses[0].rooms[0])] }]);
+    deleteHouse = vi.fn().mockResolvedValue([]);
     TestBed.configureTestingModule({ providers: [
-      { provide: HousingApiService, useValue: { loadCalendar: async () => structuredClone(calendar), assignGuest } },
+      { provide: HousingApiService, useValue: { loadCalendar: async () => structuredClone(calendar), assignGuest, createHouse, createRoom, deleteRoom, deleteHouse } },
       { provide: AuthService, useValue: { can: () => true } },
       { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
     ] });
@@ -94,5 +102,59 @@ describe('Housing calendar', () => {
     component.selectNight('2027-07-15');
     expect(component.housingFilter()).toBe('all');
     expect(component.unassignedGuests().map(guest => guest.id)).toEqual(['guest']);
+  });
+
+  it('clears selectedRoomId when the selected room or its house is deleted', async () => {
+    component.selectPerson('guest');
+    expect(component.selectedRoomId).toBe('wedding');
+
+    component.requestDeleteRoom(calendar.houses[0].rooms[1]);
+    await component.confirmDeleteRoom();
+    expect(deleteRoom).toHaveBeenCalledWith('wedding');
+    expect(component.selectedRoomId).toBe('');
+
+    component.selectedRoomId = 'prep';
+    component.requestDeleteHouse(calendar.houses[0]);
+    await component.confirmDeleteHouse();
+    expect(deleteHouse).toHaveBeenCalledWith('house');
+    expect(component.selectedRoomId).toBe('');
+  });
+
+  it('refreshes selectedRoomId when switching nights and resets roomForm in openAddRoom', () => {
+    component.selectPerson('guest');
+    expect(component.selectedRoomId).toBe('wedding');
+    component.selectNight('2027-07-15');
+    expect(component.selectedRoomId).toBe('prep');
+    component.selectNight('2027-07-17');
+    expect(component.selectedRoomId).toBe('');
+
+    component.roomForm = { name: 'Ancien nom', bedType: 'single', beds: 3 };
+    component.openAddRoom('house');
+    expect(component.addingRoomFor).toBe('house');
+    expect(component.roomForm).toEqual({ name: '', bedType: 'double', beds: 1 });
+  });
+
+  it('prevents concurrent house and room creation while in flight', async () => {
+    let resolveHouse!: (value: typeof calendar.houses) => void;
+    createHouse.mockImplementation(() => new Promise(resolve => { resolveHouse = resolve; }));
+    component.houseName = 'Annexe';
+    const first = component.addHouse();
+    expect(component.addingHouse()).toBe(true);
+    await component.addHouse();
+    expect(createHouse).toHaveBeenCalledTimes(1);
+    resolveHouse(calendar.houses);
+    await first;
+    expect(component.addingHouse()).toBe(false);
+
+    let resolveRoom!: (value: typeof calendar.houses) => void;
+    createRoom.mockImplementation(() => new Promise(resolve => { resolveRoom = resolve; }));
+    component.roomForm = { name: 'Bleue', bedType: 'double', beds: 1 };
+    const firstRoom = component.addRoom('house');
+    expect(component.addingRoom()).toBe(true);
+    await component.addRoom('house');
+    expect(createRoom).toHaveBeenCalledTimes(1);
+    resolveRoom(calendar.houses);
+    await firstRoom;
+    expect(component.addingRoom()).toBe(false);
   });
 });

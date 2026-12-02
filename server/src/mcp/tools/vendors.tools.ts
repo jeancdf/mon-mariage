@@ -19,8 +19,15 @@ const zEmail = z.string().trim().max(200).refine(
   value => value === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value),
   'adresse e-mail invalide',
 );
+const isRealMeeting = (value: string): boolean => {
+  if (value === '') return true;
+  const match = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}):(\d{2}))?$/.exec(value);
+  if (!match || !zDate.safeParse(match[1]).success) return false;
+  if (match[2] === undefined) return true;
+  return Number(match[2]) <= 23 && Number(match[3]) <= 59;
+};
 const zMeeting = z.string().trim().refine(
-  value => value === '' || (/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(value) && zDate.safeParse(value.slice(0, 10)).success),
+  isRealMeeting,
   'date AAAA-MM-JJ ou AAAA-MM-JJTHH:MM attendue (ou chaîne vide pour effacer)',
 );
 const zOptionalDate = zDate.or(z.literal(''));
@@ -234,10 +241,11 @@ export const vendorsTools = (deps: McpToolDeps): McpToolDefinition[] => {
         if (args.details) checkDetails(args.category, args.details);
         const before = await deps.vendors.findAll();
         const after = await deps.vendors.create({ category: args.category, ...toVendorFields(args), details: args.details ?? {} });
-        const [id] = newIdsAfter(before, after);
-        const created = after.find(vendor => vendor.id === id);
+        const createdIds = new Set(newIdsAfter(before, after));
+        const created = after.find(vendor => createdIds.has(vendor.id) && vendor.category === args.category && vendor.name === args.name.trim())
+          ?? after.find(vendor => createdIds.has(vendor.id));
         if (!created) throw new McpToolError('Le prestataire créé est introuvable.');
-        ctx.audit.entityIds.push(id);
+        ctx.audit.entityIds.push(created.id);
         ctx.audit.after = full(created);
         return { vendor: full(created), effects: warnings(created) };
       },
@@ -324,8 +332,11 @@ export const vendorsTools = (deps: McpToolDeps): McpToolDefinition[] => {
         }
         if (args.paid && args.date) {
           const line = `Acompte de ${args.amount} € payé le ${args.date}.`;
-          next.notes = vendor.notes ? `${vendor.notes}\n${line}` : line;
-          effects.push('Date de paiement ajoutée aux notes.');
+          const existingLines = vendor.notes ? vendor.notes.split(/\r?\n/) : [];
+          if (!existingLines.includes(line)) {
+            next.notes = vendor.notes ? `${vendor.notes}\n${line}` : line;
+            effects.push('Date de paiement ajoutée aux notes.');
+          }
         }
         return save(ctx, vendor, next, effects);
       },

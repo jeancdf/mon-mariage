@@ -192,8 +192,10 @@ export const finalWeeksTools = (deps: McpToolDeps): McpToolDefinition[] => {
           } : {}),
         });
         const after = await readHub();
-        const ids = newIdsAfter(before.tasks, after.tasks);
-        const created = after.tasks.filter(task => ids.includes(task.id));
+        const createdIds = new Set(newIdsAfter(before.tasks, after.tasks));
+        const matched = after.tasks.filter(task => createdIds.has(task.id) && task.title === args.title);
+        const created = matched.length ? matched : after.tasks.filter(task => createdIds.has(task.id));
+        const ids = created.map(task => task.id);
         ctx.audit.entityIds = ids;
         ctx.audit.after = created;
         const names = accountNames(after);

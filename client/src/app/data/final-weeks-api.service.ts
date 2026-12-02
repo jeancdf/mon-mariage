@@ -1,6 +1,9 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { FinalWeeksAccount } from './types';
+
+export type { FinalWeeksAccount } from './types';
 
 export type MealKind = 'breakfast' | 'lunch' | 'dinner';
 export type TaskCategory = 'groceries' | 'errands' | 'cooking' | 'cleaning' | 'wedding' | 'other';
@@ -63,7 +66,7 @@ export interface FinalWeeksHub {
   people: FinalWeeksPerson[];
   meals: FinalWeeksMeal[];
   tasks: FinalWeeksTask[];
-  accounts: Array<{ id: string; guestId: string | null; name: string; status: string }>;
+  accounts: FinalWeeksAccount[];
 }
 
 export interface TaskPayload {

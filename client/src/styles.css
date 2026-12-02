@@ -1939,6 +1939,7 @@ td small {
   width: 0;
   height: 0;
   cursor: grab;
+  touch-action: none;
 }
 
 .floor-table:hover {
@@ -2022,8 +2023,8 @@ td small {
   transition: opacity 0.12s;
 }
 
-.floor-plane:not(.guest-dragging) .floor-table:hover .table-shape-label,
-.floor-table:focus-within .table-shape-label {
+.floor-plane:not(.guest-dragging) .floor-table:has(.floor-table-actions):hover .table-shape-label,
+.floor-table:has(.floor-table-actions):focus-within .table-shape-label {
   opacity: 0;
 }
 
@@ -2067,9 +2068,16 @@ td small {
   border-style: solid;
 }
 
-.floor-plane.guest-dragging .floor-seat:not(.occupied) {
+.floor-plane.guest-dragging .floor-seat:not(.occupied),
+.floor-seat.tap-target {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  cursor: pointer;
+}
+
+.table-shape.tap-target {
+  border-color: var(--accent);
+  cursor: pointer;
 }
 
 .floor-seat.cdk-drop-list-receiving,
@@ -2151,7 +2159,8 @@ td small {
   cursor: pointer;
 }
 
-.floor-seat-guest:hover .floor-seat-remove {
+.floor-seat-guest:hover .floor-seat-remove,
+.floor-seat-guest:focus-within .floor-seat-remove {
   display: flex;
 }
 
@@ -2177,6 +2186,17 @@ td small {
 .floor-table-actions:focus-within {
   opacity: 1;
   pointer-events: auto;
+}
+
+@media (hover: none) {
+  .floor-seat-remove {
+    display: flex;
+  }
+
+  .floor-plane:not(.guest-dragging) .floor-table .floor-table-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 .floor-suggestion {

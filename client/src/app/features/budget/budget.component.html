@@ -18,7 +18,7 @@
       <em>{{ fmtCurrency(totals().remaining) }} restants</em>
     </div>
     <div class="progress-track">
-      <i [style.width.%]="totals().percent"></i>
+      <i [class.danger-fill]="totals().over" [style.width.%]="totals().barPercent"></i>
     </div>
     <p>{{ totals().percent | number:'1.0-0' }}% du budget total utilisé</p>
   </article>
@@ -26,8 +26,8 @@
   @if (addingCategory) {
     <div class="inline-panel">
       <input appAutofocus [(ngModel)]="categoryForm.name" placeholder="Nom du poste" />
-      <input class="money-input" type="number" [(ngModel)]="categoryForm.estimated" placeholder="Budget estimé (€)" />
-      <button class="btn primary" type="button" (click)="addCategory()">Ajouter</button>
+      <input class="money-input" type="number" min="0" [(ngModel)]="categoryForm.estimated" placeholder="Budget estimé (€)" />
+      <button class="btn primary" type="button" [disabled]="savingCategory()" (click)="addCategory()">Ajouter</button>
       <button class="btn secondary" type="button" (click)="addingCategory = false">Annuler</button>
     </div>
   }
@@ -36,7 +36,7 @@
     @for (category of store.budget().categories; track category.id) {
       @let open = expanded[category.id] !== false;
       @let spent = spentFor(category);
-      @let over = category.estimated > 0 && spent > category.estimated;
+      @let over = isCategoryOver(category);
       <article class="budget-card">
         <header (click)="toggleCategory(category.id)">
           <app-icon class="chevron" [class.closed]="!open" name="chevron" />
@@ -60,12 +60,15 @@
           <span [class.over]="over"><b>{{ fmtCurrency(spent) }}</b> / {{ fmtCurrency(category.estimated) }}</span>
           @if (auth.can('budget', 'edit') && editingEstimateFor === category.id) {
             <input
+              appAutofocus
               class="money-input small-input"
               type="number"
+              min="0"
               [ngModel]="category.estimated"
               (click)="$event.stopPropagation()"
               (blur)="updateEstimate(category, $any($event.target).value)"
-              (keydown.enter)="updateEstimate(category, $any($event.target).value)" />
+              (keydown.enter)="updateEstimate(category, $any($event.target).value)"
+              (keydown.escape)="cancelEstimateEdit()" />
           } @else {
             @if (auth.can('budget', 'edit')) {
             <button class="icon-button" type="button" (click)="$event.stopPropagation(); editingEstimateFor = category.id" aria-label="Modifier le budget">
@@ -77,14 +80,14 @@
           <button class="icon-button" type="button" (click)="$event.stopPropagation(); startAddingItem(category.id)" aria-label="Ajouter une dépense">
             <app-icon name="plus" />
           </button>
-          }
           <button class="icon-button danger" type="button" (click)="$event.stopPropagation(); requestDeleteCategory(category)" aria-label="Supprimer le poste">
             <app-icon name="trash" />
           </button>
+          }
         </header>
 
         <div class="progress-track slim">
-          <i [class.danger-fill]="over" [style.width.%]="percentFor(category)"></i>
+          <i [class.danger-fill]="over" [style.width.%]="barPercentFor(category)"></i>
         </div>
 
         @if (open) {
@@ -95,7 +98,7 @@
                   @if (auth.can('budget', 'edit') && editingItemId === item.id) {
                     <div class="inline-form budget-item-edit">
                       <input appAutofocus [(ngModel)]="itemEditForm.label" placeholder="Description" />
-                      <input class="money-input small-input" type="number" [(ngModel)]="itemEditForm.amount" placeholder="Montant (€)" />
+                      <input class="money-input small-input" type="number" min="0" [(ngModel)]="itemEditForm.amount" placeholder="Montant (€)" />
                       <input type="date" [(ngModel)]="itemEditForm.date" />
                       <button class="btn primary small" type="button" (click)="saveItem(item)">OK</button>
                       <button class="btn secondary small" type="button" (click)="cancelEditingItem()">Annuler</button>
@@ -123,9 +126,9 @@
           @if (auth.can('budget', 'edit') && addingItemFor === category.id) {
             <div class="inline-form add-item-form">
               <input appAutofocus [(ngModel)]="itemForm.label" placeholder="Description de la dépense" />
-              <input class="money-input" type="number" [(ngModel)]="itemForm.amount" placeholder="Montant (€)" />
+              <input class="money-input" type="number" min="0" [(ngModel)]="itemForm.amount" placeholder="Montant (€)" />
               <input type="date" [(ngModel)]="itemForm.date" />
-              <button class="btn primary small" type="button" (click)="addItem(category.id)">Ajouter</button>
+              <button class="btn primary small" type="button" [disabled]="savingItem()" (click)="addItem(category.id)">Ajouter</button>
               <button class="btn secondary small" type="button" (click)="addingItemFor = null">Annuler</button>
             </div>
           }

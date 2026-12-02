@@ -18,6 +18,13 @@ export const demoInterceptor: HttpInterceptorFn = (request, next) => {
   if (!demo.active() || !request.url.startsWith('/api/')) return next(request);
 
   const path = request.url.split('?')[0];
+  if (path === '/api/auth/login' || path.startsWith('/api/auth/invitation/')) {
+    return next(request);
+  }
+  if (path.startsWith('/api/public/rsvp/')) {
+    const token = decodeURIComponent(path.slice('/api/public/rsvp/'.length).split('/')[0] ?? '');
+    if (!backend.hasRsvpToken(token)) return next(request);
+  }
   return defer((): Observable<HttpResponse<unknown>> => {
     try {
       const body = backend.handle(request.method, path, request.body);

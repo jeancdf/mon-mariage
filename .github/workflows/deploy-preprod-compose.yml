@@ -7,7 +7,7 @@ on:
 
 concurrency:
   group: deploy-preprod-compose
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   # Same gate as production: unit tests, the PostgreSQL migration test and
@@ -97,9 +97,11 @@ jobs:
           exit 1
 
       - name: Write .env.preprod from secret
+        env:
+          FULLSTACK_ENV_PREPROD: ${{ secrets.FULLSTACK_ENV_PREPROD }}
         run: |
-          printf '%s' "${{ secrets.FULLSTACK_ENV_PREPROD }}" > .env.preprod
-          for key in SESSION_SECRET PRIVATE_EVENT_CODE BOOTSTRAP_ORGANIZER_EMAIL BOOTSTRAP_ORGANIZER_PASSWORD; do
+          printf '%s\n' "$FULLSTACK_ENV_PREPROD" > .env.preprod
+          for key in SESSION_SECRET BOOTSTRAP_ORGANIZER_EMAIL BOOTSTRAP_ORGANIZER_PASSWORD; do
             if ! grep -q "^${key}=..*" .env.preprod; then
               echo "::error::${key} is missing from FULLSTACK_ENV_PREPROD"
               exit 1
@@ -208,28 +210,42 @@ jobs:
 
       - name: Healthchecks
         run: |
-          set -a
-          . ./.env.preprod
-          set +a
+          read_env() {
+            grep "^${1}=" .env.preprod | head -n 1 | cut -d '=' -f 2- | tr -d '\r"'
+          }
+          FRONTEND_HOST_PORT="$(read_env FRONTEND_HOST_PORT)"
           FRONTEND_HOST_PORT="${FRONTEND_HOST_PORT:-9004}"
+          BACKEND_HOST_PORT="$(read_env BACKEND_HOST_PORT)"
           BACKEND_HOST_PORT="${BACKEND_HOST_PORT:-3008}"
           ssh -p "${{ secrets.VPS_PORT || '22' }}" "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
             "FRONTEND_HOST_PORT='${FRONTEND_HOST_PORT}' BACKEND_HOST_PORT='${BACKEND_HOST_PORT}' DEPLOY_SHA='${DEPLOY_SHA}' DEPLOY_VERSION='${DEPLOY_VERSION}' DEPLOYED_AT='${DEPLOYED_AT}' bash -s" << 'EOF'
           set -euo pipefail
-          wget -qO- "http://localhost:${BACKEND_HOST_PORT}/api/health" >/dev/null
-          wget -qO- "http://localhost:${BACKEND_HOST_PORT}/api/auth/setup" | grep '"configured":true' >/dev/null
-          wget -qO- "http://localhost:${FRONTEND_HOST_PORT}/" >/dev/null
-          DEPLOY_METADATA="$(wget -qO- "http://localhost:${FRONTEND_HOST_PORT}/deploy-version.json")"
-          printf '%s' "${DEPLOY_METADATA}" | grep "\"revision\":\"${DEPLOY_SHA}\"" >/dev/null
-          printf '%s' "${DEPLOY_METADATA}" | grep "\"version\":${DEPLOY_VERSION}" >/dev/null
-          printf '%s' "${DEPLOY_METADATA}" | grep "\"deployedAt\":\"${DEPLOYED_AT}\"" >/dev/null
+          check_endpoints() {
+            wget -qO- "http://localhost:${BACKEND_HOST_PORT}/api/health" >/dev/null
+            wget -qO- "http://localhost:${BACKEND_HOST_PORT}/api/auth/setup" | grep '"configured":true' >/dev/null
+            wget -qO- "http://localhost:${FRONTEND_HOST_PORT}/" >/dev/null
+            DEPLOY_METADATA="$(wget -qO- "http://localhost:${FRONTEND_HOST_PORT}/deploy-version.json")"
+            printf '%s' "${DEPLOY_METADATA}" | grep "\"revision\":\"${DEPLOY_SHA}\"" >/dev/null
+            printf '%s' "${DEPLOY_METADATA}" | grep "\"version\":${DEPLOY_VERSION}" >/dev/null
+            printf '%s' "${DEPLOY_METADATA}" | grep "\"deployedAt\":\"${DEPLOYED_AT}\"" >/dev/null
+          }
+          for attempt in $(seq 1 10); do
+            if check_endpoints; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Local healthchecks failed after 10 attempts" >&2
+          exit 1
           EOF
 
       - name: Public HTTPS healthcheck
         run: |
-          set -a
-          . ./.env.preprod
-          set +a
+          read_env() {
+            grep "^${1}=" .env.preprod | head -n 1 | cut -d '=' -f 2- | tr -d '\r"'
+          }
+          PUBLIC_DOMAIN="$(read_env PUBLIC_DOMAIN)"
+          PUBLIC_DOMAIN="${PUBLIC_DOMAIN:-preprod-mon-mariage.duckdns.org}"
           curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors \
             "https://${PUBLIC_DOMAIN}/" >/dev/null
           curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors \
