@@ -1,0 +1,239 @@
+<section class="split-pane" cdkDropListGroup>
+  <app-guest-sidebar
+    label="Sans chambre"
+    [guests]="withoutRoom()"
+    [loading]="loading()"
+    [showCategories]="false"
+    emptyLabel="Tout le monde a une chambre"
+    [dragDisabled]="!auth.can('housing', 'edit') || saving()"
+    (guestSelected)="selectPerson($event)"
+    (guestDropped)="moveTo($event, null)"
+    (dragStarted)="dragging.set(true)"
+    (dragEnded)="dragging.set(false)" />
+
+  <div class="split-pane-main">
+    <header class="page-header split">
+      <div>
+        <h1>Mariage civil</h1>
+        <p>{{ totals().occupied }} / {{ totals().capacity }} places occupées · {{ totals().expected }} personne{{ totals().expected > 1 ? 's' : '' }} avec un séjour</p>
+      </div>
+      @if (auth.can('housing', 'edit')) {
+        <button class="btn secondary" type="button" [attr.aria-pressed]="managing()" (click)="toggleManaging()">
+          {{ managing() ? 'Terminer' : 'Gérer le lieu et les chambres' }}
+        </button>
+      }
+    </header>
+
+    @if (loadError()) { <p class="form-error" role="alert">{{ loadError() }} <button class="btn secondary small" type="button" (click)="reload()">Réessayer</button></p> }
+    @if (loading() && !state()) { <p class="muted">Chargement…</p> }
+
+    @if (state(); as current) {
+      <section class="panel civil-venue" aria-labelledby="civil-venue-title">
+        @if (editingVenue) {
+          <div class="civil-venue-form">
+            <label class="field"><span>Nom du lieu</span><input appAutofocus [(ngModel)]="venueForm.name" maxlength="200" /></label>
+            <label class="field"><span>Adresse</span><input [(ngModel)]="venueForm.address" maxlength="500" /></label>
+            <label class="field"><span>Informations pratiques</span><textarea rows="7" [(ngModel)]="venueForm.notes" maxlength="5000"></textarea></label>
+            <div class="stay-actions">
+              <button class="btn primary" type="button" [disabled]="saving() || !venueForm.name.trim()" (click)="saveVenue()">{{ saving() ? 'Enregistrement…' : 'Enregistrer' }}</button>
+              <button class="btn secondary" type="button" (click)="editingVenue = false">Annuler</button>
+            </div>
+          </div>
+        } @else {
+          <header>
+            <h2 id="civil-venue-title">{{ current.venue.name || 'Lieu à renseigner' }}</h2>
+            @if (managing()) {
+              <button class="icon-button" type="button" aria-label="Modifier le lieu" (click)="startEditingVenue()"><app-icon name="edit" /></button>
+            }
+          </header>
+          @if (current.venue.address) {
+            <p><a [href]="mapsUrl(current.venue.address)" target="_blank" rel="noopener">{{ current.venue.address }}</a></p>
+          }
+          @if (current.venue.notes) { <p class="civil-venue-notes">{{ current.venue.notes }}</p> }
+        }
+      </section>
+
+      @if (selectedPerson(); as person) {
+        <section class="panel stay-panel" aria-labelledby="civil-stay-title">
+          <header>
+            <h2 id="civil-stay-title">Séjour de {{ fullName(person) }}</h2>
+            <button class="icon-button" type="button" aria-label="Fermer" (click)="closePerson()"><app-icon name="x" /></button>
+          </header>
+          @if (auth.can('housing', 'edit')) {
+            <div class="stay-form">
+              <label class="field"><span>Chambre</span>
+                <select [(ngModel)]="stayRoomId" [disabled]="saving()">
+                  <option value="">Sans chambre</option>
+                  @for (room of current.rooms; track room.id) {
+                    <option [value]="room.id" [disabled]="isRoomFull(room) && !roomGuests(room).includes(person.id)">
+                      {{ room.building }} · {{ room.name }} ({{ roomGuests(room).length }}/{{ capacity(room) }})
+                    </option>
+                  }
+                </select>
+              </label>
+              <label class="field"><span>Arrivée</span><input type="datetime-local" [(ngModel)]="stayArrival" [disabled]="saving()" /></label>
+              <label class="field"><span>Départ</span><input type="datetime-local" [(ngModel)]="stayDeparture" [min]="stayArrival" [disabled]="saving()" /></label>
+            </div>
+            @if (stayInvalid()) { <p class="field-error">Le départ doit être après l’arrivée.</p> }
+            <div class="stay-actions">
+              <button class="btn primary" type="button" [disabled]="saving() || stayInvalid()" (click)="saveStay()">{{ saving() ? 'Enregistrement…' : 'Enregistrer' }}</button>
+              @if (stayMap().has(person.id)) {
+                <button class="btn ghost" type="button" [disabled]="saving()" (click)="clearStay()">Retirer chambre et horaires</button>
+              }
+            </div>
+          } @else {
+            <div class="stay-nights">
+              <div><span>Chambre</span><span>{{ roomLabel(stayMap().get(person.id)) }}</span></div>
+              <div><span>Arrivée</span><span>{{ dateTimeLabel(stayMap().get(person.id)?.arrivalAt ?? null) }}</span></div>
+              <div><span>Départ</span><span>{{ dateTimeLabel(stayMap().get(person.id)?.departureAt ?? null) }}</span></div>
+            </div>
+          }
+        </section>
+      }
+
+      @if (managing()) {
+        @if (addingRoom) {
+          <div class="inline-form room-form civil-room-form">
+            <input appAutofocus [(ngModel)]="roomForm.building" placeholder="Bâtiment" list="civil-buildings" aria-label="Bâtiment" />
+            <input [(ngModel)]="roomForm.name" placeholder="Nom de la chambre" aria-label="Nom de la chambre" (keydown.enter)="addRoom()" />
+            <input [(ngModel)]="roomForm.floor" placeholder="Étage" aria-label="Étage" />
+            <select [(ngModel)]="roomForm.bedType" aria-label="Type de lit">
+              <option value="double">Lit double</option>
+              <option value="single">Lit(s) simple(s)</option>
+            </select>
+            <input class="number-input" type="number" min="1" max="8" [(ngModel)]="roomForm.beds" aria-label="Nombre de lits" />
+            <input [(ngModel)]="roomForm.bedding" placeholder="Couchage, ex. 1 lit double + 1 lit simple" aria-label="Description du couchage" />
+            <button class="btn primary small" type="button" [disabled]="saving()" (click)="addRoom()">Ajouter</button>
+            <button class="btn secondary small" type="button" (click)="addingRoom = false">Annuler</button>
+          </div>
+        } @else {
+          <button class="btn ghost add-house" type="button" (click)="startAddingRoom()"><app-icon name="plus" /> Ajouter une chambre</button>
+        }
+        <datalist id="civil-buildings">
+          @for (name of buildingNames(); track name) { <option [value]="name"></option> }
+        </datalist>
+      }
+
+      <div class="stack houses">
+        @for (building of buildings(); track building.name) {
+          <section class="house" [attr.aria-label]="building.name">
+            <header class="house-header">
+              <h2>{{ building.name }}</h2>
+              <span class="muted">{{ buildingOccupied(building.rooms) }} / {{ buildingCapacity(building.rooms) }} places</span>
+              @if (managing()) {
+                <button class="btn ghost small" type="button" (click)="startAddingRoom(building.name)"><app-icon name="plus" /> Chambre</button>
+              }
+            </header>
+
+            <div class="card-grid">
+              @for (room of building.rooms; track room.id) {
+                @let editing = editingRoomId === room.id;
+                @let full = isRoomFull(room);
+                <article
+                  class="room-card"
+                  cdkDropList
+                  cdkDropListSortingDisabled
+                  [cdkDropListDisabled]="!auth.can('housing', 'edit') || saving()"
+                  [cdkDropListData]="room"
+                  [cdkDropListEnterPredicate]="roomEnterPredicate(room)"
+                  [class.full]="full && !editing"
+                  (cdkDropListDropped)="onDrop($event)">
+                  <header>
+                    <div class="room-title">
+                      <strong [attr.title]="room.name">{{ room.name }}</strong>
+                      <span class="room-count">
+                        @if (full) { Complète ({{ capacity(room) }} place{{ capacity(room) > 1 ? 's' : '' }}) } @else { {{ freePlaces(room) }} place{{ freePlaces(room) > 1 ? 's' : '' }} libre{{ freePlaces(room) > 1 ? 's' : '' }} sur {{ capacity(room) }} }
+                        @if (room.floor) { · {{ room.floor }} }
+                        <br />{{ bedLabel(room) }}
+                      </span>
+                    </div>
+                    @if (managing() && !editing) {
+                      <button class="icon-button" type="button" (click)="startEditingRoom(room)" aria-label="Modifier la chambre"><app-icon name="edit" /></button>
+                      <button class="icon-button danger" type="button" (click)="roomPendingDeletion = room" aria-label="Supprimer la chambre"><app-icon name="trash" /></button>
+                    }
+                  </header>
+
+                  @if (editing) {
+                    <div class="inline-form room-form civil-room-form">
+                      <input [(ngModel)]="editRoomForm.building" placeholder="Bâtiment" list="civil-buildings" aria-label="Bâtiment" />
+                      <input appAutofocus [(ngModel)]="editRoomForm.name" placeholder="Nom de la chambre" aria-label="Nom de la chambre" />
+                      <input [(ngModel)]="editRoomForm.floor" placeholder="Étage" aria-label="Étage" />
+                      <select [(ngModel)]="editRoomForm.bedType" aria-label="Type de lit">
+                        <option value="double">Lit double</option>
+                        <option value="single">Lit(s) simple(s)</option>
+                      </select>
+                      <input class="number-input" type="number" min="1" max="8" [(ngModel)]="editRoomForm.beds" aria-label="Nombre de lits" />
+            <input [(ngModel)]="editRoomForm.bedding" placeholder="Couchage, ex. 1 lit double + 1 lit simple" aria-label="Description du couchage" />
+                      <button class="btn primary small" type="button" [disabled]="saving()" (click)="saveRoom(room)">OK</button>
+                      <button class="btn secondary small" type="button" (click)="editingRoomId = null">Annuler</button>
+                    </div>
+                  }
+
+                  @if (roomGuests(room).length) {
+                    <div class="room-guests">
+                      @for (personId of roomGuests(room); track personId) {
+                        <div
+                          class="room-guest draggable-chip"
+                          cdkDrag
+                          [cdkDragDisabled]="!auth.can('housing', 'edit') || saving()"
+                          [cdkDragData]="personId"
+                          (click)="selectPerson(personId)"
+                          (cdkDragStarted)="dragging.set(true)"
+                          (cdkDragEnded)="dragging.set(false)">
+                          <span>{{ personLabel(personId) }}</span>
+                          @if (auth.can('housing', 'edit')) {
+                            <button type="button" [disabled]="saving()" (click)="$event.stopPropagation(); moveTo(personId, null)" [attr.aria-label]="'Retirer ' + personLabel(personId) + ' de cette chambre'">
+                              <app-icon name="x" [size]="11" />
+                            </button>
+                          }
+                        </div>
+                      }
+                    </div>
+                  } @else if (!editing && !dragging()) {
+                    <div class="room-empty">Libre</div>
+                  }
+
+                  @if (dragging() && !full) { <div class="drop-hint">Déposer ici</div> }
+                </article>
+              }
+            </div>
+          </section>
+        } @empty {
+          <p class="muted">Aucune chambre pour l’instant.@if (auth.can('housing', 'edit')) { Utilisez « Gérer le lieu et les chambres » pour en ajouter. }</p>
+        }
+      </div>
+
+      <section class="panel civil-schedule" aria-labelledby="civil-schedule-title">
+        <header><h2 id="civil-schedule-title">Arrivées et départs</h2></header>
+        @for (group of schedule(); track group.day) {
+          <h3>{{ dayLabel(group.day) }}</h3>
+          <ul>
+            @for (item of group.items; track item.person.id + item.kind) {
+              <li>
+                <span class="civil-time">{{ timeLabel(item.at) }}</span>
+                <span class="civil-move" [class.departure]="item.kind === 'departure'">{{ item.kind === 'arrival' ? 'Arrivée' : 'Départ' }}</span>
+                <button class="link-button" type="button" (click)="selectPerson(item.person.id)">{{ personLabel(item.person.id) }}</button>
+                <span class="muted">{{ item.room }}</span>
+              </li>
+            }
+          </ul>
+        } @empty {
+          <p class="muted">Aucun horaire saisi. Cliquez sur une personne pour indiquer quand elle arrive et quand elle repart.</p>
+        }
+        @if (undated().length) {
+          <p class="muted">Horaires incomplets : @for (person of undated(); track person.id) {<button class="link-button" type="button" (click)="selectPerson(person.id)">{{ personLabel(person.id) }}</button>@if (!$last) {, }}</p>
+        }
+      </section>
+    }
+  </div>
+
+  @if (roomPendingDeletion; as room) {
+    <app-confirm-dialog
+      title="Supprimer cette chambre ?"
+      [message]="'Supprimer la chambre ' + room.name + ' ?'"
+      details="Ses occupants gardent leurs horaires d’arrivée et de départ, mais n’ont plus de chambre."
+      titleId="confirm-delete-civil-room-title"
+      (cancel)="roomPendingDeletion = null"
+      (confirm)="confirmDeleteRoom()" />
+  }
+</section>

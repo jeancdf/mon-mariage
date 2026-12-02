@@ -19,7 +19,7 @@ import { NAV_ITEMS, THEMES, THEME_KEYS } from '../shared/wedding-utils';
 import { AuthService } from '../auth/auth.service';
 import { EventConfigService } from '../data/event-config.service';
 
-const LOGISTICS_PAGES = new Set(['housing', 'seating', 'final_weeks']);
+const LOGISTICS_PAGES = new Set(['housing', 'civil', 'seating', 'final_weeks']);
 
 interface DeploymentMetadata {
   readonly deployedAt: string;

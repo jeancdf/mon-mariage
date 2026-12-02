@@ -8,9 +8,10 @@ import { TableGuestEntity } from '../seating/table-guest.entity';
 import { AuthModule } from '../auth/auth.module';
 import { PresenceEntity } from '../final-weeks/entities/presence.entity';
 import { HousingStayEntity } from '../housing/housing-stay.entity';
+import { CivilStayEntity } from '../civil/civil-stay.entity';
 
 @Module({
-  imports: [AuthModule, TypeOrmModule.forFeature([GuestEntity, RoomGuestEntity, TableGuestEntity, PresenceEntity, HousingStayEntity])],
+  imports: [AuthModule, TypeOrmModule.forFeature([GuestEntity, RoomGuestEntity, TableGuestEntity, PresenceEntity, HousingStayEntity, CivilStayEntity])],
   controllers: [GuestsController],
   providers: [GuestsService],
   exports: [GuestsService],

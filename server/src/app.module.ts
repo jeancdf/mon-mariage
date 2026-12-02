@@ -7,6 +7,7 @@ import { BudgetModule } from './budget/budget.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { GuestsModule } from './guests/guests.module';
 import { HousingModule } from './housing/housing.module';
+import { CivilModule } from './civil/civil.module';
 import { PlannerModule } from './planner/planner.module';
 import { SeatingModule } from './seating/seating.module';
 import { TodosModule } from './todos/todos.module';
@@ -43,6 +44,7 @@ import { McpModule } from './mcp/mcp.module';
     FinalWeeksModule,
     GuestsModule,
     HousingModule,
+    CivilModule,
     SeatingModule,
     BudgetModule,
     TodosModule,

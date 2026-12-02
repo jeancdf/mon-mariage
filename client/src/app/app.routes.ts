@@ -30,6 +30,12 @@ export const routes: Routes = [
       { path: 'invites', component: GuestsComponent, canActivate: [permissionGuard], data: { section: 'guests' } },
       { path: 'prestataires', component: VendorsComponent, canActivate: [permissionGuard], data: { section: 'vendors' } },
       { path: 'hebergement', component: HousingComponent, canActivate: [permissionGuard], data: { section: 'housing' } },
+      {
+        path: 'mariage-civil',
+        loadComponent: () => import('./features/civil/civil.component').then(module => module.CivilComponent),
+        canActivate: [permissionGuard],
+        data: { section: 'housing' },
+      },
       { path: 'plan-de-table', component: SeatingComponent, canActivate: [permissionGuard], data: { section: 'seating' } },
       { path: 'budget', component: BudgetComponent, canActivate: [permissionGuard], data: { section: 'budget' } },
       { path: 'a-faire', component: TodosComponent, canActivate: [permissionGuard], data: { section: 'todos' } },

@@ -13,6 +13,7 @@ import { HouseEntity } from '../housing/house.entity';
 import { RoomEntity } from '../housing/room.entity';
 import { SeatingTableEntity } from '../seating/seating-table.entity';
 import { AccountEntity } from '../auth/entities/account.entity';
+import { CivilStayEntity } from '../civil/civil-stay.entity';
 
 type GuestInput = Partial<Omit<GuestEntity, 'kids'>> & { kids?: Partial<Kid>[] };
 
@@ -141,6 +142,7 @@ export class GuestsService {
       await this.deleteAssignmentsForGuestIds(removedPersonIds);
       await this.transactionManager!.getRepository(PresenceEntity).delete({ guestPersonId: In(removedPersonIds) });
       await this.transactionManager!.getRepository(HousingStayEntity).delete({ guestId: In(removedPersonIds) });
+      await this.transactionManager!.getRepository(CivilStayEntity).delete({ personId: In(removedPersonIds) });
     }
     await this.removeDeclinedAssignments(savedGuest);
     return savedGuest;
@@ -160,6 +162,7 @@ export class GuestsService {
     await this.deleteAssignmentsForGuestIds(this.guestPersonIds(existing));
     await this.transactionManager!.getRepository(PresenceEntity).delete({ guestPersonId: In(this.guestPersonIds(existing)) });
     await this.transactionManager!.getRepository(HousingStayEntity).delete({ guestId: In(this.guestPersonIds(existing)) });
+    await this.transactionManager!.getRepository(CivilStayEntity).delete({ personId: In(this.guestPersonIds(existing)) });
     await this.accountsService.reconcileGuestAccounts(await this.guestsRepository.find());
   }
 

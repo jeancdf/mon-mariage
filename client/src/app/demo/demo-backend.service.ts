@@ -10,6 +10,7 @@ import {
 import { allGuestPeople, emptyGuest, guestPeople } from '../shared/wedding-utils';
 import { DemoDataset, DemoPresence, createDemoDataset } from './demo-data';
 import { HousingCalendar } from '../data/housing-api.service';
+import { CivilRoom, CivilState, CivilStay } from '../data/civil-api.service';
 
 const MEAL_KINDS: MealKind[] = ['breakfast', 'lunch', 'dinner'];
 /** Tasks without an explicit end are drawn as one hour, matching the final-weeks gantt. */
@@ -67,6 +68,7 @@ export class DemoBackendService {
       case 'health': return { status: 'ok' };
       case 'guests': return this.guests(method, rest, body);
       case 'housing': return this.housing(method, rest, body);
+      case 'civil': return this.civil(method, rest, body);
       case 'seating': return this.seating(method, rest, body);
       case 'budget': return this.budgetRoutes(method, rest, body);
       case 'todos': return this.todosRoutes(method, rest, body);
@@ -167,6 +169,7 @@ export class DemoBackendService {
     const active = new Set(allGuestPeople(this.data.guests).filter(person => person.rsvp !== 'declined').map(person => person.id));
     this.nightAssignments = this.nightAssignments.filter(item => active.has(item.guestId));
     for (const id of Object.keys(this.housingStays)) if (!valid.has(id)) delete this.housingStays[id];
+    this.data.civil.stays = this.data.civil.stays.filter(stay => valid.has(stay.personId));
     this.data.houses = this.data.houses.map(house => ({
       ...house,
       rooms: house.rooms.map(room => ({ ...room, guestIds: room.guestIds.filter(id => active.has(id)) })),
@@ -293,6 +296,77 @@ export class DemoBackendService {
     }
 
     throw new DemoHttpError(404, `Route hébergement inconnue : ${method} ${rest.join('/')}`);
+  }
+
+  // ── Civil wedding ─────────────────────────────────────────────────
+  private civilState(): CivilState {
+    return { ...structuredClone(this.data.civil), people: allGuestPeople(this.data.guests) };
+  }
+
+  private civilRoomValues(input: Partial<CivilRoom>): Omit<CivilRoom, 'id'> {
+    const building = `${input.building ?? ''}`.trim();
+    const name = `${input.name ?? ''}`.trim();
+    const beds = Number(input.beds);
+    if (!building || !name) throw new DemoHttpError(400, 'Le bâtiment et le nom de la chambre sont obligatoires.');
+    if (!Number.isInteger(beds) || beds < 1 || beds > 8 || !['single', 'double'].includes(input.bedType ?? '')) throw new DemoHttpError(400, 'Indiquez entre 1 et 8 lits, simples ou doubles.');
+    return { building, name, floor: `${input.floor ?? ''}`.trim(), bedType: input.bedType!, beds, bedding: `${input.bedding ?? ''}`.trim() };
+  }
+
+  private civil(method: string, rest: string[], body: unknown): CivilState {
+    const civil = this.data.civil;
+    const capacity = (room: Pick<CivilRoom, 'beds' | 'bedType'>) => room.beds * (room.bedType === 'double' ? 2 : 1);
+    const occupants = (roomId: string) => civil.stays.filter(stay => stay.roomId === roomId).length;
+    if (method === 'GET' && rest.length === 0) return this.civilState();
+    if (method === 'PATCH' && rest[0] === 'venue') {
+      const patch = body as Partial<CivilState['venue']>;
+      const name = `${patch.name ?? civil.venue.name}`.trim();
+      if (!name) throw new DemoHttpError(400, 'Nom du lieu : champ obligatoire.');
+      civil.venue = { name, address: `${patch.address ?? civil.venue.address}`.trim(), notes: `${patch.notes ?? civil.venue.notes}`.trim() };
+      return this.civilState();
+    }
+    if (rest[0] === 'rooms') {
+      if (method === 'POST' && rest.length === 1) {
+        civil.rooms = [...civil.rooms, { id: newId(), ...this.civilRoomValues(body as Partial<CivilRoom>) }];
+        return this.civilState();
+      }
+      const room = this.find(civil.rooms, rest[1], 'Chambre introuvable.');
+      if (method === 'PATCH') {
+        const values = this.civilRoomValues({ ...room, ...(body as Partial<CivilRoom>) });
+        if (occupants(room.id) > capacity(values)) throw new DemoHttpError(409, 'Déplacez des occupants avant de réduire la capacité.');
+        civil.rooms = civil.rooms.map(item => item.id === room.id ? { id: room.id, ...values } : item);
+        return this.civilState();
+      }
+      if (method === 'DELETE') {
+        civil.rooms = civil.rooms.filter(item => item.id !== room.id);
+        civil.stays = civil.stays.map(stay => stay.roomId === room.id ? { ...stay, roomId: null } : stay);
+        return this.civilState();
+      }
+    }
+    if (method === 'PUT' && rest[0] === 'stays' && rest.length === 2) {
+      const personId = rest[1];
+      this.find(allGuestPeople(this.data.guests), personId, 'Personne introuvable.');
+      const patch = (body ?? {}) as Partial<CivilStay>;
+      const stay: CivilStay = { ...(civil.stays.find(item => item.personId === personId) ?? { personId, roomId: null, arrivalAt: null, departureAt: null }) };
+      const time = (value: unknown): string | null => {
+        if (value === null || value === '') return null;
+        if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw new DemoHttpError(400, 'Date et heure invalides.');
+        return value;
+      };
+      if ('arrivalAt' in patch) stay.arrivalAt = time(patch.arrivalAt);
+      if ('departureAt' in patch) stay.departureAt = time(patch.departureAt);
+      if (stay.arrivalAt && stay.departureAt && stay.departureAt <= stay.arrivalAt) throw new DemoHttpError(400, 'Le départ doit être après l’arrivée.');
+      if ('roomId' in patch) {
+        if (patch.roomId && patch.roomId !== stay.roomId) {
+          const room = this.find(civil.rooms, patch.roomId, 'Chambre introuvable.');
+          if (occupants(room.id) >= capacity(room)) throw new DemoHttpError(409, 'Cette chambre est complète.');
+        }
+        stay.roomId = patch.roomId ?? null;
+      }
+      const others = civil.stays.filter(item => item.personId !== personId);
+      civil.stays = stay.roomId || stay.arrivalAt || stay.departureAt ? [...others, stay] : others;
+      return this.civilState();
+    }
+    throw new DemoHttpError(404, `Route mariage civil inconnue : ${method} ${rest.join('/')}`);
   }
 
   // ── Seating ───────────────────────────────────────────────────────
