@@ -299,7 +299,7 @@ const buildVendors = (): Vendor[] => [
     instagram: '@djmalo', address: 'Nîmes',
     priceEstimate: 2400, priceFinal: 2400, depositAmount: 700, depositPaid: true,
     balanceDueDate: shiftDays(WEDDING_DATE, -1), status: 'acompte-paye',
-    meetingDate: shiftDays(WEDDING_DATE, -95), contractSigned: true, contractUrl: '', rating: 4,
+    meetingDate: `${shiftDays(WEDDING_DATE, -2)}T18:30`, contractSigned: true, contractUrl: '', rating: 4,
     notes: 'Playlist partagée à compléter. Fin à 3 h, sono fournie.',
     details: vendorDetails('dj', {}),
   },
@@ -352,6 +352,15 @@ const buildVendors = (): Vendor[] => [
     meetingDate: '', contractSigned: false, contractUrl: '', rating: 0,
     notes: 'Citroën DS 1969. En attente de confirmation de disponibilité.',
     details: vendorDetails('voiture', {}),
+  },
+  {
+    id: 'dv10', category: 'photographe', name: 'Clic & Confettis', contactName: 'Paul Brément',
+    phone: '', email: 'hello@clicetconfettis.fr', website: '', instagram: '@clicetconfettis', address: 'Lyon',
+    priceEstimate: 3400, priceFinal: 0, depositAmount: 0, depositPaid: false,
+    balanceDueDate: '', status: 'ecarte',
+    meetingDate: '', contractSigned: false, contractUrl: '', rating: 3,
+    notes: 'Style trop posé, et plus cher que Lumière Douce.',
+    details: vendorDetails('photographe', {}),
   },
 ];
 

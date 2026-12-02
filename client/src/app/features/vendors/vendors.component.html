@@ -80,6 +80,35 @@
           </section>
 
           <section class="vendor-form-section">
+            <h3>Paiement</h3>
+            <div class="vendor-form-grid">
+              <label class="field">
+                <span>Devis estimé (€)</span>
+                <input type="number" min="0" [ngModel]="v.priceEstimate" (ngModelChange)="updateField('priceEstimate', +$event)" />
+              </label>
+              <label class="field">
+                <span>Prix final (€)</span>
+                <input type="number" min="0" [ngModel]="v.priceFinal" (ngModelChange)="updateField('priceFinal', +$event)" />
+              </label>
+              <label class="field">
+                <span>Acompte (€)</span>
+                <input type="number" min="0" [ngModel]="v.depositAmount" (ngModelChange)="updateField('depositAmount', +$event)" />
+              </label>
+              <label class="field">
+                <span>Solde à régler avant le</span>
+                <input type="date" [ngModel]="v.balanceDueDate" (ngModelChange)="updateField('balanceDueDate', $event)" />
+              </label>
+            </div>
+            <div class="vendor-toggle-grid vendor-toggle-grid-compact">
+              <label class="toggle-field">
+                <input class="toggle-input" type="checkbox" [checked]="v.depositPaid" (change)="updateField('depositPaid', $any($event.target).checked)" />
+                <span class="toggle-copy">Acompte versé</span>
+                <span class="toggle-switch" aria-hidden="true"></span>
+              </label>
+            </div>
+          </section>
+
+          <section class="vendor-form-section">
             <h3>Contact</h3>
             <div class="vendor-form-grid">
               <label class="field">
@@ -197,120 +226,183 @@
     <header class="page-header split">
       <div>
         <h1>Prestataires</h1>
-        <p>{{ totals().reserved }} réservés · {{ totals().count }} prestataires suivis</p>
+        <p>
+          {{ summary().chosen }} retenu{{ summary().chosen > 1 ? 's' : '' }} · {{ fmtCurrency(summary().committed) }} engagés
+          · {{ fmtCurrency(summary().paid) }} payés · {{ fmtCurrency(summary().remaining) }} restant à payer
+        </p>
       </div>
+      @if (auth.can('vendors', 'edit')) {
+        <select class="vendor-add-select" aria-label="Ajouter un prestataire" (change)="startAdding($any($event.target).value); $any($event.target).value = ''">
+          <option value="">Ajouter un prestataire…</option>
+          @for (category of categories; track category.key) {
+            <option [value]="category.key">{{ category.label }}</option>
+          }
+        </select>
+      }
     </header>
 
-    <div class="vendors-toolbar">
-      <input
-        class="vendors-search"
-        type="search"
-        placeholder="Rechercher un prestataire…"
-        [ngModel]="search()"
-        (ngModelChange)="search.set($event)" />
-      <div class="filter-pills">
-        <button
-          class="filter-pill"
-          type="button"
-          [class.active]="statusFilter() === 'all'"
-          (click)="statusFilter.set('all')">Tous statuts</button>
-        @for (option of statusOptions; track option.value) {
-          <button
-            class="filter-pill"
-            type="button"
-            [class.active]="statusFilter() === option.value"
-            (click)="statusFilter.set(option.value)">{{ option.label }}</button>
-        }
-      </div>
-    </div>
-
-    <div class="stack">
-      @for (cat of categories; track cat.key) {
-        @let vendors = vendorsFor(cat.key);
-        @let open = isExpanded(cat.key);
-        <article class="collapsible">
-          <header class="collapsible-header" (click)="toggleCategory(cat.key)">
-            <app-icon class="chevron" [class.closed]="!open" name="chevron" />
-            <strong>{{ cat.label }}</strong>
-            <span>{{ vendors.length }}</span>
-            @if (auth.can('vendors', 'edit')) {
-            <button
-              class="icon-button"
-              type="button"
-              (click)="$event.stopPropagation(); startAdding(cat.key)"
-              aria-label="Ajouter un prestataire">
-              <app-icon name="plus" />
-            </button>
+    @if (!store.loaded()) {
+      <p class="muted">Chargement…</p>
+    } @else {
+      @if (deadlines().length) {
+        <section class="panel vendor-deadlines" aria-labelledby="vendor-deadlines-title">
+          <h2 class="panel-title" id="vendor-deadlines-title">À venir</h2>
+          <ul>
+            @for (item of deadlines(); track item.vendor.id + item.kind) {
+              <li [class.overdue]="item.overdue">
+                <time [attr.datetime]="item.at">{{ shortDay(item.at) }}</time>
+                <span class="vendor-deadline-what">
+                  {{ item.kind === 'meeting' ? 'Rendez-vous' : 'Solde' }} · <strong>{{ item.vendor.name || 'Sans nom' }}</strong>
+                  <span class="muted">{{ categoryLabel(item.vendor.category) }}</span>
+                </span>
+                <span class="vendor-deadline-detail">
+                  @if (item.kind === 'meeting') {
+                    {{ timeLabel(item.at) }}
+                  } @else {
+                    @if (item.amount) { {{ fmtCurrency(item.amount) }} }
+                    @if (item.overdue) { <span class="vendor-late">En retard</span> }
+                  }
+                </span>
+              </li>
             }
-          </header>
+          </ul>
+        </section>
+      }
 
-          @if (open) {
-            <div class="collapsible-body vendors-list">
-              @if (!vendors.length) {
-                <p class="vendors-empty">{{ store.loaded() ? 'Aucun prestataire dans cette catégorie.' : 'Chargement…' }}</p>
-              }
-
-              @for (v of vendors; track v.id) {
-                @let included = includedCount(v);
-                <div class="vendor-card">
-                  <div class="vendor-summary" [class.editable]="auth.can('vendors', 'edit')" (click)="startEditing(v)">
-                    <div class="vendor-summary-main">
-                      <strong>{{ v.name || 'Sans nom' }}</strong>
-                      @if (v.contactName) {
-                        <span class="vendor-contact">{{ v.contactName }}</span>
-                      }
-                      @if (v.notes) {
-                        <span class="vendor-summary-note">{{ v.notes }}</span>
-                      }
-                    </div>
-                    <div class="vendor-summary-meta">
-                      <span class="status-badge" [attr.data-tone]="statusTone(v.status)">{{ statusLabel(v.status) }}</span>
-                      @if (included) {
-                        <span class="vendor-meta-pill">{{ included }} inclus</span>
-                      }
-                      @if (v.contractSigned) {
-                        <span class="vendor-meta-pill">Contrat signé</span>
-                      }
-                      @if (v.meetingDate) {
-                        <time class="vendor-meta-pill">RDV {{ fmtShortDate(v.meetingDate) }}</time>
-                      }
-                      @if (v.phone) {
-                        <a class="vendor-contact-link" [href]="contactHref(v, 'phone')" (click)="$event.stopPropagation()">Tél.</a>
-                      }
-                      @if (v.email) {
-                        <a class="vendor-contact-link" [href]="contactHref(v, 'email')" (click)="$event.stopPropagation()">Email</a>
-                      }
-                      @if (v.website) {
-                        <a
-                          class="vendor-contact-link"
-                          [href]="contactHref(v, 'website')"
-                          target="_blank"
-                          rel="noreferrer"
-                          (click)="$event.stopPropagation()">Web</a>
-                      }
-                      @if (v.instagram) {
-                        <a
-                          class="vendor-contact-link"
-                          [href]="contactHref(v, 'instagram')"
-                          target="_blank"
-                          rel="noreferrer"
-                          (click)="$event.stopPropagation()">Instagram</a>
-                      }
-                    </div>
+      <section class="vendor-final-section" aria-labelledby="vendor-final-title">
+        <h2 class="vendors-section-title" id="vendor-final-title">Nos prestataires</h2>
+        @if (finalVendors().length) {
+          <div class="vendor-final-grid">
+            @for (v of finalVendors(); track v.id) {
+              @let m = money(v);
+              <article class="vendor-final-card">
+                <header>
+                  <div>
+                    <span class="eyebrow">{{ categoryLabel(v.category) }}</span>
+                    <h3>{{ v.name || 'Sans nom' }}</h3>
+                    @if (v.contactName) { <span class="vendor-contact">{{ v.contactName }}</span> }
                   </div>
-                </div>
-              }
+                  @if (auth.can('vendors', 'edit')) {
+                    <button class="icon-button" type="button" [attr.aria-label]="'Modifier ' + (v.name || 'ce prestataire')" (click)="startEditing(v)">
+                      <app-icon name="edit" />
+                    </button>
+                  }
+                </header>
 
-              @if (auth.can('vendors', 'edit')) {
-              <button class="btn ghost small vendors-add" type="button" (click)="startAdding(cat.key)">
-                <app-icon name="plus" /> Ajouter un prestataire
-              </button>
+                <div class="vendor-steps" role="group" [attr.aria-label]="'Avancement avec ' + (v.name || 'ce prestataire')">
+                  @for (step of steps; track step.key) {
+                    @let done = stepDone(v, step.key);
+                    <button
+                      class="vendor-step"
+                      type="button"
+                      [class.done]="done"
+                      [attr.aria-pressed]="done"
+                      [attr.aria-label]="step.name"
+                      [attr.title]="step.key === 'deposit' && stepDone(v, 'balance') ? 'Le solde est payé' : step.name"
+                      [disabled]="!auth.can('vendors', 'edit') || isSaving(v.id) || (step.key === 'deposit' && stepDone(v, 'balance'))"
+                      (click)="toggle(v, step.key)">
+                      <span class="vendor-step-mark" aria-hidden="true">@if (done) { <app-icon name="check" /> }</span>
+                      {{ step.label }}
+                    </button>
+                  }
+                </div>
+
+                @if (m.price) {
+                  <dl class="vendor-money">
+                    <div><dt>{{ m.estimated ? 'Devis' : 'Prix' }}</dt><dd>{{ fmtCurrency(m.price) }}</dd></div>
+                    <div><dt>Payé</dt><dd>{{ fmtCurrency(m.paid) }}</dd></div>
+                    <div><dt>Reste</dt><dd>{{ fmtCurrency(m.remaining) }}</dd></div>
+                  </dl>
+                  <div class="progress-track slim" aria-hidden="true"><i [style.width.%]="m.paid / m.price * 100"></i></div>
+                } @else if (auth.can('vendors', 'edit')) {
+                  <button class="link-button vendor-price-missing" type="button" (click)="startEditing(v)">Renseigner le prix</button>
+                }
+
+                @if (isUpcoming(v.meetingDate) || (v.depositAmount && !stepDone(v, 'deposit')) || (v.balanceDueDate && !stepDone(v, 'balance'))) {
+                  <ul class="vendor-facts">
+                    @if (isUpcoming(v.meetingDate)) { <li>Prochain rendez-vous : {{ dayTimeLabel(v.meetingDate) }}</li> }
+                    @if (v.depositAmount && !stepDone(v, 'deposit')) { <li>Acompte de {{ fmtCurrency(v.depositAmount) }} à verser</li> }
+                    @if (v.balanceDueDate && !stepDone(v, 'balance')) {
+                      <li [class.overdue]="v.balanceDueDate < today">Solde à régler avant le {{ fmtDate(v.balanceDueDate) }}</li>
+                    }
+                  </ul>
+                }
+
+                @if (v.notes) { <p class="vendor-summary-note">{{ v.notes }}</p> }
+
+                @if (v.phone || v.email || v.website || v.instagram || v.contractUrl) {
+                  <footer class="vendor-final-links">
+                    @if (v.phone) { <a class="vendor-contact-link" [href]="contactHref(v, 'phone')">Tél.</a> }
+                    @if (v.email) { <a class="vendor-contact-link" [href]="contactHref(v, 'email')">Email</a> }
+                    @if (v.website) { <a class="vendor-contact-link" [href]="contactHref(v, 'website')" target="_blank" rel="noreferrer">Web</a> }
+                    @if (v.instagram) { <a class="vendor-contact-link" [href]="contactHref(v, 'instagram')" target="_blank" rel="noreferrer">Instagram</a> }
+                    @if (v.contractUrl) { <a class="vendor-contact-link" [href]="v.contractUrl" target="_blank" rel="noreferrer">Contrat</a> }
+                  </footer>
+                }
+              </article>
+            }
+          </div>
+        } @else {
+          <p class="muted">Aucun prestataire retenu pour l’instant.</p>
+        }
+      </section>
+
+      @if (pendingGroups().length || emptyCategories().length) {
+        <section class="panel vendors-pending" aria-labelledby="vendors-pending-title">
+          <h2 class="panel-title" id="vendors-pending-title">Encore à choisir</h2>
+          @for (group of pendingGroups(); track group.category.key) {
+            <div class="vendors-pending-group">
+              <h3>{{ group.category.label }}</h3>
+              <ul class="vendor-rows">
+                @for (v of group.vendors; track v.id) {
+                  <li>
+                    <button class="vendor-row-main" type="button" [disabled]="!auth.can('vendors', 'edit')" (click)="startEditing(v)">
+                      <strong>{{ v.name || 'Sans nom' }}</strong>
+                      @if (v.priceFinal || v.priceEstimate) { <span class="muted">{{ fmtCurrency(v.priceFinal || v.priceEstimate) }}</span> }
+                    </button>
+                    <span class="status-badge" [attr.data-tone]="statusTone(v.status)">{{ statusLabel(v.status) }}</span>
+                    @if (auth.can('vendors', 'edit')) {
+                      <button class="btn secondary small" type="button" [disabled]="isSaving(v.id)" (click)="retain(v)">Retenir</button>
+                    }
+                  </li>
+                }
+              </ul>
+            </div>
+          }
+          @if (emptyCategories().length) {
+            <div class="vendors-empty-categories">
+              <span class="muted">Sans prestataire :</span>
+              @for (category of emptyCategories(); track category.key) {
+                @if (auth.can('vendors', 'edit')) {
+                  <button class="vendor-meta-pill vendor-add-pill" type="button" [attr.aria-label]="'Ajouter un prestataire : ' + category.label" (click)="startAdding(category.key)">
+                    <app-icon name="plus" /> {{ category.label }}
+                  </button>
+                } @else {
+                  <span class="vendor-meta-pill">{{ category.label }}</span>
+                }
               }
             </div>
           }
-        </article>
+        </section>
       }
-    </div>
+
+      @if (setAside().length) {
+        <details class="vendors-set-aside">
+          <summary>Devis non retenus ({{ setAside().length }})</summary>
+          <ul class="vendor-rows">
+            @for (v of setAside(); track v.id) {
+              <li>
+                <button class="vendor-row-main" type="button" [disabled]="!auth.can('vendors', 'edit')" (click)="startEditing(v)">
+                  <strong>{{ v.name || 'Sans nom' }}</strong>
+                  <span class="muted">{{ categoryLabel(v.category) }}</span>
+                </button>
+                <span class="status-badge" [attr.data-tone]="statusTone(v.status)">{{ statusLabel(v.status) }}</span>
+              </li>
+            }
+          </ul>
+        </details>
+      }
+    }
   }
 
   @if (vendorPendingDeletion(); as vendor) {

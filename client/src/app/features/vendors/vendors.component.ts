@@ -12,16 +12,24 @@ import {
 } from '../../data/vendor-categories';
 import { VendorsApiService } from '../../data/vendors-api.service';
 import { WeddingStore } from '../../data/store';
-import { fmtShortDate } from '../../shared/wedding-utils';
+import { fmtCurrency, fmtDate } from '../../shared/wedding-utils';
 import { IconComponent } from '../../shared/icon.component';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog.component';
 import { ToastService } from '../../shared/toast.service';
 import { AutofocusDirective } from '../../shared/autofocus.directive';
 import { AuthService } from '../../auth/auth.service';
+import { VendorStep, isFinal, localNow, stepDone, toggleStep, vendorDeadlines, vendorMoney } from './vendor-progress';
 
-type StatusFilter = 'all' | VendorStatus;
 type ContactLinkKind = 'phone' | 'email' | 'website' | 'instagram';
 
+const categoryOrder = (key: VendorCategoryKey) => VENDOR_CATEGORIES.findIndex(category => category.key === key);
+const byCategoryThenName = (a: Vendor, b: Vendor) =>
+  categoryOrder(a.category) - categoryOrder(b.category) || a.name.localeCompare(b.name, 'fr');
+
+/**
+ * The final vendors, one card each with where things stand (contract, deposit, balance, money, next meeting),
+ * then the categories still to choose and, folded away, the quotes that were not kept.
+ */
 @Component({
   selector: 'app-vendors',
   standalone: true,
@@ -36,58 +44,58 @@ export class VendorsComponent {
 
   readonly categories = VENDOR_CATEGORIES;
   readonly statusOptions = VENDOR_STATUS_OPTIONS;
-  readonly fmtShortDate = fmtShortDate;
-
-  readonly search = signal('');
-  readonly statusFilter = signal<StatusFilter>('all');
-  readonly expanded = signal<Record<VendorCategoryKey, boolean>>(
-    Object.fromEntries(VENDOR_CATEGORIES.map(c => [c.key, true])) as Record<VendorCategoryKey, boolean>,
-  );
+  readonly fmtCurrency = fmtCurrency;
+  readonly fmtDate = fmtDate;
+  readonly stepDone = stepDone;
+  readonly money = vendorMoney;
+  readonly now = localNow();
+  readonly today = this.now.slice(0, 10);
+  /** Short labels keep the three steps on one line; the full wording is the accessible name. */
+  readonly steps: { key: VendorStep; label: string; name: string }[] = [
+    { key: 'contract', label: 'Contrat', name: 'Contrat signé' },
+    { key: 'deposit', label: 'Acompte', name: 'Acompte versé' },
+    { key: 'balance', label: 'Solde', name: 'Solde payé' },
+  ];
 
   readonly editing = signal<Vendor | null>(null);
   readonly addingFor = signal<VendorCategoryKey | null>(null);
   readonly vendorPendingDeletion = signal<Vendor | null>(null);
   readonly savingVendor = signal(false);
+  /** Vendors with a quick update being saved; updates are sent one after the other. */
+  readonly savingIds = signal<readonly string[]>([]);
+  private queue: Promise<void> = Promise.resolve();
 
-  readonly vendorsByCategory = computed(() => {
-    const all = this.store.vendors();
-    const query = this.search().trim().toLowerCase();
-    const status = this.statusFilter();
-    const filtered = all.filter(v => {
-      if (status !== 'all' && v.status !== status) return false;
-      if (!query) return true;
-      return (
-        v.name.toLowerCase().includes(query) ||
-        v.contactName.toLowerCase().includes(query) ||
-        v.notes.toLowerCase().includes(query) ||
-        v.email.toLowerCase().includes(query)
-      );
-    });
-    const map = new Map<VendorCategoryKey, Vendor[]>();
-    for (const cat of VENDOR_CATEGORIES) map.set(cat.key, []);
-    for (const v of filtered) map.get(v.category)?.push(v);
-    return map;
+  readonly finalVendors = computed(() => this.store.vendors().filter(isFinal).sort(byCategoryThenName));
+
+  private readonly finalCategories = computed(() => new Set(this.finalVendors().map(vendor => vendor.category)));
+
+  /** Categories with no final vendor yet but with quotes still in play. */
+  readonly pendingGroups = computed(() => VENDOR_CATEGORIES
+    .filter(category => !this.finalCategories().has(category.key))
+    .map(category => ({
+      category,
+      vendors: this.store.vendors().filter(vendor => vendor.category === category.key && vendor.status !== 'ecarte')
+        .sort(byCategoryThenName),
+    }))
+    .filter(group => group.vendors.length));
+
+  readonly emptyCategories = computed(() => {
+    const pending = new Set(this.pendingGroups().map(group => group.category.key));
+    return VENDOR_CATEGORIES.filter(category => !this.finalCategories().has(category.key) && !pending.has(category.key));
   });
 
-  readonly totals = computed(() => {
-    const vendors = this.store.vendors();
-    const reserved = vendors.filter(v =>
-      v.status === 'reserve' || v.status === 'acompte-paye' || v.status === 'solde-paye'
-    ).length;
-    return { count: vendors.length, reserved };
+  /** Quotes set aside, and candidates left in a category that already has its vendor. */
+  readonly setAside = computed(() => this.store.vendors()
+    .filter(vendor => !isFinal(vendor) && (vendor.status === 'ecarte' || this.finalCategories().has(vendor.category)))
+    .sort(byCategoryThenName));
+
+  readonly deadlines = computed(() => vendorDeadlines(this.store.vendors(), this.now));
+
+  readonly summary = computed(() => {
+    const amounts = this.finalVendors().map(vendorMoney);
+    const sum = (key: 'price' | 'paid' | 'remaining') => amounts.reduce((total, item) => total + item[key], 0);
+    return { chosen: amounts.length, committed: sum('price'), paid: sum('paid'), remaining: sum('remaining') };
   });
-
-  vendorsFor(key: VendorCategoryKey): Vendor[] {
-    return this.vendorsByCategory().get(key) ?? [];
-  }
-
-  isExpanded(key: VendorCategoryKey): boolean {
-    return this.expanded()[key] !== false;
-  }
-
-  toggleCategory(key: VendorCategoryKey): void {
-    this.expanded.update(s => ({ ...s, [key]: s[key] === false }));
-  }
 
   statusLabel(status: VendorStatus): string {
     return this.statusOptions.find(o => o.value === status)?.label ?? status;
@@ -97,8 +105,62 @@ export class VendorsComponent {
     return this.statusOptions.find(o => o.value === status)?.tone ?? 'neutral';
   }
 
-  startAdding(key: VendorCategoryKey): void {
-    if (!this.auth.can('vendors', 'edit')) return;
+  categoryLabel(key: VendorCategoryKey): string {
+    return getVendorCategory(key).label;
+  }
+
+  /** "mardi 12 janvier à 14 h 30" from a datetime-local value, or the day alone from a date. */
+  dayTimeLabel(at: string): string {
+    const label = new Date(`${at.slice(0, 10)}T12:00:00Z`).toLocaleDateString('fr-FR', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
+    const time = this.timeLabel(at);
+    return time ? `${label} à ${time}` : label;
+  }
+
+  /** "14 h 30" from a datetime-local value, empty for a date alone. */
+  timeLabel(at: string): string {
+    return at.length > 10 ? `${Number(at.slice(11, 13))} h ${at.slice(14, 16)}` : '';
+  }
+
+  shortDay(at: string): string {
+    return new Date(`${at.slice(0, 10)}T12:00:00Z`).toLocaleDateString('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+  }
+
+  isUpcoming(at: string): boolean {
+    return Boolean(at) && at >= this.now.slice(0, at.length);
+  }
+
+  // ── Quick updates from the cards ─────────────────────────────────
+  async toggle(vendor: Vendor, step: VendorStep): Promise<void> {
+    await this.persist(toggleStep(vendor, step), 'Impossible de mettre à jour le suivi.');
+  }
+
+  async retain(vendor: Vendor): Promise<void> {
+    await this.persist({ ...vendor, status: 'reserve' }, 'Impossible de retenir ce prestataire.');
+  }
+
+  isSaving(id: string): boolean {
+    return this.savingIds().includes(id);
+  }
+
+  /** Queued so that each response, a full list, includes the updates sent before it. */
+  private persist(vendor: Vendor, error: string): Promise<void> {
+    if (!this.auth.can('vendors', 'edit') || this.isSaving(vendor.id)) return this.queue;
+    this.savingIds.update(ids => [...ids, vendor.id]);
+    this.queue = this.queue.then(async () => {
+      try {
+        this.store.replaceVendors(await this.api.updateVendor(vendor));
+      } catch {
+        this.toast.error(error);
+      } finally {
+        this.savingIds.update(ids => ids.filter(id => id !== vendor.id));
+      }
+    });
+    return this.queue;
+  }
+
+  // ── Editor ───────────────────────────────────────────────────────
+  startAdding(key: VendorCategoryKey | ''): void {
+    if (!key || !this.auth.can('vendors', 'edit')) return;
     this.editing.set(emptyVendor(key));
     this.addingFor.set(key);
   }
@@ -117,14 +179,6 @@ export class VendorsComponent {
     this.addingFor.set(null);
   }
 
-  isEditing(vendor: Vendor): boolean {
-    return this.editing()?.id === vendor.id && this.addingFor() === null;
-  }
-
-  isAddingFor(key: VendorCategoryKey): boolean {
-    return this.addingFor() === key;
-  }
-
   fieldsFor(key: VendorCategoryKey): VendorCategoryDef['fields'] {
     return getVendorCategory(key).fields;
   }
@@ -135,14 +189,6 @@ export class VendorsComponent {
 
   booleanFieldsFor(key: VendorCategoryKey): VendorCategoryDef['fields'] {
     return this.fieldsFor(key).filter(field => field.type === 'boolean');
-  }
-
-  categoryLabel(key: VendorCategoryKey): string {
-    return getVendorCategory(key).label;
-  }
-
-  includedCount(vendor: Vendor): number {
-    return this.booleanFieldsFor(vendor.category).filter(field => vendor.details?.[field.key] === true).length;
   }
 
   updateField(key: string, value: string | number | boolean): void {
@@ -226,17 +272,6 @@ export class VendorsComponent {
       if (this.editing()?.id === vendor.id) this.cancelEdit();
     } catch {
       this.toast.error('Impossible de supprimer le prestataire.');
-    }
-  }
-
-  async quickStatus(vendor: Vendor, status: VendorStatus): Promise<void> {
-    if (!this.auth.can('vendors', 'edit')) return;
-    if (vendor.status === status) return;
-    try {
-      const list = await this.api.updateVendor({ ...vendor, status });
-      this.store.replaceVendors(list);
-    } catch {
-      this.toast.error('Impossible de mettre à jour le statut.');
     }
   }
 
