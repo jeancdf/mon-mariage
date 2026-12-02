@@ -50,12 +50,12 @@ export class HousingService implements OnApplicationBootstrap {
   async calendar() {
     const window = this.window();
     return this.transaction(async manager => {
-      const [houses, assignments, guests, stays, presences] = await Promise.all([
-        manager.getRepository(HouseEntity).find({ relations: { rooms: true }, order: { name: 'ASC', rooms: { name: 'ASC' } } }),
-        manager.getRepository(RoomGuestEntity).find(),
-        manager.getRepository(GuestEntity).find({ order: { firstName: 'ASC', lastName: 'ASC' } }),
-        manager.getRepository(HousingStayEntity).find(), manager.getRepository(PresenceEntity).find(),
-      ]);
+      // One connection runs one query at a time: pg deprecates queuing them concurrently.
+      const houses = await manager.getRepository(HouseEntity).find({ relations: { rooms: true }, order: { name: 'ASC', rooms: { name: 'ASC' } } });
+      const assignments = await manager.getRepository(RoomGuestEntity).find();
+      const guests = await manager.getRepository(GuestEntity).find({ order: { firstName: 'ASC', lastName: 'ASC' } });
+      const stays = await manager.getRepository(HousingStayEntity).find();
+      const presences = await manager.getRepository(PresenceEntity).find();
       const dateInZone = (date: Date | null | undefined) => date ? new Intl.DateTimeFormat('en-CA', {
         timeZone: this.eventConfig.getTimeZone(), year: 'numeric', month: '2-digit', day: '2-digit',
       }).format(date) : null;
