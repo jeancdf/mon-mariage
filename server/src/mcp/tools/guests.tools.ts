@@ -102,6 +102,7 @@ const countsFor = (placed: GuestPlacements, personId: string) => ({
   seats: placed.tables.filter(item => item.personId === personId).length,
   presences: placed.presences.filter(id => id === personId).length,
   stays: placed.stays.filter(item => item.personId === personId).length,
+  civilStays: placed.civilStays.filter(id => id === personId).length,
 });
 
 const placementText = (counts: ReturnType<typeof countsFor>, includeStayAndPresence: boolean): string => {
@@ -110,6 +111,7 @@ const placementText = (counts: ReturnType<typeof countsFor>, includeStayAndPrese
     counts.seats ? plural(counts.seats, 'place à table', 'places à table') : '',
     includeStayAndPresence && counts.presences ? plural(counts.presences, 'présence (semaines finales)', 'présences (semaines finales)') : '',
     includeStayAndPresence && counts.stays ? plural(counts.stays, 'séjour', 'séjours') : '',
+    includeStayAndPresence && counts.civilStays ? plural(counts.civilStays, 'séjour au mariage civil', 'séjours au mariage civil') : '',
   ].filter(Boolean);
   return parts.join(', ');
 };
@@ -119,6 +121,7 @@ const totalCounts = (placed: GuestPlacements) => ({
   seats: placed.tables.length,
   presences: placed.presences.length,
   stays: placed.stays.length,
+  civil_stays: placed.civilStays.length,
 });
 
 type GuestInputArgs = Record<string, any>;

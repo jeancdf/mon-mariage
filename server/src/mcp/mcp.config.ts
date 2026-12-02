@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { McpToolset } from './tools/tool.types';
 
 export const MCP_TOOLSETS: readonly McpToolset[] = [
-  'meta', 'overview', 'todos', 'guests', 'housing', 'seating', 'budget', 'vendors', 'final_weeks', 'admin',
+  'meta', 'overview', 'todos', 'guests', 'housing', 'civil', 'seating', 'budget', 'vendors', 'final_weeks', 'admin',
 ];
 
 @Injectable()

@@ -200,7 +200,7 @@ describe('wedding_export_snapshot', () => {
     const ctx = makeCtx(['guests', 'todos']);
     const result = await call(makeDeps(), 'wedding_export_snapshot', {}, ctx);
     assert.deepEqual(result.sections, ['guests', 'todos']);
-    assert.deepEqual(result.skipped_sections, ['housing', 'seating', 'budget', 'vendors', 'final_weeks']);
+    assert.deepEqual(result.skipped_sections, ['housing', 'civil', 'seating', 'budget', 'vendors', 'final_weeks']);
     await assert.rejects(call(makeDeps(), 'wedding_export_snapshot', { sections: ['budget'] }, ctx), McpToolError);
   });
 

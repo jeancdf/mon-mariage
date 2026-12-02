@@ -11,5 +11,6 @@ import { CivilVenueEntity } from './civil-venue.entity';
   imports: [TypeOrmModule.forFeature([CivilVenueEntity, CivilRoomEntity, CivilStayEntity, GuestEntity])],
   controllers: [CivilController],
   providers: [CivilService],
+  exports: [CivilService],
 })
 export class CivilModule {}

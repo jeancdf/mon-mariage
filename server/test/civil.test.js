@@ -8,6 +8,9 @@ const { CivilStayEntity } = require('../dist/civil/civil-stay.entity');
 const { CIVIL_ROOMS_SEED } = require('../dist/civil/civil-seed');
 const { GuestEntity } = require('../dist/guests/guest.entity');
 const { GUEST_PLACEMENT_LOCK } = require('../dist/guests/guest-people');
+const { McpToolRunner } = require('../dist/mcp/mcp-tool-runner');
+const { parseScopeSpec, hasScope } = require('../dist/mcp/mcp-scopes');
+const { buildTools } = require('../dist/mcp/tools');
 
 const guest = (id, patch = {}) => ({ id, firstName: 'Paul', lastName: 'Martin', category: 'amis', rsvp: 'confirmed',
   hasPlusOne: false, plusOneName: '', plusOneRsvp: 'pending', kids: [], needsHousing: false,
@@ -159,5 +162,88 @@ describe('civil rooms and stays', () => {
     const state = await service.deleteRoom(roomId);
     assert.equal(state.rooms.length, 0);
     assert.deepEqual(state.stays, [{ personId: 'g1', roomId: null, arrivalAt: '2027-06-12T15:00', departureAt: null }]);
+  });
+});
+
+describe('MCP civil wedding tools', () => {
+  function mcp(scope = 'housing:edit', toolsets = ['civil']) {
+    const { service } = fixture();
+    const scopes = parseScopeSpec(scope);
+    const context = () => ({
+      token: { id: 'organizer-token' }, audit: { entityIds: [] },
+      can: (section, level) => hasScope(scopes, section, level), canAdminRead: () => scopes.admin_read === true,
+    });
+    const runner = new McpToolRunner({
+      tools: buildTools({ civil: service }),
+      config: { toolsets, readOnly: false, pepper: 'test-civil-pepper-0123456789abcdef' },
+      audit: { record: async () => {} }, idempotency: {},
+    });
+    return {
+      names: () => runner.listTools(context()).map(tool => tool.name).filter(name => name.startsWith('civil_')),
+      call: async (name, args = {}) => {
+        const result = await runner.callTool(context(), name, args);
+        if (result.isError) throw new Error(result.content[0].text);
+        return JSON.parse(result.content[0].text);
+      },
+    };
+  }
+
+  it('uses the housing scope for reads and edits and the civil toolset for discovery', async () => {
+    const reader = mcp('housing:view');
+    assert.deepEqual(reader.names(), ['civil_get_state', 'civil_get_schedule']);
+    await assert.rejects(reader.call('civil_update_venue', { name: 'Mairie' }), /housing:edit/);
+    assert.deepEqual(mcp('guests:edit').names(), []);
+    assert.deepEqual(mcp('housing:edit', ['housing']).names(), []);
+    const { people } = await reader.call('civil_get_state');
+    assert.ok(people.some(person => person.id === 'g1__plus_one'));
+    assert.doesNotMatch(JSON.stringify(people), /email|notes|inviteToken|secret-token/);
+  });
+
+  it('preserves partial edits, returns the created room, and orders civil movements by local time', async () => {
+    const { call } = mcp();
+    await call('civil_update_venue', { name: 'Le Clos', address: 'Rue Verte' });
+    assert.deepEqual((await call('civil_update_venue', { notes: 'Code portail' })).venue,
+      { name: 'Le Clos', address: 'Rue Verte', notes: 'Code portail' });
+    const { room } = await call('civil_create_room', { building: 'Maison', name: 'Bleue', bed_type: 'double', beds: 1 });
+    assert.equal(room.capacity, 2);
+    const { room: renamed } = await call('civil_update_room', { room_id: room.id, name: 'Verte' });
+    assert.deepEqual(renamed, { ...room, name: 'Verte' });
+    await call('civil_set_stay', { person_id: 'g1__plus_one', room_id: room.id, arrival_at: '2027-06-13T10:00' });
+    await call('civil_set_stay', { person_id: 'g2', room_id: room.id, arrival_at: '2027-06-12T19:00' });
+    const { stay } = await call('civil_set_stay', { person_id: 'g2', departure_at: '2027-06-13T09:30' });
+    assert.equal(stay.room_id, room.id);
+    assert.equal(stay.arrival_at, '2027-06-12T19:00');
+    await assert.rejects(call('civil_set_stay', { person_id: 'g3', room_id: room.id }), /complète/);
+    await assert.rejects(call('civil_set_stay', { person_id: 'g2', departure_at: '2027-02-30T12:00' }), /invalides/);
+    const { movements } = await call('civil_get_schedule', { date: '2027-06-13' });
+    assert.deepEqual(movements.map(({ kind, person_id, room }) => [kind, person_id, room]),
+      [['departure', 'g2', 'Maison · Verte'], ['arrival', 'g1__plus_one', 'Maison · Verte']]);
+    await assert.rejects(call('civil_update_room', { room_id: room.id, bed_type: 'single' }), /occupants/);
+    await assert.rejects(call('civil_update_room', { room_id: room.id }), /au moins un champ/);
+  });
+
+  it('previews room deletion and clearing a stay before applying either change', async () => {
+    const { call } = mcp();
+    const { room } = await call('civil_create_room', { building: 'Annexe', name: 'Est', bed_type: 'single', beds: 1 });
+    await call('civil_set_stay', { person_id: 'g1', room_id: room.id, arrival_at: '2027-06-12T19:00' });
+    const deletion = await call('civil_delete_room', { room_id: room.id });
+    assert.equal(deletion.impact.occupants, 1);
+    assert.equal((await call('civil_get_state')).rooms.length, 1);
+    await call('civil_delete_room', { room_id: room.id, confirmation_token: deletion.confirmation_token });
+    const clear = { person_id: 'g1', room_id: null, arrival_at: null, departure_at: null };
+    const preview = await call('civil_set_stay', clear);
+    assert.deepEqual(preview.impact.stay, { ...clear, arrival_at: '2027-06-12T19:00' });
+    assert.equal((await call('civil_get_state')).stays.length, 1);
+    assert.equal((await call('civil_set_stay', { ...clear, confirmation_token: preview.confirmation_token })).stay, null);
+    assert.deepEqual((await call('civil_get_state')).stays, []);
+  });
+
+  it('exports civil data only with admin_read and housing:view', async () => {
+    const args = { sections: ['civil'] };
+    await assert.rejects(mcp('housing:view', ['overview']).call('wedding_export_snapshot', args), /admin_read/);
+    await assert.rejects(mcp('admin_read', ['overview']).call('wedding_export_snapshot', args), /housing:view/);
+    const { call } = mcp('admin_read,housing:view', ['overview', 'civil']);
+    const result = await call('wedding_export_snapshot', args);
+    assert.deepEqual(result.data.civil, await call('civil_get_state'));
   });
 });

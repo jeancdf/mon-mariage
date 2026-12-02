@@ -115,11 +115,18 @@ export class CivilService implements OnApplicationBootstrap {
     };
   }
 
-  async createRoom(input: RoomInput): Promise<CivilState> {
-    const values = this.roomValues(input ?? {});
+  private insertRoom(manager: EntityManager, input: RoomInput): Promise<CivilRoom> {
+    const rooms = manager.getRepository(CivilRoomEntity);
+    return rooms.save(rooms.create(this.roomValues(input ?? {})));
+  }
+
+  createRoomRecord(input: RoomInput): Promise<CivilRoom> {
+    return this.transaction(manager => this.insertRoom(manager, input));
+  }
+
+  createRoom(input: RoomInput): Promise<CivilState> {
     return this.transaction(async manager => {
-      const rooms = manager.getRepository(CivilRoomEntity);
-      await rooms.save(rooms.create(values));
+      await this.insertRoom(manager, input);
       return this.read(manager);
     });
   }

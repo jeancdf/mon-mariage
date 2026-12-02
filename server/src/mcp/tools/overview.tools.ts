@@ -2,14 +2,16 @@ import { z } from 'zod';
 import type { SectionKey } from '../../auth/auth.types';
 import { addDays } from '../../event-config/event-config.service';
 import { guestPeople } from '../../guests/guest-people';
+import { civilOutput } from './civil.tools';
 import { McpToolError } from './tool-helpers';
 import type { McpCallContext, McpToolDefinition, McpToolDeps } from './tool.types';
 
 const SNAPSHOT_MAX_BYTES = 5 * 1024 * 1024;
 const SAMPLE_SIZE = 10;
 const COMMITTED_STATUSES = new Set(['reserve', 'acompte-paye', 'solde-paye']);
-const SNAPSHOT_SECTIONS = ['guests', 'housing', 'seating', 'budget', 'vendors', 'todos', 'final_weeks'] as const;
+const SNAPSHOT_SECTIONS = ['guests', 'housing', 'civil', 'seating', 'budget', 'vendors', 'todos', 'final_weeks'] as const;
 type SnapshotSection = typeof SNAPSHOT_SECTIONS[number];
+const snapshotPermission = (section: SnapshotSection): SectionKey => section === 'civil' ? 'housing' : section;
 
 const todayIn = (timeZone: string, now = new Date()): string =>
   new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
@@ -213,7 +215,7 @@ export const overviewTools = (deps: McpToolDeps): McpToolDefinition[] => [
   {
     name: 'wedding_export_snapshot',
     title: 'Export complet des données',
-    description: "Exporte en JSON les données du mariage (invités sans liens d'invitation, hébergement, plan de table, budget, prestataires, tâches, semaines finales), pour sauvegarde ou analyse. Sans `sections`, toutes celles que le jeton peut consulter sont exportées. Refusé au-delà de 5 Mo : demander alors moins de sections. Ne modifie rien.",
+    description: "Exporte en JSON les données du mariage (invités sans liens d'invitation, hébergement, mariage civil, plan de table, budget, prestataires, tâches, semaines finales), pour sauvegarde ou analyse. Sans `sections`, toutes celles que le jeton peut consulter sont exportées. Refusé au-delà de 5 Mo : demander alors moins de sections. Ne modifie rien.",
     toolset: 'overview',
     mode: 'R',
     access: ['admin_read'],
@@ -221,8 +223,8 @@ export const overviewTools = (deps: McpToolDeps): McpToolDefinition[] => [
     input: z.object({ sections: z.array(z.enum(SNAPSHOT_SECTIONS)).min(1).max(SNAPSHOT_SECTIONS.length).optional() }),
     handler: async ({ sections }, ctx: McpCallContext) => {
       const requested: SnapshotSection[] = sections ? [...new Set<SnapshotSection>(sections)] : [...SNAPSHOT_SECTIONS];
-      const denied = requested.filter(section => !ctx.can(section, 'view'));
-      if (sections && denied.length) throw new McpToolError(`Droit manquant pour exporter : ${denied.map(section => `${section}:view`).join(', ')}.`);
+      const denied = requested.filter(section => !ctx.can(snapshotPermission(section), 'view'));
+      if (sections && denied.length) throw new McpToolError(`Droit manquant pour exporter : ${[...new Set(denied.map(snapshotPermission))].map(section => `${section}:view`).join(', ')}.`);
       const exported = requested.filter(section => !denied.includes(section));
       const loaders: Record<SnapshotSection, () => Promise<unknown>> = {
         guests: async () => (await deps.guests.findAll()).map(guest => {
@@ -230,6 +232,7 @@ export const overviewTools = (deps: McpToolDeps): McpToolDefinition[] => [
           return { ...fields, hasInviteLink: Boolean(inviteToken) };
         }),
         housing: () => deps.housing.calendar(),
+        civil: async () => civilOutput(await deps.civil.state()),
         seating: () => deps.seating.findAll(),
         budget: () => deps.budget.find(),
         vendors: () => deps.vendors.findAll(),

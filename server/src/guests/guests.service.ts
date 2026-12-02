@@ -34,6 +34,7 @@ export interface GuestPlacements {
   rooms: { personId: string; night: string | null; room: string; house: string }[];
   tables: { personId: string; table: string; seat: number | null }[];
   stays: { personId: string; arrivalDate: string; departureDate: string }[];
+  civilStays: string[];
   presences: string[];
   account: { status: string } | null;
 }
@@ -221,13 +222,14 @@ export class GuestsService {
   /** Read-only: everything that placing, staying or having an account attaches to these people. */
   async placementsFor(personIds: string[], accountGuestId?: string): Promise<GuestPlacements> {
     const manager = this.guestsRepository.manager;
-    const [assignments, rooms, houses, tableAssignments, tables, stays, presences, account] = await Promise.all([
+    const [assignments, rooms, houses, tableAssignments, tables, stays, civilStays, presences, account] = await Promise.all([
       manager.getRepository(RoomGuestEntity).find({ where: { guestId: In(personIds) } }),
       manager.getRepository(RoomEntity).find(),
       manager.getRepository(HouseEntity).find(),
       manager.getRepository(TableGuestEntity).find({ where: { guestId: In(personIds) } }),
       manager.getRepository(SeatingTableEntity).find(),
       manager.getRepository(HousingStayEntity).find({ where: { guestId: In(personIds) } }),
+      manager.getRepository(CivilStayEntity).find({ select: { personId: true }, where: { personId: In(personIds) } }),
       manager.getRepository(PresenceEntity).find({ where: { guestPersonId: In(personIds) } }),
       accountGuestId ? manager.getRepository(AccountEntity).findOne({ where: { guestId: accountGuestId } }) : null,
     ]);
@@ -241,6 +243,7 @@ export class GuestsService {
       })),
       tables: tableAssignments.map(item => ({ personId: item.guestId, table: table.get(item.tableId) ?? '?', seat: item.seat })),
       stays: stays.map(item => ({ personId: item.guestId, arrivalDate: item.arrivalDate, departureDate: item.departureDate })),
+      civilStays: civilStays.map(item => item.personId),
       presences: presences.map(item => item.guestPersonId),
       account: account ? { status: account.status } : null,
     };

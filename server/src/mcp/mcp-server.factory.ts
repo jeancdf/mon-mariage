@@ -3,6 +3,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { AccountsService } from '../auth/accounts.service';
 import { BudgetService } from '../budget/budget.service';
+import { CivilService } from '../civil/civil.service';
 import { DashboardService } from '../dashboard/dashboard.service';
 import { EventConfigService } from '../event-config/event-config.service';
 import { FinalWeeksService } from '../final-weeks/final-weeks.service';
@@ -23,7 +24,7 @@ import type { McpCallContext } from './tools/tool.types';
 
 export const MCP_INSTRUCTIONS = [
   'Serveur MCP de « Mon Mariage », le planificateur de mariage privé de l\'organisateur.',
-  'Il donne accès aux invités, à l\'hébergement, au plan de table, au budget, aux tâches, aux prestataires et aux dernières semaines.',
+  'Il donne accès aux invités, à l\'hébergement, au mariage civil, au plan de table, au budget, aux tâches, aux prestataires et aux dernières semaines.',
   'Les outils qui suppriment ou écrasent des données fonctionnent en deux étapes : un premier appel renvoie un aperçu et un confirmation_token, puis il faut rappeler l\'outil avec les mêmes paramètres et ce jeton (valable 5 minutes).',
   'Les identifiants sont des chaînes renvoyées par les outils de lecture ; les dates s\'écrivent AAAA-MM-JJ et les heures sont en heure de Paris (Europe/Paris).',
 ].join(' ');
@@ -48,6 +49,7 @@ export class McpServerFactory {
     private readonly dashboard: DashboardService,
     private readonly eventConfig: EventConfigService,
     private readonly accounts: AccountsService,
+    private readonly civil: CivilService,
   ) {}
 
   create(request: McpRequestContext): Server {
@@ -68,7 +70,7 @@ export class McpServerFactory {
       tools: buildTools({
         guests: this.guests, housing: this.housing, seating: this.seating, budget: this.budget,
         vendors: this.vendors, todos: this.todos, finalWeeks: this.finalWeeks, dashboard: this.dashboard,
-        eventConfig: this.eventConfig, accounts: this.accounts,
+        eventConfig: this.eventConfig, accounts: this.accounts, civil: this.civil,
       }),
       config: { toolsets: this.config.toolsets, readOnly: this.config.readOnly, pepper: this.config.pepper },
       audit: this.audit,

@@ -15,7 +15,7 @@ describe('mcp SDK round trip', () => {
       { record: async entry => { audit.push(entry); } },
       { find: async () => null, save: async () => undefined },
       new McpRateLimitService(),
-      ...Array(10).fill({}),
+      ...Array(11).fill({}),
     );
     const server = factory.create({
       token: { id: 'tok1', label: 'assistant-test', scopes: parseScopeSpec('guests:view'), expiresAt: null, accountId: 'a1' },

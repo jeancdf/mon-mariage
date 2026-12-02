@@ -3,6 +3,7 @@ import type { AccountsService } from '../../auth/accounts.service';
 import type { PermissionLevel, SectionKey } from '../../auth/auth.types';
 import type { AccountEntity } from '../../auth/entities/account.entity';
 import type { BudgetService } from '../../budget/budget.service';
+import type { CivilService } from '../../civil/civil.service';
 import type { DashboardService } from '../../dashboard/dashboard.service';
 import type { EventConfigService } from '../../event-config/event-config.service';
 import type { FinalWeeksService } from '../../final-weeks/final-weeks.service';
@@ -13,7 +14,7 @@ import type { TodosService } from '../../todos/todos.service';
 import type { VendorsService } from '../../vendors/vendors.service';
 import type { McpScopes } from '../mcp-scopes';
 
-export type McpToolset = 'meta' | 'overview' | 'todos' | 'guests' | 'housing' | 'seating' | 'budget' | 'vendors' | 'final_weeks' | 'admin';
+export type McpToolset = 'meta' | 'overview' | 'todos' | 'guests' | 'housing' | 'civil' | 'seating' | 'budget' | 'vendors' | 'final_weeks' | 'admin';
 export type McpToolMode = 'R' | 'W' | 'D';
 export type McpAccess = { section: SectionKey; level: PermissionLevel } | 'admin_read';
 
@@ -53,6 +54,7 @@ export interface McpToolDefinition<T = any> {
 export interface McpToolDeps {
   guests: GuestsService;
   housing: HousingService;
+  civil: CivilService;
   seating: SeatingService;
   budget: BudgetService;
   vendors: VendorsService;

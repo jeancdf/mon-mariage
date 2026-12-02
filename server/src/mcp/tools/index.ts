@@ -1,5 +1,6 @@
 import { adminTools } from './admin.tools';
 import { budgetTools } from './budget.tools';
+import { civilTools } from './civil.tools';
 import { finalWeeksTools } from './final-weeks.tools';
 import { guestsTools } from './guests.tools';
 import { housingTools } from './housing.tools';
@@ -12,7 +13,7 @@ import { vendorsTools } from './vendors.tools';
 
 export const buildTools = (deps: McpToolDeps): McpToolDefinition[] => {
   const tools = [
-    metaTools, overviewTools, todosTools, guestsTools, housingTools, seatingTools,
+    metaTools, overviewTools, todosTools, guestsTools, housingTools, civilTools, seatingTools,
     budgetTools, vendorsTools, finalWeeksTools, adminTools,
   ].flatMap(factory => factory(deps));
   const names = new Set<string>();

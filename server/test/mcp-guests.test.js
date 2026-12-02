@@ -7,6 +7,7 @@ const { RoomGuestEntity } = require('../dist/housing/room-guest.entity');
 const { HouseEntity } = require('../dist/housing/house.entity');
 const { RoomEntity } = require('../dist/housing/room.entity');
 const { HousingStayEntity } = require('../dist/housing/housing-stay.entity');
+const { CivilStayEntity } = require('../dist/civil/civil-stay.entity');
 const { TableGuestEntity } = require('../dist/seating/table-guest.entity');
 const { SeatingTableEntity } = require('../dist/seating/seating-table.entity');
 const { PresenceEntity } = require('../dist/final-weeks/entities/presence.entity');
@@ -81,6 +82,7 @@ const withPlacements = (f, personId) => {
   f.rows(TableGuestEntity).push({ id: `t-${personId}`, guestId: personId, tableId: 'tab', seat: 1 });
   f.rows(PresenceEntity).push({ guestPersonId: personId });
   f.rows(HousingStayEntity).push({ guestId: personId, arrivalDate: '2027-07-15', departureDate: '2027-07-18' });
+  f.rows(CivilStayEntity).push({ personId, roomId: null, arrivalAt: '2027-06-12T16:00', departureAt: null });
 };
 
 const countOf = (f, entity) => f.rows(entity).length;
@@ -230,7 +232,7 @@ describe('MCP guests tools: household writes', () => {
     await assert.rejects(() => f.call('guests_add_kid', { guest_id: 'g', name: 'Old', age: 18 }), /./);
     withPlacements(f, added.kid_id);
     const plan = await f.preview('guests_remove_kid', { guest_id: 'g', kid_id: added.kid_id });
-    assert.deepEqual(plan.impact, { kid: 'Tom', room_nights: 2, seats: 1, presences: 1, stays: 1 });
+    assert.deepEqual(plan.impact, { kid: 'Tom', room_nights: 2, seats: 1, presences: 1, stays: 1, civil_stays: 1 });
     assert.equal(countOf(f, RoomGuestEntity), 2);
     const removed = (await f.call('guests_remove_kid', { guest_id: 'g', kid_id: added.kid_id })).result;
     assert.equal(removed.guest.kids.length, 0);
@@ -245,10 +247,12 @@ describe('MCP guests tools: household writes', () => {
     const plan = await f.preview('guests_delete', { guest_id: 'g' });
     assert.match(plan.summary, /2 nuits de chambre.*1 place à table.*1 présence.*1 séjour.*compte lié/);
     assert.equal(plan.impact.linked_account, 'pending');
+    assert.equal(plan.impact.civil_stays, 1);
     assert.equal(countOf(f, GuestEntity), 2);
     const { result, ctx } = await f.call('guests_delete', { guest_id: 'g' });
     assert.equal(result.deleted.id, 'g');
     assert.equal(countOf(f, GuestEntity), 1);
+    assert.equal(countOf(f, CivilStayEntity), 0);
     for (const entity of [RoomGuestEntity, TableGuestEntity, PresenceEntity, HousingStayEntity]) assert.equal(countOf(f, entity), 0);
     assert.doesNotMatch(JSON.stringify(ctx.audit), /SECRET/);
   });

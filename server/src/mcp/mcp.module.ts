@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module';
 import { AccountEntity } from '../auth/entities/account.entity';
 import { BudgetModule } from '../budget/budget.module';
+import { CivilModule } from '../civil/civil.module';
 import { DashboardModule } from '../dashboard/dashboard.module';
 import { EventConfigModule } from '../event-config/event-config.module';
 import { FinalWeeksModule } from '../final-weeks/final-weeks.module';
@@ -30,6 +31,7 @@ import { McpController } from './mcp.controller';
     EventConfigModule,
     GuestsModule,
     HousingModule,
+    CivilModule,
     SeatingModule,
     BudgetModule,
     TodosModule,
