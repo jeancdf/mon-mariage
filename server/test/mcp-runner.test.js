@@ -241,7 +241,10 @@ describe('mcp audit service redaction', () => {
 });
 
 describe('mcp buildTools', () => {
-  it('registers whoami only while category factories are empty', () => {
-    assert.deepEqual(buildTools({}).map(tool => tool.name), ['mcp_whoami']);
+  it('registers whoami and every tool once, with a preview on destructive ones', () => {
+    const tools = buildTools({});
+    assert.ok(tools.some(tool => tool.name === 'mcp_whoami'));
+    assert.equal(new Set(tools.map(tool => tool.name)).size, tools.length);
+    assert.ok(tools.filter(tool => tool.mode === 'D').every(tool => typeof tool.preview === 'function'));
   });
 });
