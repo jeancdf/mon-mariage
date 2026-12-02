@@ -10,7 +10,7 @@ import { CivilVenueEntity } from './civil-venue.entity';
 import { CIVIL_ROOMS_SEED, CIVIL_VENUE_SEED } from './civil-seed';
 
 export interface CivilVenue { name: string; address: string; notes: string }
-export interface CivilRoom { id: string; building: string; name: string; floor: string; bedType: BedType; beds: number }
+export interface CivilRoom { id: string; building: string; name: string; floor: string; bedType: BedType; beds: number; bedding: string }
 export interface CivilStay { personId: string; roomId: string | null; arrivalAt: string | null; departureAt: string | null }
 export interface CivilState {
   venue: CivilVenue;
@@ -18,7 +18,7 @@ export interface CivilState {
   stays: CivilStay[];
   people: ReturnType<typeof guestPeople>;
 }
-type RoomInput = { building?: unknown; name?: unknown; floor?: unknown; bedType?: unknown; beds?: unknown };
+type RoomInput = { building?: unknown; name?: unknown; floor?: unknown; bedType?: unknown; beds?: unknown; bedding?: unknown };
 type StayInput = { roomId?: unknown; arrivalAt?: unknown; departureAt?: unknown };
 
 const capacity = (room: Pick<CivilRoom, 'beds' | 'bedType'>) => room.beds * (room.bedType === 'double' ? 2 : 1);
@@ -64,7 +64,7 @@ export class CivilService implements OnApplicationBootstrap {
     return {
       venue: { name: venue?.name ?? '', address: venue?.address ?? '', notes: venue?.notes ?? '' },
       rooms: rooms
-        .map(({ id, building, name, floor, bedType, beds }) => ({ id, building, name, floor, bedType, beds }))
+        .map(({ id, building, name, floor, bedType, beds, bedding }) => ({ id, building, name, floor, bedType, beds, bedding }))
         .sort((a, b) => byName.compare(a.building, b.building) || byName.compare(a.name, b.name)),
       stays: stays.map(({ personId, roomId, arrivalAt, departureAt }) => ({ personId, roomId, arrivalAt, departureAt })),
       // Placement projection only: no email, notes or invitation tokens.
@@ -109,6 +109,7 @@ export class CivilService implements OnApplicationBootstrap {
       building: this.text(input.building, 'Bâtiment', { required: true }),
       name: this.text(input.name, 'Nom de la chambre', { required: true }),
       floor: this.text(input.floor, 'Étage'),
+      bedding: this.text(input.bedding, 'Couchage'),
       bedType: input.bedType as BedType,
       beds,
     };

@@ -5,7 +5,8 @@ import { BedType } from './types';
 import { GuestPerson } from '../shared/wedding-utils';
 
 export interface CivilVenue { name: string; address: string; notes: string }
-export interface CivilRoom { id: string; building: string; name: string; floor: string; bedType: BedType; beds: number }
+/** Capacity is beds × (2 for double); bedding is the free description shown to people ("1 lit double + 1 lit simple"). */
+export interface CivilRoom { id: string; building: string; name: string; floor: string; bedType: BedType; beds: number; bedding: string }
 export type CivilRoomInput = Omit<CivilRoom, 'id'>;
 /** Times are local wall-clock values at the venue: "YYYY-MM-DDTHH:mm". */
 export interface CivilStay { personId: string; roomId: string | null; arrivalAt: string | null; departureAt: string | null }

@@ -102,6 +102,7 @@
               <option value="single">Lit(s) simple(s)</option>
             </select>
             <input class="number-input" type="number" min="1" max="8" [(ngModel)]="roomForm.beds" aria-label="Nombre de lits" />
+            <input [(ngModel)]="roomForm.bedding" placeholder="Couchage, ex. 1 lit double + 1 lit simple" aria-label="Description du couchage" />
             <button class="btn primary small" type="button" [disabled]="saving()" (click)="addRoom()">Ajouter</button>
             <button class="btn secondary small" type="button" (click)="addingRoom = false">Annuler</button>
           </div>
@@ -141,8 +142,9 @@
                     <div class="room-title">
                       <strong [attr.title]="room.name">{{ room.name }}</strong>
                       <span class="room-count">
-                        @if (full) { Complète } @else { {{ freePlaces(room) }} place{{ freePlaces(room) > 1 ? 's' : '' }} libre{{ freePlaces(room) > 1 ? 's' : '' }} }
-                        · {{ bedLabel(room) }}@if (room.floor) { · {{ room.floor }} }
+                        @if (full) { Complète ({{ capacity(room) }} place{{ capacity(room) > 1 ? 's' : '' }}) } @else { {{ freePlaces(room) }} place{{ freePlaces(room) > 1 ? 's' : '' }} libre{{ freePlaces(room) > 1 ? 's' : '' }} sur {{ capacity(room) }} }
+                        @if (room.floor) { · {{ room.floor }} }
+                        <br />{{ bedLabel(room) }}
                       </span>
                     </div>
                     @if (managing() && !editing) {
@@ -161,6 +163,7 @@
                         <option value="single">Lit(s) simple(s)</option>
                       </select>
                       <input class="number-input" type="number" min="1" max="8" [(ngModel)]="editRoomForm.beds" aria-label="Nombre de lits" />
+            <input [(ngModel)]="editRoomForm.bedding" placeholder="Couchage, ex. 1 lit double + 1 lit simple" aria-label="Description du couchage" />
                       <button class="btn primary small" type="button" [disabled]="saving()" (click)="saveRoom(room)">OK</button>
                       <button class="btn secondary small" type="button" (click)="editingRoomId = null">Annuler</button>
                     </div>

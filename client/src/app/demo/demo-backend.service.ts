@@ -309,7 +309,7 @@ export class DemoBackendService {
     const beds = Number(input.beds);
     if (!building || !name) throw new DemoHttpError(400, 'Le bâtiment et le nom de la chambre sont obligatoires.');
     if (!Number.isInteger(beds) || beds < 1 || beds > 8 || !['single', 'double'].includes(input.bedType ?? '')) throw new DemoHttpError(400, 'Indiquez entre 1 et 8 lits, simples ou doubles.');
-    return { building, name, floor: `${input.floor ?? ''}`.trim(), bedType: input.bedType!, beds };
+    return { building, name, floor: `${input.floor ?? ''}`.trim(), bedType: input.bedType!, beds, bedding: `${input.bedding ?? ''}`.trim() };
   }
 
   private civil(method: string, rest: string[], body: unknown): CivilState {

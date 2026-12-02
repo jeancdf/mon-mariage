@@ -13,8 +13,8 @@ describe('Civil wedding page', () => {
   const state: CivilState = {
     venue: { name: 'Lieu', address: '1 rue du Test', notes: '' },
     rooms: [
-      { id: 'r1', building: 'Maison', name: 'Chambre 1', floor: '', bedType: 'double', beds: 1 },
-      { id: 'r2', building: 'Chalets', name: 'Chalet 1', floor: '', bedType: 'single', beds: 1 },
+      { id: 'r1', building: 'Maison', name: 'Chambre 1', floor: '', bedType: 'double', beds: 1, bedding: '' },
+      { id: 'r2', building: 'Chalets', name: 'Chalet 1', floor: '', bedType: 'single', beds: 1, bedding: 'Canapé-lit' },
     ],
     stays: [
       { personId: 'a', roomId: 'r1', arrivalAt: '2027-06-12T16:00', departureAt: '2027-06-14T11:00' },
@@ -44,6 +44,8 @@ describe('Civil wedding page', () => {
     expect(component.roomGuests(state.rooms[0])).toEqual(['a']);
     expect(component.withoutRoom().map(item => item.id)).toEqual(['c']);
     expect(component.totals()).toEqual({ capacity: 3, occupied: 2, expected: 2 });
+    expect(component.bedLabel(state.rooms[0])).toBe('1 lit double');
+    expect(component.bedLabel(state.rooms[1])).toBe('Canapé-lit');
   });
 
   it('lists arrivals and departures in time order, day by day', () => {

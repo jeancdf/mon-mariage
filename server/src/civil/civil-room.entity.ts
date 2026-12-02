@@ -21,4 +21,8 @@ export class CivilRoomEntity {
 
   @Column({ type: 'int', default: 1 })
   beds!: number;
+
+  /** Free description of the beds, e.g. "1 lit double + 1 lit simple". Capacity still comes from bedType × beds. */
+  @Column({ type: 'text', default: '' })
+  bedding!: string;
 }

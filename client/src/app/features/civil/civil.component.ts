@@ -13,7 +13,7 @@ import { GuestPerson } from '../../shared/wedding-utils';
 
 interface Movement { at: string; person: GuestPerson; kind: 'arrival' | 'departure'; room: string }
 
-const emptyRoom = (building = ''): CivilRoomInput => ({ building, name: '', floor: '', bedType: 'double', beds: 1 });
+const emptyRoom = (building = ''): CivilRoomInput => ({ building, name: '', floor: '', bedType: 'double', beds: 1, bedding: '' });
 const collator = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' });
 
 @Component({
@@ -149,6 +149,7 @@ export class CivilComponent {
   }
 
   bedLabel(room: CivilRoom): string {
+    if (room.bedding) return room.bedding;
     const kind = room.bedType === 'double' ? 'double' : 'simple';
     return `${room.beds} lit${room.beds > 1 ? 's' : ''} ${kind}${room.beds > 1 ? 's' : ''}`;
   }

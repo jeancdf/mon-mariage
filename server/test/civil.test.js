@@ -65,7 +65,11 @@ describe('civil wedding venue', () => {
     assert.deepEqual(locks, [GUEST_PLACEMENT_LOCK, GUEST_PLACEMENT_LOCK]);
     const state = await service.state();
     assert.equal(state.venue.name, 'La Tuilerie de Talouan');
-    assert.deepEqual(state.rooms.slice(0, 3).map(room => room.name), ['Chambre 1', 'Chambre 2', 'Chambre 3']);
+    assert.deepEqual(state.rooms.filter(room => room.building === 'Chalets').map(room => room.name),
+      ['Cerisier', 'Figuier', 'Four de tuilier', 'Mare aux fées']);
+    // The plan announces 31 beds in the two houses, sofa beds included.
+    const houses = state.rooms.filter(room => room.building !== 'Chalets');
+    assert.equal(houses.reduce((sum, room) => sum + room.beds * (room.bedType === 'double' ? 2 : 1), 0), 31);
   });
 
   it('never seeds over a venue the organisers already edited', async () => {
@@ -92,7 +96,7 @@ describe('civil wedding venue', () => {
 describe('civil rooms and stays', () => {
   async function withRoom(beds = 1, bedType = 'double') {
     const context = fixture();
-    const state = await context.service.createRoom({ building: 'Maison', name: 'Bleue', floor: '1er', bedType, beds });
+    const state = await context.service.createRoom({ building: 'Maison', name: 'Bleue', floor: '1er', bedType, beds, bedding: 'Lits jumeaux' });
     return { ...context, roomId: state.rooms[0].id };
   }
 
@@ -139,6 +143,7 @@ describe('civil rooms and stays', () => {
     await assert.rejects(service.updateRoom(roomId, { beds: 1 }), /Déplacez-en 1/);
     const state = await service.updateRoom(roomId, { name: 'Verte', beds: 1, bedType: 'double' });
     assert.equal(state.rooms[0].name, 'Verte');
+    assert.equal(state.rooms[0].bedding, 'Lits jumeaux');
   });
 
   it('validates room fields', async () => {
