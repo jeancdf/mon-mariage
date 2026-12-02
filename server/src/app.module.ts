@@ -15,6 +15,7 @@ import { AuthModule } from './auth/auth.module';
 import { EventConfigModule } from './event-config/event-config.module';
 import { FinalWeeksModule } from './final-weeks/final-weeks.module';
 import { PublicModule } from './public/public.module';
+import { McpModule } from './mcp/mcp.module';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { PublicModule } from './public/public.module';
     VendorsModule,
     DashboardModule,
     PlannerModule,
+    McpModule,
   ],
   controllers: [AppController],
   providers: [AppService],

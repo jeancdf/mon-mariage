@@ -14,5 +14,6 @@ import { FinalWeeksModule } from '../final-weeks/final-weeks.module';
   imports: [GuestsModule, HousingModule, SeatingModule, BudgetModule, TodosModule, VendorsModule, EventConfigModule, FinalWeeksModule],
   controllers: [DashboardController],
   providers: [DashboardService],
+  exports: [DashboardService],
 })
 export class DashboardModule {}
