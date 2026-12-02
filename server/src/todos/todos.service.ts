@@ -1,9 +1,32 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Task, TodoGroup } from '../planner/planner-state.entity';
+import { AssigneeId, Task, TodoGroup } from '../planner/planner-state.entity';
 import { TodoGroupEntity } from './todo-group.entity';
 import { TodoTaskEntity } from './todo-task.entity';
+
+export interface TodoItemInput {
+  groupTitle: string;
+  label: string;
+  assignee?: AssigneeId;
+  dueDate?: string;
+}
+
+export interface TodoItemsResult {
+  created: { id: string; groupId: string; groupTitle: string; label: string; assignee: AssigneeId; dueDate: string }[];
+  skipped: { index: number; groupTitle: string; label: string; reason: 'already_exists' | 'duplicate_in_batch' }[];
+  createdGroups: { id: string; title: string }[];
+}
+
+class DryRunRollback extends Error {
+  constructor(readonly result: TodoItemsResult) {
+    super('dry run');
+  }
+}
+
+/** Trim, lowercase, collapse spaces and strip accents: the identity used to dedupe titles and labels. */
+export const normalizeTodoText = (value: string): string =>
+  String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 @Injectable()
 export class TodosService {
@@ -65,6 +88,71 @@ export class TodosService {
     task.dueDate = String(input.dueDate ?? task.dueDate);
     await this.tasksRepository.save(task);
     return this.findAll();
+  }
+
+  async moveTask(id: string, groupId: string): Promise<TodoGroup[]> {
+    const task = await this.tasksRepository.findOne({ where: { id } });
+    if (!task) throw new NotFoundException('Todo task not found');
+    const group = await this.groupsRepository.findOne({ where: { id: groupId } });
+    if (!group) throw new NotFoundException('Todo group not found');
+    task.groupId = groupId;
+    await this.tasksRepository.save(task);
+    return this.findAll();
+  }
+
+  /**
+   * Adds tasks in one transaction, creating missing groups. Tasks whose normalized
+   * label already exists in the group (or earlier in the batch) are skipped.
+   * With dryRun the transaction is rolled back and the would-be result returned.
+   */
+  async addItems(items: TodoItemInput[], dryRun = false): Promise<TodoItemsResult> {
+    try {
+      return await this.groupsRepository.manager.transaction(async manager => {
+        const groupsRepository = manager.getRepository(TodoGroupEntity);
+        const tasksRepository = manager.getRepository(TodoTaskEntity);
+        const groups = await groupsRepository.find({ relations: { tasks: true } });
+        const byTitle = new Map<string, { id: string; title: string; labels: Set<string> }>();
+        for (const group of groups) {
+          const key = normalizeTodoText(group.title);
+          const known = byTitle.get(key) ?? { id: group.id, title: group.title, labels: new Set<string>() };
+          for (const task of group.tasks ?? []) known.labels.add(normalizeTodoText(task.label));
+          byTitle.set(key, known);
+        }
+        const result: TodoItemsResult = { created: [], skipped: [], createdGroups: [] };
+        for (const [index, item] of items.entries()) {
+          const title = String(item.groupTitle ?? '').trim();
+          const label = String(item.label ?? '').trim();
+          if (!title || !label) throw new BadRequestException(`Élément ${index + 1} : le titre du groupe et le libellé sont obligatoires.`);
+          let group = byTitle.get(normalizeTodoText(title));
+          if (!group) {
+            const saved = await groupsRepository.save(groupsRepository.create({ title }));
+            group = { id: saved.id, title, labels: new Set<string>() };
+            byTitle.set(normalizeTodoText(title), group);
+            result.createdGroups.push({ id: saved.id, title });
+          }
+          const labelKey = normalizeTodoText(label);
+          if (group.labels.has(labelKey)) {
+            const inBatch = result.created.some(task => task.groupId === group!.id && normalizeTodoText(task.label) === labelKey);
+            result.skipped.push({ index, groupTitle: group.title, label, reason: inBatch ? 'duplicate_in_batch' : 'already_exists' });
+            continue;
+          }
+          const saved = await tasksRepository.save(tasksRepository.create({
+            groupId: group.id,
+            label,
+            done: false,
+            assignee: item.assignee ?? 'marie',
+            dueDate: String(item.dueDate ?? ''),
+          }));
+          group.labels.add(labelKey);
+          result.created.push({ id: saved.id, groupId: group.id, groupTitle: group.title, label, assignee: saved.assignee, dueDate: saved.dueDate });
+        }
+        if (dryRun) throw new DryRunRollback(result);
+        return result;
+      });
+    } catch (error) {
+      if (error instanceof DryRunRollback) return error.result;
+      throw error;
+    }
   }
 
   async deleteTask(id: string): Promise<TodoGroup[]> {
