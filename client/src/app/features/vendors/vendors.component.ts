@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Vendor, VendorCategoryKey, VendorStatus } from '../../data/types';
 import {
@@ -21,14 +21,15 @@ import { AuthService } from '../../auth/auth.service';
 import { VendorStep, isFinal, localNow, stepDone, toggleStep, vendorDeadlines, vendorMoney } from './vendor-progress';
 
 type ContactLinkKind = 'phone' | 'email' | 'website' | 'instagram';
+type DrawerTab = 'suivi' | 'inclus' | 'contact';
 
 const categoryOrder = (key: VendorCategoryKey) => VENDOR_CATEGORIES.findIndex(category => category.key === key);
 const byCategoryThenName = (a: Vendor, b: Vendor) =>
   categoryOrder(a.category) - categoryOrder(b.category) || a.name.localeCompare(b.name, 'fr');
 
 /**
- * The final vendors, one card each with where things stand (contract, deposit, balance, money, next meeting),
- * then the categories still to choose and, folded away, the quotes that were not kept.
+ * The final vendors, one small card each (status, price, next deadline) whose details open in a side drawer,
+ * then, alongside, the deadlines, the categories still to choose and, folded away, the quotes that were not kept.
  */
 @Component({
   selector: 'app-vendors',
@@ -56,11 +57,22 @@ export class VendorsComponent {
     { key: 'deposit', label: 'Acompte', name: 'Acompte versé' },
     { key: 'balance', label: 'Solde', name: 'Solde payé' },
   ];
+  readonly drawerTabs: { key: DrawerTab; label: string }[] = [
+    { key: 'suivi', label: 'Suivi' },
+    { key: 'inclus', label: 'Inclus' },
+    { key: 'contact', label: 'Contact' },
+  ];
 
   readonly editing = signal<Vendor | null>(null);
   readonly addingFor = signal<VendorCategoryKey | null>(null);
   readonly vendorPendingDeletion = signal<Vendor | null>(null);
   readonly savingVendor = signal(false);
+  /** The vendor shown in the side drawer, read from the store so quick updates show at once. */
+  private readonly drawerId = signal<string | null>(null);
+  readonly drawerTab = signal<DrawerTab>('suivi');
+  readonly drawerVendor = computed(() => this.store.vendors().find(vendor => vendor.id === this.drawerId()) ?? null);
+  /** Where focus goes back when the drawer closes. */
+  private drawerOpener: HTMLElement | null = null;
   /** Vendors with a quick update being saved; updates are sent one after the other. */
   readonly savingIds = signal<readonly string[]>([]);
   private queue: Promise<void> = Promise.resolve();
@@ -90,6 +102,10 @@ export class VendorsComponent {
     .sort(byCategoryThenName));
 
   readonly deadlines = computed(() => vendorDeadlines(this.store.vendors(), this.now));
+
+  nextDeadline(vendor: Vendor) {
+    return this.deadlines().find(item => item.vendor.id === vendor.id);
+  }
 
   readonly summary = computed(() => {
     const amounts = this.finalVendors().map(vendorMoney);
@@ -129,7 +145,73 @@ export class VendorsComponent {
     return Boolean(at) && at >= this.now.slice(0, at.length);
   }
 
-  // ── Quick updates from the cards ─────────────────────────────────
+  // ── Detail drawer ────────────────────────────────────────────────
+  openDrawer(vendor: Vendor, tab: DrawerTab): void {
+    this.drawerOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    this.drawerTab.set(tab);
+    this.drawerId.set(vendor.id);
+  }
+
+  @HostListener('document:keydown.escape')
+  closeDrawer(restoreFocus = true): void {
+    if (!this.drawerId()) return;
+    this.drawerId.set(null);
+    if (restoreFocus) this.drawerOpener?.focus();
+    this.drawerOpener = null;
+  }
+
+  editFromDrawer(vendor: Vendor): void {
+    this.closeDrawer(false);
+    this.startEditing(vendor);
+  }
+
+  /** Arrow keys move between the drawer tabs, as in a tab list. */
+  moveTab(event: Event, step: number): void {
+    const index = this.drawerTabs.findIndex(tab => tab.key === this.drawerTab());
+    const next = this.drawerTabs[(index + step + this.drawerTabs.length) % this.drawerTabs.length];
+    this.drawerTab.set(next.key);
+    const tabs = (event.target as HTMLElement).parentElement?.querySelectorAll<HTMLElement>('[role="tab"]');
+    tabs?.[this.drawerTabs.indexOf(next)]?.focus();
+  }
+
+  /** Tab and Shift+Tab cycle inside the open drawer. */
+  keepFocusIn(event: Event, drawer: HTMLElement): void {
+    const focusable = [...drawer.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex="0"]')]
+      .filter(element => element.tabIndex >= 0);
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const backwards = (event as KeyboardEvent).shiftKey;
+    if (backwards && document.activeElement === first) {
+      event.preventDefault();
+      last?.focus();
+    } else if (!backwards && document.activeElement === last) {
+      event.preventDefault();
+      first?.focus();
+    }
+  }
+
+  /** What the category details say: the options included, then the other details filled in. */
+  inclusions(vendor: Vendor): { included: string[]; facts: { label: string; value: string }[] } {
+    const included: string[] = [];
+    const facts: { label: string; value: string }[] = [];
+    for (const field of this.fieldsFor(vendor.category)) {
+      const value = vendor.details?.[field.key];
+      if (field.type === 'boolean') {
+        if (value === true) included.push(field.label);
+        continue;
+      }
+      if (value === undefined || value === null || value === '' || value === 0) continue;
+      const text = field.type === 'select' ? field.options?.find(option => option.value === value)?.label ?? String(value)
+        : field.type === 'date' ? fmtDate(String(value))
+        : field.type === 'datetime' ? this.dayTimeLabel(String(value))
+        : field.type === 'number' ? Number(value).toLocaleString('fr-FR')
+        : String(value);
+      facts.push({ label: field.label, value: text });
+    }
+    return { included, facts };
+  }
+
+  // ── Quick updates from the drawer and the lists ──────────────────
   async toggle(vendor: Vendor, step: VendorStep): Promise<void> {
     await this.persist(toggleStep(vendor, step), 'Impossible de mettre à jour le suivi.');
   }

@@ -59,6 +59,30 @@ describe('Vendors page', () => {
     expect(component.savingIds()).toEqual([]);
   });
 
+  it('opens a vendor in the drawer, follows its quick updates and closes', async () => {
+    const caterer = store.vendors().find(item => item.id === 'Traiteur retenu')!;
+    component.openDrawer(caterer, 'inclus');
+    expect(component.drawerVendor()?.id).toBe('Traiteur retenu');
+    expect(component.drawerTab()).toBe('inclus');
+
+    await component.toggle(caterer, 'balance');
+    expect(component.drawerVendor()?.status).toBe('solde-paye');
+
+    component.closeDrawer();
+    expect(component.drawerVendor()).toBeNull();
+  });
+
+  it('lists what is included, skipping empty details', () => {
+    const caterer = vendor('Traiteur', { details: { cocktailIncluded: true, brunchIncluded: false, cuisineStyle: 'Provençale', pricePerGuest: 1200, minGuests: 0 } });
+    expect(component.inclusions(caterer)).toEqual({
+      included: ['Cocktail inclus'],
+      facts: [
+        { label: 'Style de cuisine', value: 'Provençale' },
+        { label: 'Prix par invité (€)', value: (1200).toLocaleString('fr-FR') },
+      ],
+    });
+  });
+
   it('labels meetings by day and time', () => {
     expect(component.dayTimeLabel('2027-04-24T14:30')).toBe('samedi 24 avril à 14 h 30');
     expect(component.dayTimeLabel('2027-04-24')).toBe('samedi 24 avril');
