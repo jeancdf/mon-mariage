@@ -7,7 +7,7 @@ import {
 import {
   Budget, BudgetCategory, BudgetItem, BudgetPayment, BudgetSharing, Guest, House, Room, Table, Task, TodoGroup, Vendor,
 } from '../data/types';
-import { allGuestPeople, emptyGuest, guestPeople } from '../shared/wedding-utils';
+import { allGuestPeople, civilPeople, emptyGuest, guestPeople } from '../shared/wedding-utils';
 import { DemoDataset, DemoPresence, createDemoDataset } from './demo-data';
 import { HousingCalendar } from '../data/housing-api.service';
 import { CivilAmbiance, CivilRoom, CivilState, CivilStay, MAX_ROOM_PHOTOS } from '../data/civil-api.service';
@@ -189,7 +189,8 @@ export class DemoBackendService {
     const active = new Set(allGuestPeople(this.data.guests).filter(person => person.rsvp !== 'declined').map(person => person.id));
     this.nightAssignments = this.nightAssignments.filter(item => active.has(item.guestId));
     for (const id of Object.keys(this.housingStays)) if (!valid.has(id)) delete this.housingStays[id];
-    this.data.civil.stays = this.data.civil.stays.filter(stay => valid.has(stay.personId));
+    const civilIds = new Set(this.data.guests.flatMap(civilPeople).map(person => person.id));
+    this.data.civil.stays = this.data.civil.stays.filter(stay => civilIds.has(stay.personId));
     this.data.houses = this.data.houses.map(house => ({
       ...house,
       rooms: house.rooms.map(room => ({ ...room, guestIds: room.guestIds.filter(id => active.has(id)) })),
@@ -324,7 +325,7 @@ export class DemoBackendService {
 
   // ── Civil wedding ─────────────────────────────────────────────────
   private civilState(): CivilState {
-    return { ...structuredClone(this.data.civil), people: allGuestPeople(this.data.guests) };
+    return { ...structuredClone(this.data.civil), people: this.data.guests.flatMap(civilPeople) };
   }
 
   private civilRoomValues(input: Partial<CivilRoom>): Omit<CivilRoom, 'id' | 'photos'> {
@@ -393,7 +394,7 @@ export class DemoBackendService {
     }
     if (method === 'PUT' && rest[0] === 'stays' && rest.length === 2) {
       const personId = rest[1];
-      this.find(allGuestPeople(this.data.guests), personId, 'Personne introuvable.');
+      this.find(this.data.guests.flatMap(civilPeople), personId, 'Personne introuvable.');
       const patch = (body ?? {}) as Partial<CivilStay>;
       const stay: CivilStay = { ...(civil.stays.find(item => item.personId === personId) ?? { personId, roomId: null, arrivalAt: null, departureAt: null }) };
       const time = (value: unknown): string | null => {

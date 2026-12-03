@@ -15,6 +15,7 @@ export interface Kid {
   name: string;
   age: number | string;
   rsvp?: Rsvp;
+  civilRsvp?: Rsvp;
 }
 
 @Entity({ name: 'guests' })
@@ -51,6 +52,20 @@ export class GuestEntity {
 
   @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
   kids!: Kid[];
+
+  /** Religious wedding (July). The rsvp, plusOneRsvp and kid rsvp fields hold its answers. */
+  @Column({ type: 'boolean', default: true })
+  invitedReligious!: boolean;
+
+  /** Civil wedding (April), with its own answers. */
+  @Column({ type: 'boolean', default: false })
+  invitedCivil!: boolean;
+
+  @Column({ type: 'text', default: 'pending' })
+  civilRsvp!: Rsvp;
+
+  @Column({ type: 'text', default: 'pending' })
+  civilPlusOneRsvp!: Rsvp;
 
   @Column({ type: 'text', default: '' })
   dietary!: string;

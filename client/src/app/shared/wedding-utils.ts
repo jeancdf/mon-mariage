@@ -1,4 +1,4 @@
-import { AssigneeId, EventKey, Guest, GuestCategory, OrganizationRole, Rsvp, ThemeKey } from '../data/types';
+import { AssigneeId, EventKey, Guest, GuestCategory, Kid, OrganizationRole, Rsvp, ThemeKey } from '../data/types';
 import { CATS, EVENT_LABELS, RSVP_LABELS } from '../data/seed';
 import type { SectionKey } from '../auth/auth.types';
 
@@ -122,13 +122,13 @@ export interface GuestPerson {
 
 export const plusOneGuestId = (guestId: string): string => `${guestId}__plus_one`;
 
-export const guestPeople = (guest: Guest): GuestPerson[] => {
+const householdPeople = (guest: Guest, rsvp: Rsvp, plusOneRsvp: Rsvp, kidRsvp: (kid: Kid) => Rsvp): GuestPerson[] => {
   const people: GuestPerson[] = [{
     id: guest.id,
     firstName: guest.firstName,
     lastName: guest.lastName,
     category: guest.category,
-    rsvp: guest.rsvp,
+    rsvp,
     isPlusOne: false,
     isKid: false,
     parentGuestId: guest.id,
@@ -142,7 +142,7 @@ export const guestPeople = (guest: Guest): GuestPerson[] => {
       firstName,
       lastName: lastNameParts.join(' '),
       category: guest.category,
-      rsvp: guest.plusOneRsvp ?? guest.rsvp,
+      rsvp: plusOneRsvp,
       isPlusOne: true,
       isKid: false,
       parentGuestId: guest.id,
@@ -158,7 +158,7 @@ export const guestPeople = (guest: Guest): GuestPerson[] => {
       firstName,
       lastName: guest.lastName,
       category: 'enfants',
-      rsvp: kid.rsvp ?? guest.rsvp,
+      rsvp: kidRsvp(kid),
       isPlusOne: false,
       isKid: true,
       parentGuestId: guest.id,
@@ -167,6 +167,19 @@ export const guestPeople = (guest: Guest): GuestPerson[] => {
   }
 
   return people;
+};
+
+/** People invited to the religious wedding (July): seating, housing, budget and counts use this list. */
+export const guestPeople = (guest: Guest): GuestPerson[] =>
+  guest.invitedReligious === false
+    ? []
+    : householdPeople(guest, guest.rsvp, guest.plusOneRsvp ?? guest.rsvp, kid => kid.rsvp ?? guest.rsvp);
+
+/** People invited to the civil wedding (April), with their civil answers. */
+export const civilPeople = (guest: Guest): GuestPerson[] => {
+  if (!guest.invitedCivil) return [];
+  const rsvp = guest.civilRsvp ?? 'pending';
+  return householdPeople(guest, rsvp, guest.civilPlusOneRsvp ?? rsvp, kid => kid.civilRsvp ?? rsvp);
 };
 
 export const allGuestPeople = (guests: Guest[]): GuestPerson[] =>
@@ -200,6 +213,10 @@ export const emptyGuest = (): Guest => ({
   plusOneName: '',
   plusOneRsvp: 'pending',
   kids: [],
+  invitedReligious: true,
+  invitedCivil: false,
+  civilRsvp: 'pending',
+  civilPlusOneRsvp: 'pending',
   dietary: '',
   events: ['ceremony', 'dinner'],
   transport: '',

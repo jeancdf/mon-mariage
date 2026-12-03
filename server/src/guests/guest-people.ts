@@ -1,17 +1,35 @@
-import { GuestEntity, Rsvp } from './guest.entity';
+import { GuestEntity, Kid, Rsvp } from './guest.entity';
 
-/** A household is expanded identically for counts, room occupants and cleanup. */
-export function guestPeople(guest: Pick<GuestEntity, 'id' | 'firstName' | 'lastName' | 'category' | 'rsvp' | 'hasPlusOne' | 'plusOneName' | 'plusOneRsvp' | 'kids' | 'needsHousing'>) {
+type Household = Pick<GuestEntity, 'id' | 'firstName' | 'lastName' | 'category' | 'rsvp' | 'hasPlusOne' | 'plusOneName' | 'plusOneRsvp' | 'kids' | 'needsHousing'>
+  & Partial<Pick<GuestEntity, 'invitedReligious' | 'invitedCivil' | 'civilRsvp' | 'civilPlusOneRsvp'>>;
+
+function people(guest: Household, rsvp: Rsvp, plusOneRsvp: Rsvp, kidRsvp: (kid: Kid) => Rsvp) {
   const person = (id: string, firstName: string, lastName: string, rsvp: Rsvp, isPlusOne = false, isKid = false) => ({
     id, firstName, lastName, rsvp, isPlusOne, isKid, parentGuestId: guest.id,
     category: isKid ? 'enfants' as const : guest.category,
     needsHousing: Boolean(guest.needsHousing),
   });
   return [
-    person(guest.id, guest.firstName, guest.lastName, guest.rsvp),
-    ...(guest.hasPlusOne ? [person(`${guest.id}__plus_one`, guest.plusOneName || `+1 ${guest.firstName}`, '', guest.plusOneRsvp ?? guest.rsvp, true)] : []),
-    ...(guest.kids ?? []).filter(kid => kid.name.trim()).map(kid => person(kid.id, kid.name, guest.lastName, kid.rsvp ?? guest.rsvp, false, true)),
+    person(guest.id, guest.firstName, guest.lastName, rsvp),
+    ...(guest.hasPlusOne ? [person(`${guest.id}__plus_one`, guest.plusOneName || `+1 ${guest.firstName}`, '', plusOneRsvp, true)] : []),
+    ...(guest.kids ?? []).filter(kid => kid.name.trim()).map(kid => person(kid.id, kid.name, guest.lastName, kidRsvp(kid), false, true)),
   ];
+}
+
+/**
+ * People of a household invited to the religious wedding (July), expanded identically for
+ * counts, room occupants and cleanup. Seating, housing, budget and dashboard use this list.
+ */
+export function guestPeople(guest: Household) {
+  if (guest.invitedReligious === false) return [];
+  return people(guest, guest.rsvp, guest.plusOneRsvp ?? guest.rsvp, kid => kid.rsvp ?? guest.rsvp);
+}
+
+/** People of a household invited to the civil wedding (April), with their civil answers. */
+export function civilPeople(guest: Household) {
+  if (!guest.invitedCivil) return [];
+  const rsvp = guest.civilRsvp ?? 'pending';
+  return people(guest, rsvp, guest.civilPlusOneRsvp ?? rsvp, kid => kid.civilRsvp ?? rsvp);
 }
 
 // One wedding, small write volume: serialize person/placement changes across instances.

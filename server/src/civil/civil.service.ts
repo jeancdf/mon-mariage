@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
 import { BedType } from '../planner/planner-state.entity';
 import { GuestEntity } from '../guests/guest.entity';
-import { guestPeople, GUEST_PLACEMENT_LOCK } from '../guests/guest-people';
+import { civilPeople, GUEST_PLACEMENT_LOCK } from '../guests/guest-people';
 import { CIVIL_AMBIANCES, CivilAmbiance, CivilRoomEntity } from './civil-room.entity';
 import { CivilRoomPhotoEntity } from './civil-room-photo.entity';
 import { CivilStayEntity } from './civil-stay.entity';
@@ -21,7 +21,7 @@ export interface CivilState {
   venue: CivilVenue;
   rooms: CivilRoom[];
   stays: CivilStay[];
-  people: ReturnType<typeof guestPeople>;
+  people: ReturnType<typeof civilPeople>;
 }
 type RoomInput = { building?: unknown; name?: unknown; floor?: unknown; bedType?: unknown; beds?: unknown; bedding?: unknown; ambiance?: unknown };
 type StayInput = { roomId?: unknown; arrivalAt?: unknown; departureAt?: unknown };
@@ -59,6 +59,7 @@ export class CivilService implements OnApplicationBootstrap {
    */
   async onApplicationBootstrap(): Promise<void> {
     await this.transaction(async manager => {
+      await this.inviteHouseholdsWithCivilStays(manager);
       const venues = manager.getRepository(CivilVenueEntity);
       const rooms = manager.getRepository(CivilRoomEntity);
       if (!(await venues.count())) {
@@ -72,6 +73,21 @@ export class CivilService implements OnApplicationBootstrap {
         await rooms.update({ id: room.id }, { ambiance: seed?.ambiance ?? '' });
       }
     });
+  }
+
+  /**
+   * The civil page used to list every guest. Households that already have someone placed
+   * there are invited to the civil wedding, so the split into two lists loses nothing.
+   * Un-inviting a household deletes its civil stays, so this never re-invites anyone.
+   */
+  private async inviteHouseholdsWithCivilStays(manager: EntityManager): Promise<void> {
+    const placed = new Set((await manager.getRepository(CivilStayEntity).find({ select: { personId: true } })).map(stay => stay.personId));
+    if (!placed.size) return;
+    const guests = manager.getRepository(GuestEntity);
+    for (const guest of await guests.find({ where: { invitedCivil: false } })) {
+      const ids = [guest.id, `${guest.id}__plus_one`, ...(guest.kids ?? []).map(kid => kid.id)];
+      if (ids.some(id => placed.has(id))) await guests.update({ id: guest.id }, { invitedCivil: true });
+    }
   }
 
   private transaction<T>(work: (manager: EntityManager) => Promise<T>): Promise<T> {
@@ -104,7 +120,7 @@ export class CivilService implements OnApplicationBootstrap {
         .sort((a, b) => byName.compare(a.building, b.building) || byName.compare(a.name, b.name)),
       stays: stays.map(({ personId, roomId, arrivalAt, departureAt }) => ({ personId, roomId, arrivalAt, departureAt })),
       // Placement projection only: no email, notes or invitation tokens.
-      people: guests.flatMap(guestPeople),
+      people: guests.flatMap(civilPeople),
     };
   }
 
@@ -261,7 +277,7 @@ export class CivilService implements OnApplicationBootstrap {
   async saveStay(personId: string, input: StayInput): Promise<CivilState> {
     const body = input ?? {};
     return this.transaction(async manager => {
-      const person = (await manager.getRepository(GuestEntity).find()).flatMap(guestPeople).find(item => item.id === personId);
+      const person = (await manager.getRepository(GuestEntity).find()).flatMap(civilPeople).find(item => item.id === personId);
       if (!person) throw new NotFoundException('Personne introuvable.');
       const stays = manager.getRepository(CivilStayEntity);
       const stay = await stays.findOne({ where: { personId } })

@@ -136,4 +136,31 @@ describe('Guest import rendering', () => {
     await fixture.componentInstance.confirmDeleteGuest();
     expect(fixture.componentInstance.importPreview?.[0].targetId).toBe('new');
   });
+
+  it('shows one list per wedding and invites a household to the other one', async () => {
+    const both = { ...emptyGuest(), id: 'both', firstName: 'Léa', invitedCivil: true, civilRsvp: 'confirmed' as const, rsvp: 'pending' as const };
+    const civilOnly = { ...emptyGuest(), id: 'civil', firstName: 'Jeanne', invitedCivil: true, invitedReligious: false };
+    const religiousOnly = { ...emptyGuest(), id: 'relig', firstName: 'Hugo' };
+    const fixture = TestBed.createComponent(GuestsComponent);
+    const page = fixture.componentInstance;
+    page.store.replaceGuests([both, civilOnly, religiousOnly]);
+    fixture.detectChanges();
+    const names = () => page.filteredGuests().map(guest => guest.firstName);
+
+    expect(names().sort()).toEqual(['Hugo', 'Léa']);
+    page.showWedding('civil');
+    expect(names().sort()).toEqual(['Jeanne', 'Léa']);
+    page.rsvpFilter.set('confirmed');
+    expect(names()).toEqual(['Léa']);
+    page.rsvpFilter.set('all');
+    page.showWedding('tous');
+    page.overlap.set('only');
+    expect(names().sort()).toEqual(['Hugo', 'Jeanne']);
+    expect(page.weddingCards().map(card => card.people)).toEqual([2, 2, 3]);
+
+    guestApi.updateGuest.mockResolvedValue({ ...religiousOnly, invitedCivil: true });
+    await page.invite(religiousOnly, 'civil');
+    expect(guestApi.updateGuest).toHaveBeenCalledWith({ id: 'relig', invitedCivil: true });
+    expect(page.store.guests().find(guest => guest.id === 'relig')?.invitedCivil).toBe(true);
+  });
 });

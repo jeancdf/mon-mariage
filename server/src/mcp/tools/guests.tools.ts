@@ -33,12 +33,17 @@ const guestFields = {
   needs_housing: z.boolean(),
   notes: zText(2000),
   organization_role: roleEnum,
+  invited_religious: z.boolean(),
+  invited_civil: z.boolean(),
+  civil_rsvp: rsvpEnum,
+  civil_plus_one_rsvp: rsvpEnum,
 };
 
 const FIELD_MAP: Record<string, string> = {
   first_name: 'firstName', last_name: 'lastName', email: 'email', category: 'category', rsvp: 'rsvp',
   has_plus_one: 'hasPlusOne', plus_one_name: 'plusOneName', plus_one_rsvp: 'plusOneRsvp', dietary: 'dietary',
   events: 'events', transport: 'transport', needs_housing: 'needsHousing', notes: 'notes', organization_role: 'organizationRole',
+  invited_religious: 'invitedReligious', invited_civil: 'invitedCivil', civil_rsvp: 'civilRsvp', civil_plus_one_rsvp: 'civilPlusOneRsvp',
 };
 
 const ACCOUNT_ROLES = ['parent', 'sibling', 'witness'];
@@ -59,7 +64,11 @@ const summary = (guest: GuestEntity) => ({
   has_plus_one: guest.hasPlusOne,
   plus_one_name: guest.plusOneName,
   plus_one_rsvp: guest.hasPlusOne ? guest.plusOneRsvp : null,
-  kids: (guest.kids ?? []).map(kid => ({ id: kid.id, name: kid.name, age: kid.age, rsvp: kid.rsvp ?? 'pending' })),
+  kids: (guest.kids ?? []).map(kid => ({ id: kid.id, name: kid.name, age: kid.age, rsvp: kid.rsvp ?? 'pending', civil_rsvp: kid.civilRsvp ?? 'pending' })),
+  invited_religious: guest.invitedReligious !== false,
+  invited_civil: Boolean(guest.invitedCivil),
+  civil_rsvp: guest.invitedCivil ? guest.civilRsvp : null,
+  civil_plus_one_rsvp: guest.invitedCivil && guest.hasPlusOne ? guest.civilPlusOneRsvp : null,
   dietary: guest.dietary,
   events: guest.events,
   transport: guest.transport,
@@ -72,6 +81,8 @@ const listItem = (guest: GuestEntity) => ({
   id: guest.id,
   name: fullName(guest),
   category: guest.category,
+  invited_religious: guest.invitedReligious !== false,
+  invited_civil: Boolean(guest.invitedCivil),
   people: guestPeople(guest).map(person => ({ id: person.id, name: `${person.firstName} ${person.lastName}`.trim(), rsvp: person.rsvp })),
   events: guest.events,
   needs_housing: guest.needsHousing,
@@ -340,7 +351,7 @@ export const guestsTools = (deps: McpToolDeps): McpToolDefinition[] => {
     {
       name: 'guests_update',
       title: 'Modifier un foyer',
-      description: "Modifie les champs d'un foyer (patch partiel). Les enfants se gèrent avec guests_add_kid / guests_remove_kid et le RSVP d'une personne avec guests_set_rsvp. Un RSVP décliné libère les chambres et places à table de la personne (séjour et présence conservés) ; retirer le +1 supprime ses placements, séjour et présence : tout est détaillé dans effects.",
+      description: "Modifie les champs d'un foyer (patch partiel). Les enfants se gèrent avec guests_add_kid / guests_remove_kid et le RSVP d'une personne avec guests_set_rsvp. Deux mariages : rsvp, plus_one_rsvp et les RSVP enfants sont ceux du religieux (juillet, invited_religious) ; civil_rsvp et civil_plus_one_rsvp ceux du civil (avril, invited_civil). Retirer invited_religious libère chambres et places à table ; retirer invited_civil supprime les séjours du mariage civil. Un RSVP décliné libère les chambres et places à table de la personne (séjour et présence conservés) ; retirer le +1 supprime ses placements, séjour et présence : tout est détaillé dans effects.",
       toolset: 'guests', mode: 'W', idempotent: true,
       access: [{ section: 'guests', level: 'edit' }],
       input: z.object({

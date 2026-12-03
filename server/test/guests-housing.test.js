@@ -3,7 +3,7 @@ const { describe, it } = require('node:test');
 const { randomUUID } = require('node:crypto');
 const { GuestsService } = require('../dist/guests/guests.service');
 const { GuestsController } = require('../dist/guests/guests.controller');
-const { guestPeople, GUEST_PLACEMENT_LOCK } = require('../dist/guests/guest-people');
+const { civilPeople, guestPeople, GUEST_PLACEMENT_LOCK } = require('../dist/guests/guest-people');
 const { HousingService } = require('../dist/housing/housing.service');
 const { GuestEntity } = require('../dist/guests/guest.entity');
 const { RoomGuestEntity } = require('../dist/housing/room-guest.entity');
@@ -99,6 +99,21 @@ describe('guest identity and safe imports', () => {
     await f.guests.update('g', { kids: [] });
     for (const entity of [RoomGuestEntity, TableGuestEntity, PresenceEntity, HousingStayEntity, CivilStayEntity]) assert.equal(f.rows(entity).length, 0);
     assert.equal(f.rows(GuestEntity)[0].inviteToken, 'long-token-for-g');
+  });
+  it('keeps a civil-only household out of the religious lists and frees its placements', async () => {
+    const f = fixture();
+    f.rows(RoomGuestEntity).push({ id: 'r', guestId: 'g', roomId: 'prep', night: '2027-07-10' });
+    f.rows(TableGuestEntity).push({ id: 't', guestId: 'g' });
+    f.rows(CivilStayEntity).push({ personId: 'other', roomId: null, arrivalAt: '2027-04-10T15:00', departureAt: null });
+    const saved = await f.guests.update('g', { invitedReligious: false, invitedCivil: true, civilRsvp: 'confirmed' });
+    assert.deepEqual(guestPeople(saved), []);
+    assert.deepEqual(civilPeople(saved).map(person => person.rsvp), ['confirmed']);
+    assert.equal(f.rows(RoomGuestEntity).length, 0);
+    assert.equal(f.rows(TableGuestEntity).length, 0);
+    await f.guests.update('other', { notes: 'x' });
+    assert.equal(f.rows(CivilStayEntity).length, 0, 'not invited to the civil wedding: civil stay removed');
+    await assert.rejects(f.guests.update('g', { invitedCivil: 'yes' }), /oui\/non/);
+    await assert.rejects(f.guests.update('g', { civilRsvp: 'maybe' }), /RSVP/);
   });
   it('rolls back a guest mutation when account synchronization fails', async () => {
     const f = fixture();

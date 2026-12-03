@@ -292,8 +292,8 @@ describe('M26 & M22 & M30 & Mineurs #12-#18', () => {
       }),
       transaction: async work => work(manager),
     };
-    rows(GuestEntity).push({ id: 'g1', firstName: 'A', lastName: 'B', hasPlusOne: false, kids: [] });
-    rows(GuestEntity).push({ id: 'g2', firstName: 'C', lastName: 'D', hasPlusOne: false, kids: [] });
+    rows(GuestEntity).push({ id: 'g1', firstName: 'A', lastName: 'B', hasPlusOne: false, kids: [], invitedCivil: true });
+    rows(GuestEntity).push({ id: 'g2', firstName: 'C', lastName: 'D', hasPlusOne: false, kids: [], invitedCivil: true });
     const service = new CivilService(manager.getRepository(CivilVenueEntity));
     const { rooms } = await service.createRoom({ building: 'M', name: 'R', bedType: 'double', beds: 1 });
     const roomId = rooms[0].id;

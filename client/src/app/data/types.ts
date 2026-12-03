@@ -11,6 +11,8 @@ export interface Kid {
   name: string;
   age: number | string;
   rsvp?: Rsvp;
+  /** Answer to the civil wedding (April). */
+  civilRsvp?: Rsvp;
 }
 
 export interface Guest {
@@ -25,6 +27,12 @@ export interface Guest {
   plusOneName: string;
   plusOneRsvp?: Rsvp;
   kids: Kid[];
+  /** Religious wedding (July): rsvp, plusOneRsvp and the kids' rsvp are its answers. Missing means invited. */
+  invitedReligious?: boolean;
+  /** Civil wedding (April), with its own answers. */
+  invitedCivil?: boolean;
+  civilRsvp?: Rsvp;
+  civilPlusOneRsvp?: Rsvp;
   dietary: string;
   events: EventKey[];
   transport: string;

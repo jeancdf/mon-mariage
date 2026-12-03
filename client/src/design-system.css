@@ -649,6 +649,92 @@ textarea::placeholder {
   font-size: 12px;
 }
 
+/* Civil (April) and religious (July) lists: one card per list above the table. */
+.wedding-switch {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.wedding-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 44px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.wedding-card strong { font-size: 15px; font-weight: 600; }
+.wedding-card span { font-size: 13px; }
+.wedding-card b { font-weight: 600; }
+.wedding-card small { color: var(--muted); font-size: 12px; }
+.wedding-card:hover { border-color: var(--text); }
+.wedding-card.active { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+
+.guests-table th.wedding-focus .sort-header { color: var(--text); font-weight: 600; }
+
+.guest-col-wedding small { display: block; }
+
+.invite-chip {
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px dashed var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.invite-chip:hover:not(:disabled) { border-style: solid; color: var(--text); }
+
+/* Household dialog: one invitation card per wedding. */
+.invitation-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.invitation-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.invitation-card.off { background: var(--surface-alt); }
+.invitation-card small { color: var(--muted); }
+
+.invitation-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.invitation-toggle input { width: 18px; height: 18px; accent-color: var(--text); }
+
+.invitation-person {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+}
+
 /* On phones each guest becomes a card: name and RSVP on top, category and
    actions below, children underneath. Events and transport stay in the
    edit dialog. */
@@ -666,7 +752,8 @@ textarea::placeholder {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      'name rsvp'
+      'name name'
+      'civil relig'
       'cat actions'
       'kids kids';
     gap: 6px 10px;
@@ -681,12 +768,21 @@ textarea::placeholder {
 
   .guests-table tbody td:nth-child(1) { grid-area: name; }
   .guests-table tbody td:nth-child(2) { grid-area: cat; align-self: center; }
-  .guests-table tbody td:nth-child(3) { grid-area: rsvp; }
-  .guests-table tbody td:nth-child(4) { grid-area: kids; }
-  .guests-table tbody td:nth-child(7) { grid-area: actions; }
+  .guests-table tbody td:nth-child(3) { grid-area: civil; }
+  .guests-table tbody td:nth-child(4) { grid-area: relig; }
+  .guests-table tbody td.guest-col-kids { grid-area: kids; }
+  .guests-table tbody td.guest-col-actions { grid-area: actions; }
 
-  .guests-table tbody td:nth-child(4):empty,
-  .guests-table tbody td:nth-child(4):has(> .empty:only-child) {
+  /* The column headers are hidden: each list cell names its wedding. */
+  .guests-table tbody td.guest-col-wedding::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .guests-table tbody td.guest-col-kids:empty,
+  .guests-table tbody td.guest-col-kids:has(> .empty:only-child) {
     display: none;
   }
 

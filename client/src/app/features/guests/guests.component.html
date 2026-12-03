@@ -2,7 +2,7 @@
   <header class="page-header split">
     <div>
       <h1>Liste des invités</h1>
-      <p>{{ store.guests().length }} foyers · {{ store.guestCount() }} personnes · {{ store.confirmedCount() }} confirmées · {{ store.pendingCount() }} en attente</p>
+      <p>Un seul carnet de contacts. Chaque foyer est invité au mariage civil, au religieux, ou aux deux, avec des réponses séparées.</p>
     </div>
     <div class="row-actions">
       @if (auth.can('guests', 'edit')) {
@@ -72,6 +72,16 @@
     </section>
   }
 
+  <div class="wedding-switch" role="tablist" aria-label="Liste affichée">
+    @for (card of weddingCards(); track card.key) {
+      <button class="wedding-card" type="button" role="tab" [class.active]="card.active" [attr.aria-selected]="card.active" (click)="showWedding(card.key)">
+        <strong>{{ card.name }}</strong>
+        <span><b>{{ card.people }} personne{{ card.people > 1 ? 's' : '' }}</b> · {{ card.households }} foyer{{ card.households > 1 ? 's' : '' }}</span>
+        <small>{{ card.detail }}</small>
+      </button>
+    }
+  </div>
+
   <div class="filters">
     <input class="search-input" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Rechercher un invité" />
     <div class="chip-row">
@@ -85,6 +95,11 @@
       <button class="chip" type="button" [class.active]="rsvpFilter() === 'confirmed'" (click)="rsvpFilter.set('confirmed')">Confirmés</button>
       <button class="chip" type="button" [class.active]="rsvpFilter() === 'pending'" (click)="rsvpFilter.set('pending')">En attente</button>
       <button class="chip" type="button" [class.active]="rsvpFilter() === 'declined'" (click)="rsvpFilter.set('declined')">Déclinés</button>
+    </div>
+    <div class="chip-row" role="radiogroup" aria-label="Filtrer selon les deux mariages">
+      @for (option of overlapOptions(); track option.value) {
+        <button class="chip" type="button" role="radio" [attr.aria-checked]="overlap() === option.value" [class.active]="overlap() === option.value" (click)="overlap.set(option.value)">{{ option.label }}</button>
+      }
     </div>
     @if (filtersActive()) {
       <span class="filter-results">{{ filteredGuests().length }} résultat{{ filteredGuests().length > 1 ? 's' : '' }}</span>
@@ -105,9 +120,14 @@
               Catégorie <span>{{ sortLabel('category') }}</span>
             </button>
           </th>
-          <th>
+          <th [class.wedding-focus]="wedding() === 'civil'">
+            <button class="sort-header" type="button" (click)="setSort('civilRsvp')">
+              Mariage civil <span>{{ sortLabel('civilRsvp') }}</span>
+            </button>
+          </th>
+          <th [class.wedding-focus]="wedding() === 'religieux'">
             <button class="sort-header" type="button" (click)="setSort('rsvp')">
-              RSVP <span>{{ sortLabel('rsvp') }}</span>
+              Mariage religieux <span>{{ sortLabel('rsvp') }}</span>
             </button>
           </th>
           <th>Enfants</th>
@@ -132,26 +152,34 @@
               }
             </td>
             <td><app-badge [category]="guest.category">{{ cats[guest.category].short }}</app-badge></td>
-            <td>
-              <select
-                #rsvpSelect
-                class="rsvp-select"
-                [class.confirmed]="guest.rsvp === 'confirmed'"
-                [class.pending]="guest.rsvp === 'pending'"
-                [class.declined]="guest.rsvp === 'declined'"
-                [ngModel]="guest.rsvp"
-                [disabled]="!auth.can('guests', 'edit') || !!rsvpBusyId"
-                [attr.aria-label]="'RSVP de ' + guest.firstName"
-                (ngModelChange)="updateRsvp(guest, $event, rsvpSelect)">
-                @for (option of rsvpOptions; track option.value) {
-                  <option [value]="option.value">{{ option.label }}</option>
+            @for (w of weddings; track w.key) {
+              <td class="guest-col-wedding" [attr.data-label]="w.short">
+                @if (invitedTo(guest, w.key)) {
+                  <select
+                    #rsvpSelect
+                    class="rsvp-select"
+                    [class.confirmed]="rsvpOf(guest, w.key) === 'confirmed'"
+                    [class.pending]="rsvpOf(guest, w.key) === 'pending'"
+                    [class.declined]="rsvpOf(guest, w.key) === 'declined'"
+                    [ngModel]="rsvpOf(guest, w.key)"
+                    [disabled]="!auth.can('guests', 'edit') || !!rsvpBusyId"
+                    [attr.aria-label]="'Réponse de ' + guest.firstName + ' au ' + w.name"
+                    (ngModelChange)="updateRsvp(guest, $event, rsvpSelect, w.key)">
+                    @for (option of rsvpOptions; track option.value) {
+                      <option [value]="option.value">{{ option.label }}</option>
+                    }
+                  </select>
+                  @for (person of peopleFor(guest, w.key).slice(1); track person.id) {
+                    <small>{{ person.firstName }} : {{ rsvpLabels[person.rsvp] }}</small>
+                  }
+                } @else if (auth.can('guests', 'edit')) {
+                  <button class="invite-chip" type="button" [disabled]="!!rsvpBusyId" [attr.aria-label]="'Inviter ' + guest.firstName + ' au ' + w.name" (click)="invite(guest, w.key)">+ Inviter</button>
+                } @else {
+                  <span class="empty">Non invité</span>
                 }
-              </select>
-              @for (person of peopleFor(guest).slice(1); track person.id) {
-                <small>{{ person.firstName }} : {{ rsvpLabels[person.rsvp] }}</small>
-              }
-            </td>
-            <td>
+              </td>
+            }
+            <td class="guest-col-kids">
               @if (guest.kids.length) {
                 <div class="mini-list">
                   @for (kid of guest.kids; track kid.id) {
@@ -170,7 +198,7 @@
               </div>
             </td>
             <td class="muted guest-col-transport">{{ guest.transport || '-' }}</td>
-            <td>
+            <td class="guest-col-actions">
               @if (auth.can('guests', 'edit')) {
               <div class="row-actions">
                 <button
@@ -203,7 +231,7 @@
           </tr>
         } @empty {
           <tr>
-            <td class="empty-state" colspan="7">{{ store.loaded() ? 'Aucun invité trouvé' : 'Chargement…' }}</td>
+            <td class="empty-state" colspan="8">{{ store.loaded() ? 'Aucun invité trouvé' : 'Chargement…' }}</td>
           </tr>
         }
       </tbody>

@@ -4,7 +4,7 @@
     [guests]="withoutRoom()"
     [loading]="loading()"
     [showCategories]="false"
-    emptyLabel="Tout le monde a une chambre"
+    [emptyLabel]="people().length ? 'Tout le monde a une chambre' : 'Aucun foyer invité au mariage civil. Invitez-les depuis la page Invités.'"
     [dragDisabled]="!auth.can('housing', 'edit') || saving() || uploading()"
     (guestSelected)="selectPerson($event)"
     (guestDropped)="moveTo($event, null)"

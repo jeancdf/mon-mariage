@@ -37,34 +37,6 @@
           }
         </select>
       </label>
-      <label class="field">
-        <span>RSVP de {{ form.firstName || 'l’invité principal' }}</span>
-        <select [(ngModel)]="form.rsvp">
-          @for (option of rsvpOptions; track option.value) {
-            <option [value]="option.value">{{ option.label }}</option>
-          }
-        </select>
-      </label>
-    </div>
-
-    <div class="field">
-      <button class="btn secondary small" type="button" [disabled]="saving" (click)="applyHouseholdRsvp(form.rsvp)">Appliquer cette réponse à tout le foyer</button>
-      <small>Un refus libère la chambre et le siège de la personne concernée. Les horaires de séjour restent à vérifier dans Dernières semaines.</small>
-    </div>
-
-    <div class="field">
-      <span>Événements</span>
-      <div class="chip-row">
-        @for (eventOption of eventOptions; track eventOption.value) {
-          <button
-            class="chip"
-            type="button"
-            [class.active]="form.events.includes(eventOption.value)"
-            (click)="toggleEvent(eventOption.value)">
-            {{ eventOption.label }}
-          </button>
-        }
-      </div>
     </div>
 
     <div class="form-grid">
@@ -93,9 +65,6 @@
         <button class="chip" type="button" [class.active]="form.hasPlusOne" (click)="form.hasPlusOne = !form.hasPlusOne">+1</button>
         @if (form.hasPlusOne) {
           <input [(ngModel)]="form.plusOneName" placeholder="Nom" />
-          <select aria-label="RSVP de l’accompagnateur" [(ngModel)]="form.plusOneRsvp">
-            @for (option of rsvpOptions; track option.value) { <option [value]="option.value">{{ option.label }}</option> }
-          </select>
         }
       </div>
     </div>
@@ -106,9 +75,6 @@
         <div class="inline-form kid-row">
           <input [(ngModel)]="kid.name" placeholder="Prénom" />
           <input class="age-input" type="number" min="0" max="17" [(ngModel)]="kid.age" placeholder="Âge" />
-          <select [attr.aria-label]="'RSVP de ' + (kid.name || 'l’enfant')" [(ngModel)]="kid.rsvp">
-            @for (option of rsvpOptions; track option.value) { <option [value]="option.value">{{ option.label }}</option> }
-          </select>
           <button class="icon-button" type="button" (click)="removeKid($index)" aria-label="Retirer l'enfant">
             <app-icon name="x" />
           </button>
@@ -118,6 +84,49 @@
         <app-icon name="plus" /> Ajouter un enfant
       </button>
     </div>
+
+    <section class="field" aria-labelledby="guest-invitations-title">
+      <span id="guest-invitations-title">Invitations</span>
+      <small>Le foyer est le même ; chaque mariage a ses propres réponses.</small>
+      <div class="invitation-cards">
+        @for (w of weddings; track w.key) {
+          <div class="invitation-card" [class.off]="!invited(w.key)">
+            <label class="invitation-toggle">
+              <input type="checkbox" [ngModel]="invited(w.key)" (ngModelChange)="setInvited(w.key, $event)" />
+              <strong>{{ w.name }}</strong>
+            </label>
+            @if (invited(w.key)) {
+              @for (row of householdRows(); track row.id) {
+                <label class="invitation-person">
+                  <span>{{ row.label }}</span>
+                  <select class="rsvp-select" [class.confirmed]="rsvpOf(w.key, row) === 'confirmed'" [class.pending]="rsvpOf(w.key, row) === 'pending'" [class.declined]="rsvpOf(w.key, row) === 'declined'"
+                    [attr.aria-label]="'Réponse de ' + row.label + ' au ' + w.name.toLowerCase()"
+                    [ngModel]="rsvpOf(w.key, row)" (ngModelChange)="setRsvp(w.key, row, $event)">
+                    @for (option of rsvpOptions; track option.value) { <option [value]="option.value">{{ option.label }}</option> }
+                  </select>
+                </label>
+              }
+              @if (householdRows().length > 1) {
+                <button class="btn ghost small" type="button" [disabled]="saving" (click)="applyHouseholdRsvp(w.key, rsvpOf(w.key, householdRows()[0]))">Appliquer la réponse de {{ householdRows()[0].label }} à tout le foyer</button>
+              }
+              @if (w.key === 'religieux') {
+                <div class="chip-row" role="group" aria-label="Moments du mariage religieux">
+                  @for (eventOption of eventOptions; track eventOption.value) {
+                    <button class="chip" type="button" [class.active]="form.events.includes(eventOption.value)" (click)="toggleEvent(eventOption.value)">{{ eventOption.label }}</button>
+                  }
+                </div>
+              }
+              <small>{{ w.note }}</small>
+            } @else {
+              <small>{{ w.offNote }}</small>
+            }
+          </div>
+        }
+      </div>
+      @if (!form.invitedCivil && form.invitedReligious === false) {
+        <small class="form-error">Invitez le foyer à au moins un des deux mariages.</small>
+      }
+    </section>
 
     <label class="field">
       <span>Notes</span>

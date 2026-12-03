@@ -17,15 +17,16 @@ interface CountedGuest {
   plusOneRsvp?: Rsvp;
   // Kids are stored as JSON and may carry their own answer.
   kids: { rsvp?: Rsvp }[];
+  invitedReligious?: boolean;
 }
 
 const zero = (): PayerAmounts => ({ couple: 0, 'famille-moi': 0, 'famille-elle': 0 });
 
-/** People invited and not declined; friends, witnesses and children count half for each family. */
+/** People invited to the religious wedding and not declined; friends, witnesses and children count half for each family. */
 export function headcount(guests: CountedGuest[]) {
   const byCategory: Record<GuestCategory, number> = { 'famille-moi': 0, 'famille-elle': 0, amis: 0, temoins: 0, enfants: 0 };
   for (const guest of guests) {
-    if (guest.rsvp === 'declined') continue;
+    if (guest.rsvp === 'declined' || guest.invitedReligious === false) continue;
     const plusOne = guest.hasPlusOne && guest.plusOneRsvp !== 'declined' ? 1 : 0;
     const kids = (guest.kids ?? []).filter(kid => kid.rsvp !== 'declined').length;
     byCategory[guest.category] = (byCategory[guest.category] ?? 0) + 1 + plusOne + kids;

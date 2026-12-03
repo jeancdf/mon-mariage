@@ -147,6 +147,9 @@ export class GuestsService {
       await this.transactionManager!.getRepository(CivilStayEntity).delete({ personId: In(removedPersonIds) });
     }
     await this.removeDeclinedAssignments(savedGuest);
+    if (!savedGuest.invitedCivil) {
+      await this.transactionManager!.getRepository(CivilStayEntity).delete({ personId: In(this.guestPersonIds(savedGuest)) });
+    }
     return savedGuest;
   }
 
@@ -343,8 +346,11 @@ export class GuestsService {
     ]);
   }
 
+  /** Declined people, or a household no longer invited to the religious wedding, leave their rooms and tables. */
   private async removeDeclinedAssignments(guest: GuestEntity): Promise<void> {
-    const ids = guestPeople(guest).filter(person => person.rsvp === 'declined').map(person => person.id);
+    const ids = guest.invitedReligious === false
+      ? this.guestPersonIds(guest)
+      : guestPeople(guest).filter(person => person.rsvp === 'declined').map(person => person.id);
     if (ids.length) await this.deleteAssignmentsForGuestIds(ids);
   }
 
@@ -361,10 +367,10 @@ export class GuestsService {
     if (!guest || typeof guest !== 'object' || !String(guest.firstName ?? '').trim()) {
       throw new BadRequestException('Le prénom est obligatoire.');
     }
-    for (const key of ['hasPlusOne', 'needsHousing'] as const) {
+    for (const key of ['hasPlusOne', 'needsHousing', 'invitedReligious', 'invitedCivil'] as const) {
       if (guest[key] !== undefined && typeof guest[key] !== 'boolean') throw new BadRequestException('Choix oui/non invalide.');
     }
-    for (const value of [guest.rsvp, guest.plusOneRsvp]) {
+    for (const value of [guest.rsvp, guest.plusOneRsvp, guest.civilRsvp, guest.civilPlusOneRsvp]) {
       if (value !== undefined && !isRsvp(value)) throw new BadRequestException('Réponse RSVP invalide.');
     }
     if (guest.category !== undefined && !['famille-moi', 'famille-elle', 'amis', 'temoins', 'enfants'].includes(guest.category)) {
@@ -387,6 +393,12 @@ export class GuestsService {
         ? (isRsvp(guest.plusOneRsvp) ? guest.plusOneRsvp : (previous?.plusOneRsvp ?? 'pending'))
         : 'pending',
       kids: this.normalizeKids(guest.kids, previous?.kids),
+      invitedReligious: guest.invitedReligious ?? previous?.invitedReligious ?? true,
+      invitedCivil: guest.invitedCivil ?? previous?.invitedCivil ?? false,
+      civilRsvp: isRsvp(guest.civilRsvp) ? guest.civilRsvp : (previous?.civilRsvp ?? 'pending'),
+      civilPlusOneRsvp: hasPlusOne
+        ? (isRsvp(guest.civilPlusOneRsvp) ? guest.civilPlusOneRsvp : (previous?.civilPlusOneRsvp ?? 'pending'))
+        : 'pending',
       dietary: String(guest.dietary ?? '').trim(),
       events: Array.isArray(guest.events)
         ? guest.events.filter((event): event is EventKey => EVENT_VALUES.includes(event))
@@ -425,6 +437,7 @@ export class GuestsService {
         : randomUUID();
       const previousKid = previous.find(item => item.id === id);
       if (value?.rsvp !== undefined && !isRsvp(value.rsvp)) throw new BadRequestException('Réponse RSVP enfant invalide.');
+      if (value?.civilRsvp !== undefined && !isRsvp(value.civilRsvp)) throw new BadRequestException('Réponse RSVP enfant invalide.');
       const rawAge = value?.age;
       if (typeof rawAge === 'boolean') {
         throw new BadRequestException('L’âge d’un enfant doit être compris entre 0 et 17 ans.');
@@ -444,6 +457,7 @@ export class GuestsService {
         name: String(value?.name ?? '').trim(),
         age: rawAge === null || rawAge === undefined ? '' : (typeof rawAge === 'number' ? rawAge : String(rawAge).trim()),
         rsvp: isRsvp(value?.rsvp) ? value.rsvp : (previousKid?.rsvp ?? 'pending'),
+        civilRsvp: isRsvp(value?.civilRsvp) ? value.civilRsvp : (previousKid?.civilRsvp ?? 'pending'),
       };
     }).filter(kid => kid.name);
   }

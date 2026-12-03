@@ -25,6 +25,11 @@ describe('budget split', () => {
     expect(count.total).toBe(6);
   });
 
+  it('leaves out households invited only to the civil wedding', () => {
+    const count = headcount([guest('famille-moi'), guest('famille-moi', { invitedReligious: false, invitedCivil: true })]);
+    expect(count.total).toBe(1);
+  });
+
   it('gives the couple its share and splits the rest by guests', () => {
     const ratios = shareRatios(20, { groom: 30, bride: 10 });
     expect(ratios.couple).toBeCloseTo(0.2);

@@ -26,11 +26,11 @@ export interface Transfer {
 
 const zero = (): PayerAmounts => ({ couple: 0, 'famille-moi': 0, 'famille-elle': 0 });
 
-/** People invited and not declined: the guest, their plus-one and their children. */
+/** People invited to the religious wedding and not declined: the guest, their plus-one and their children. */
 export function headcount(guests: Guest[]): Headcount {
   const byCategory: Record<GuestCategory, number> = { 'famille-moi': 0, 'famille-elle': 0, amis: 0, temoins: 0, enfants: 0 };
   for (const guest of guests) {
-    if (guest.rsvp === 'declined') continue;
+    if (guest.rsvp === 'declined' || guest.invitedReligious === false) continue;
     const plusOne = guest.hasPlusOne && guest.plusOneRsvp !== 'declined' ? 1 : 0;
     const kids = guest.kids.filter(kid => kid.rsvp !== 'declined').length;
     byCategory[guest.category] = (byCategory[guest.category] ?? 0) + 1 + plusOne + kids;

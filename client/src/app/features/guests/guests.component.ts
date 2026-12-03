@@ -7,7 +7,7 @@ import { WeddingStore } from '../../data/store';
 import { CATS, EVENT_LABELS, RSVP_LABELS, gid } from '../../data/seed';
 import { BadgeComponent } from '../../shared/badge.component';
 import { IconComponent } from '../../shared/icon.component';
-import { CATEGORY_OPTIONS, RSVP_OPTIONS, guestPeople } from '../../shared/wedding-utils';
+import { CATEGORY_OPTIONS, RSVP_OPTIONS, civilPeople, guestPeople } from '../../shared/wedding-utils';
 import { GuestModalComponent } from './guest-modal.component';
 import { exportGuestRows, importPayload, ImportPreviewRow, parseGuestWorkbook, previewGuestImport } from './guest-import';
 import { apiError } from '../../shared/api-error';
@@ -16,8 +16,17 @@ import { ConfirmDialogComponent } from '../../shared/confirm-dialog.component';
 import { ToastService } from '../../shared/toast.service';
 import { AuthService } from '../../auth/auth.service';
 
-type GuestSortKey = 'name' | 'category' | 'rsvp';
+type GuestSortKey = 'name' | 'category' | 'rsvp' | 'civilRsvp';
 type SortDir = 'asc' | 'desc';
+/** The religious wedding (July) and the civil wedding (April) each have their own list. */
+export type Wedding = 'religieux' | 'civil';
+type WeddingView = Wedding | 'tous';
+type Overlap = 'all' | 'both' | 'only';
+
+export const invitedTo = (guest: Guest, wedding: Wedding): boolean =>
+  wedding === 'civil' ? Boolean(guest.invitedCivil) : guest.invitedReligious !== false;
+export const weddingPeople = (guest: Guest, wedding: Wedding) =>
+  wedding === 'civil' ? civilPeople(guest) : guestPeople(guest);
 
 interface ExcelWriter {
   utils: {
@@ -47,8 +56,18 @@ export class GuestsComponent {
   readonly cats = CATS;
   readonly rsvpLabels = RSVP_LABELS;
   readonly eventLabels = EVENT_LABELS;
-  readonly peopleFor = guestPeople;
+  readonly peopleFor = weddingPeople;
+  readonly invitedTo = invitedTo;
+  readonly weddings = [
+    { key: 'civil' as const, name: 'mariage civil', short: 'Civil' },
+    { key: 'religieux' as const, name: 'mariage religieux', short: 'Religieux' },
+  ];
+  rsvpOf(guest: Guest, wedding: Wedding): Rsvp {
+    return wedding === 'civil' ? guest.civilRsvp ?? 'pending' : guest.rsvp;
+  }
 
+  readonly wedding = signal<WeddingView>('religieux');
+  readonly overlap = signal<Overlap>('all');
   readonly search = signal('');
   readonly categoryFilter = signal<GuestCategory | 'all'>('all');
   readonly rsvpFilter = signal<Rsvp | 'all'>('all');
@@ -69,23 +88,67 @@ export class GuestsComponent {
   readonly inviteBusyIds = signal<Set<string>>(new Set());
   readonly lastInviteLink = signal<{ guestName: string; url: string } | null>(null);
 
+  /** One card per list: counts of people and answers, and how much the two lists overlap. */
+  readonly weddingCards = computed(() => {
+    const guests = this.store.guests();
+    const view = this.wedding();
+    const stats = (wedding: Wedding) => {
+      const people = guests.flatMap(guest => weddingPeople(guest, wedding));
+      const count = (rsvp: Rsvp) => people.filter(person => person.rsvp === rsvp).length;
+      return { households: guests.filter(guest => invitedTo(guest, wedding)).length, people: people.length,
+        detail: `${count('confirmed')} confirmées · ${count('pending')} en attente` };
+    };
+    const both = guests.filter(guest => invitedTo(guest, 'civil') && invitedTo(guest, 'religieux')).length;
+    return [
+      { key: 'religieux' as const, name: 'Mariage religieux', ...stats('religieux') },
+      { key: 'civil' as const, name: 'Mariage civil', ...stats('civil') },
+      { key: 'tous' as const, name: 'Tous les contacts', households: guests.length,
+        people: this.store.countGuestList(guests), detail: `${both} foyer${both > 1 ? 's' : ''} aux deux mariages` },
+    ].map(card => ({ ...card, active: card.key === view }));
+  });
+
+  readonly overlapOptions = computed(() => {
+    const view = this.wedding();
+    const guests = this.store.guests().filter(guest => view === 'tous' || invitedTo(guest, view));
+    const both = guests.filter(guest => invitedTo(guest, 'civil') && invitedTo(guest, 'religieux')).length;
+    const only = guests.length - both;
+    const onlyLabel = view === 'religieux' ? 'Pas au civil' : view === 'civil' ? 'Pas au religieux' : 'Un seul des deux';
+    return [
+      { value: 'all' as const, label: 'Toute la liste' },
+      { value: 'both' as const, label: `Aux deux (${both})` },
+      { value: 'only' as const, label: `${onlyLabel} (${only})` },
+    ];
+  });
+
   readonly filteredGuests = computed(() => {
     const query = this.search().trim().toLowerCase();
     const cat = this.categoryFilter();
     const rsvp = this.rsvpFilter();
+    const view = this.wedding();
+    const overlap = this.overlap();
     const sortBy = this.sortBy();
     const direction = this.sortDir() === 'asc' ? 1 : -1;
+    const shown: Wedding[] = view === 'tous' ? ['civil', 'religieux'] : [view];
     return this.store.guests().filter(guest => {
+      if (view !== 'tous' && !invitedTo(guest, view)) return false;
+      const inBoth = invitedTo(guest, 'civil') && invitedTo(guest, 'religieux');
+      if (overlap === 'both' && !inBoth) return false;
+      if (overlap === 'only' && inBoth) return false;
       if (cat !== 'all' && guest.category !== cat) return false;
-      if (rsvp !== 'all' && !guestPeople(guest).some(person => person.rsvp === rsvp)) return false;
+      if (rsvp !== 'all' && !shown.some(wedding => weddingPeople(guest, wedding).some(person => person.rsvp === rsvp))) return false;
       const searchableName = `${guest.firstName} ${guest.lastName} ${guest.plusOneName} ${guest.kids.map(kid => kid.name).join(' ')} ${guest.dietary} ${guest.notes}`.toLowerCase();
       return !query || searchableName.includes(query);
     }).sort((a, b) => this.sortValue(a, sortBy).localeCompare(this.sortValue(b, sortBy), 'fr') * direction);
   });
 
   readonly filtersActive = computed(() =>
-    Boolean(this.search().trim()) || this.categoryFilter() !== 'all' || this.rsvpFilter() !== 'all',
+    Boolean(this.search().trim()) || this.categoryFilter() !== 'all' || this.rsvpFilter() !== 'all' || this.overlap() !== 'all',
   );
+
+  showWedding(view: WeddingView): void {
+    this.wedding.set(view);
+    this.overlap.set('all');
+  }
 
   constructor() {
     // The command palette links here with ?recherche=<name>, also while this page is already open.
@@ -196,20 +259,39 @@ export class GuestsComponent {
     }
   }
 
-  async updateRsvp(guest: Guest, rsvp: Rsvp, selectEl?: HTMLSelectElement): Promise<void> {
+  async updateRsvp(guest: Guest, rsvp: Rsvp, selectEl?: HTMLSelectElement, wedding: Wedding = 'religieux'): Promise<void> {
+    const current = wedding === 'civil' ? guest.civilRsvp ?? 'pending' : guest.rsvp;
     if (!this.auth.can('guests', 'edit') || this.rsvpBusyId) {
-      if (selectEl) selectEl.value = guest.rsvp;
+      if (selectEl) selectEl.value = current;
       return;
     }
-    if (guest.rsvp === rsvp) return;
+    if (current === rsvp) return;
     this.rsvpBusyId = guest.id;
     try {
-      const savedGuest = await this.guestApi.updateGuest({ id: guest.id, rsvp });
+      const savedGuest = await this.guestApi.updateGuest(wedding === 'civil' ? { id: guest.id, civilRsvp: rsvp } : { id: guest.id, rsvp });
       this.store.updateGuest(savedGuest);
-      if (rsvp === 'declined') this.toast.success('Réponse enregistrée ; chambre et siège libérés pour cette personne.');
+      if (rsvp === 'declined' && wedding === 'religieux') this.toast.success('Réponse enregistrée ; chambre et siège libérés pour cette personne.');
     } catch (error) {
-      if (selectEl) selectEl.value = guest.rsvp;
+      if (selectEl) selectEl.value = current;
       this.toast.error(apiError(error, "Impossible de modifier le RSVP."));
+    } finally {
+      this.rsvpBusyId = null;
+      this.changeDetector?.markForCheck();
+    }
+  }
+
+  /** Adds the household to the other wedding's list; its answers there start as pending. */
+  async invite(guest: Guest, wedding: Wedding): Promise<void> {
+    if (!this.auth.can('guests', 'edit') || this.rsvpBusyId) return;
+    this.rsvpBusyId = guest.id;
+    try {
+      const savedGuest = await this.guestApi.updateGuest(wedding === 'civil'
+        ? { id: guest.id, invitedCivil: true }
+        : { id: guest.id, invitedReligious: true });
+      this.store.updateGuest(savedGuest);
+      this.toast.success(`Foyer ${guest.firstName} ${guest.lastName} ajouté au mariage ${wedding}.`.replace(/\s+/g, ' '));
+    } catch (error) {
+      this.toast.error(apiError(error, 'Impossible de modifier l’invitation.'));
     } finally {
       this.rsvpBusyId = null;
       this.changeDetector?.markForCheck();
@@ -380,7 +462,8 @@ export class GuestsComponent {
 
   private sortValue(guest: Guest, key: GuestSortKey): string {
     if (key === 'category') return this.cats[guest.category].label;
-    if (key === 'rsvp') return this.rsvpLabels[guest.rsvp];
+    if (key === 'rsvp') return invitedTo(guest, 'religieux') ? this.rsvpLabels[guest.rsvp] : '~';
+    if (key === 'civilRsvp') return invitedTo(guest, 'civil') ? this.rsvpLabels[guest.civilRsvp ?? 'pending'] : '~';
     return `${guest.lastName} ${guest.firstName}`.trim();
   }
 }

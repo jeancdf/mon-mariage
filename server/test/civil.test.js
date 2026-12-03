@@ -15,7 +15,7 @@ const { buildTools } = require('../dist/mcp/tools');
 
 const guest = (id, patch = {}) => ({ id, firstName: 'Paul', lastName: 'Martin', category: 'amis', rsvp: 'confirmed',
   hasPlusOne: false, plusOneName: '', plusOneRsvp: 'pending', kids: [], needsHousing: false,
-  email: 'paul@example.test', notes: 'private', inviteToken: 'secret-token', ...patch });
+  email: 'paul@example.test', notes: 'private', inviteToken: 'secret-token', invitedCivil: true, civilRsvp: 'confirmed', ...patch });
 
 // In-memory repositories: they check service rules and transaction rollback, not PostgreSQL itself.
 function fixture() {
@@ -110,6 +110,26 @@ describe('civil wedding venue', () => {
     assert.equal(rows(CivilVenueEntity).length, 1);
     assert.equal(rows(CivilRoomEntity).length, 0);
     assert.equal((await service.state()).venue.name, 'Autre lieu');
+  });
+
+  it('lists only households invited to the civil wedding, with their civil answers', async () => {
+    const { service, rows } = fixture();
+    rows(GuestEntity).push(guest('g4', { firstName: 'Zoé', invitedCivil: false }),
+      guest('g5', { firstName: 'Max', rsvp: 'declined', civilRsvp: 'pending', invitedReligious: false }));
+    const people = (await service.state()).people;
+    assert.deepEqual(people.map(person => person.id), ['g1', 'g1__plus_one', 'g2', 'g3', 'g5']);
+    assert.equal(people.find(person => person.id === 'g5').rsvp, 'pending');
+    await assert.rejects(service.saveStay('g4', { arrivalAt: '2027-04-10T15:00' }), /introuvable/);
+  });
+
+  it('invites to the civil wedding the households already placed there, once', async () => {
+    const { service, rows } = fixture();
+    rows(GuestEntity).push(guest('g4', { firstName: 'Zoé', invitedCivil: false, kids: [{ id: 'k4', name: 'Lou', age: 4 }] }),
+      guest('g5', { firstName: 'Max', invitedCivil: false }));
+    rows(CivilStayEntity).push({ personId: 'k4', roomId: null, arrivalAt: '2027-04-10T15:00', departureAt: null });
+    await service.onApplicationBootstrap();
+    assert.equal(rows(GuestEntity).find(item => item.id === 'g4').invitedCivil, true);
+    assert.equal(rows(GuestEntity).find(item => item.id === 'g5').invitedCivil, false);
   });
 
   it('stores the stay dates of the venue and refuses invalid ones', async () => {

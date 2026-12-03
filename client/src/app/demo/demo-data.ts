@@ -76,7 +76,7 @@ const DEMO_ACCOUNT: AuthAccount = {
   permissions: demoPermissions(),
 };
 
-const buildGuests = (): Guest[] => [
+const RELIGIOUS_GUESTS: Guest[] = [
   { id: 'dg1', firstName: 'Camille', lastName: 'Rousseau', email: 'camille.rousseau@exemple.fr', organizationRole: 'other', category: 'famille-elle', rsvp: 'confirmed', hasPlusOne: false, plusOneName: '', kids: [], dietary: '', events: ['rehearsal', 'ceremony', 'dinner'], transport: 'voiture', notes: 'La mariée' },
   { id: 'dg2', firstName: 'Alexandre', lastName: 'Vasseur', email: 'alexandre.vasseur@exemple.fr', organizationRole: 'other', category: 'famille-moi', rsvp: 'confirmed', hasPlusOne: false, plusOneName: '', kids: [], dietary: '', events: ['rehearsal', 'ceremony', 'dinner'], transport: 'voiture', notes: 'Le marié' },
   { id: 'dg3', firstName: 'Hélène', lastName: 'Rousseau', email: 'helene.rousseau@exemple.fr', organizationRole: 'parent', category: 'famille-elle', rsvp: 'confirmed', hasPlusOne: true, plusOneName: 'Bernard Rousseau', kids: [], dietary: '', events: ['rehearsal', 'ceremony', 'dinner'], transport: 'voiture', notes: 'Parents de la mariée' },
@@ -97,6 +97,21 @@ const buildGuests = (): Guest[] => [
   { id: 'dg18', firstName: 'Pauline', lastName: 'Mercier', email: 'pauline.mercier@exemple.fr', organizationRole: 'friend_cousin', category: 'amis', rsvp: 'declined', hasPlusOne: false, plusOneName: '', kids: [], dietary: '', events: [], transport: '', notes: 'Enceinte, ne peut pas voyager' },
   { id: 'dg19', firstName: 'Raphaël', lastName: 'Ollivier', email: 'raphael.ollivier@exemple.fr', organizationRole: 'friend_cousin', category: 'amis', rsvp: 'declined', hasPlusOne: false, plusOneName: '', kids: [], dietary: '', events: [], transport: '', notes: 'En déplacement professionnel' },
   { id: 'dg20', firstName: 'Béatrice', lastName: 'Vasseur', email: 'beatrice.vasseur@exemple.fr', organizationRole: 'other', category: 'famille-moi', rsvp: 'confirmed', hasPlusOne: false, plusOneName: '', kids: [], dietary: '', events: ['ceremony', 'dinner'], transport: 'voiture', notes: 'Tante · s’occupe du livre d’or' },
+];
+
+/** The civil wedding (April) gathers close family and witnesses; one great-aunt comes only to it. */
+const CIVIL_ANSWERS: Record<string, Guest['civilRsvp']> = {
+  dg1: 'confirmed', dg2: 'confirmed', dg3: 'confirmed', dg4: 'confirmed', dg5: 'pending', dg6: 'confirmed',
+  dg7: 'confirmed', dg8: 'confirmed', dg9: 'pending', dg10: 'confirmed',
+};
+const buildGuests = (): Guest[] => [
+  ...RELIGIOUS_GUESTS.map(guest => {
+    const civilRsvp = CIVIL_ANSWERS[guest.id];
+    return civilRsvp
+      ? { ...guest, invitedCivil: true, civilRsvp, civilPlusOneRsvp: civilRsvp, kids: guest.kids.map(kid => ({ ...kid, civilRsvp })) }
+      : guest;
+  }),
+  { id: 'dg-civil1', firstName: 'Jeanne', lastName: 'Rousseau', email: '', organizationRole: 'other', category: 'famille-elle', rsvp: 'pending', hasPlusOne: false, plusOneName: '', kids: [], invitedReligious: false, invitedCivil: true, civilRsvp: 'confirmed', dietary: '', events: [], transport: 'voiture', notes: 'Grand-tante · ne fera pas le voyage de juillet' },
 ];
 
 const buildHouses = (): House[] => [
