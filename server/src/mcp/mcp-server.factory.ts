@@ -3,6 +3,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { AccountsService } from '../auth/accounts.service';
 import { BudgetService } from '../budget/budget.service';
+import { BudgetSharingService } from '../budget/budget-sharing.service';
 import { CivilService } from '../civil/civil.service';
 import { DashboardService } from '../dashboard/dashboard.service';
 import { EventConfigService } from '../event-config/event-config.service';
@@ -50,6 +51,7 @@ export class McpServerFactory {
     private readonly eventConfig: EventConfigService,
     private readonly accounts: AccountsService,
     private readonly civil: CivilService,
+    private readonly budgetSharing: BudgetSharingService,
   ) {}
 
   create(request: McpRequestContext): Server {
@@ -70,7 +72,7 @@ export class McpServerFactory {
       tools: buildTools({
         guests: this.guests, housing: this.housing, seating: this.seating, budget: this.budget,
         vendors: this.vendors, todos: this.todos, finalWeeks: this.finalWeeks, dashboard: this.dashboard,
-        eventConfig: this.eventConfig, accounts: this.accounts, civil: this.civil,
+        eventConfig: this.eventConfig, accounts: this.accounts, civil: this.civil, budgetSharing: this.budgetSharing,
       }),
       config: { toolsets: this.config.toolsets, readOnly: this.config.readOnly, pepper: this.config.pepper },
       audit: this.audit,

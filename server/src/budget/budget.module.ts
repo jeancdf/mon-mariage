@@ -13,6 +13,6 @@ import { BudgetSharingService } from './budget-sharing.service';
   imports: [TypeOrmModule.forFeature([BudgetCategoryEntity, BudgetItemEntity, BudgetPaymentEntity, BudgetSettingsEntity])],
   controllers: [BudgetController, BudgetSharingController],
   providers: [BudgetService, BudgetSharingService],
-  exports: [BudgetService],
+  exports: [BudgetService, BudgetSharingService],
 })
 export class BudgetModule {}

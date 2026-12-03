@@ -3,6 +3,7 @@ import type { AccountsService } from '../../auth/accounts.service';
 import type { PermissionLevel, SectionKey } from '../../auth/auth.types';
 import type { AccountEntity } from '../../auth/entities/account.entity';
 import type { BudgetService } from '../../budget/budget.service';
+import type { BudgetSharingService } from '../../budget/budget-sharing.service';
 import type { CivilService } from '../../civil/civil.service';
 import type { DashboardService } from '../../dashboard/dashboard.service';
 import type { EventConfigService } from '../../event-config/event-config.service';
@@ -57,6 +58,7 @@ export interface McpToolDeps {
   civil: CivilService;
   seating: SeatingService;
   budget: BudgetService;
+  budgetSharing: BudgetSharingService;
   vendors: VendorsService;
   todos: TodosService;
   finalWeeks: FinalWeeksService;
