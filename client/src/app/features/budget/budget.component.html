@@ -55,15 +55,6 @@
           </small>
         </div>
       </div>
-      <div class="budget-stack-bar" aria-hidden="true">
-        <i class="engaged" [class.danger-fill]="summary().margin < 0" [style.width.%]="summary().engagedBar"></i>
-        <i class="paid" [style.width.%]="summary().paidBar"></i>
-      </div>
-      <div class="budget-legend">
-        <span><i class="paid"></i>Payé</span>
-        <span><i class="engaged"></i>Engagé, pas encore payé</span>
-        <span><i></i>Marge sur l’estimé</span>
-      </div>
     </article>
 
     @if (addingCategory) {

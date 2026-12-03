@@ -4791,48 +4791,6 @@ textarea {
 .budget-kpis small.budget-warn {
   color: var(--warning);
 }
-.budget-stack-bar {
-  position: relative;
-  height: 12px;
-  overflow: hidden;
-  border-radius: 99px;
-  background: var(--surface-alt);
-}
-.budget-stack-bar i {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: 99px;
-}
-.budget-stack-bar .engaged,
-.budget-legend .engaged {
-  background: var(--highlight);
-}
-.budget-stack-bar .engaged.danger-fill {
-  background: var(--negative);
-}
-.budget-stack-bar .paid,
-.budget-legend .paid {
-  background: var(--accent);
-}
-.budget-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 18px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.budget-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.budget-legend i {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  background: var(--border);
-}
-
 /* Postes table */
 .budget-toolbar {
   display: flex;

@@ -97,13 +97,10 @@ export class BudgetComponent {
     const paid = rows.reduce((sum, row) => sum + row.paid, 0);
     const rest = rows.reduce((sum, row) => sum + row.rest, 0);
     const soon = rows.reduce((sum, row) => sum + row.items.filter(item => item.soon).length, 0);
-    const scale = Math.max(estimated, engaged, 1);
     return {
       estimated, engaged, paid, rest, soon,
       margin: estimated - engaged,
       paidPercent: engaged > 0 ? Math.round((paid / engaged) * 100) : 0,
-      engagedBar: (engaged / scale) * 100,
-      paidBar: (paid / scale) * 100,
     };
   });
 
