@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { Budget, BudgetCategory, BudgetItem } from './types';
+import { Budget, BudgetCategory, BudgetItem, BudgetPayment, BudgetSharing } from './types';
 
 @Injectable({ providedIn: 'root' })
 export class BudgetApiService {
@@ -33,5 +33,21 @@ export class BudgetApiService {
 
   async deleteItem(id: string): Promise<Budget> {
     return firstValueFrom(this.http.delete<Budget>(`/api/budget/items/${id}`));
+  }
+
+  async loadSharing(): Promise<BudgetSharing> {
+    return firstValueFrom(this.http.get<BudgetSharing>('/api/budget/sharing'));
+  }
+
+  async updateCoupleShare(coupleShare: number): Promise<BudgetSharing> {
+    return firstValueFrom(this.http.patch<BudgetSharing>('/api/budget/sharing/settings', { coupleShare }));
+  }
+
+  async createPayment(payment: Omit<BudgetPayment, 'id'>): Promise<BudgetSharing> {
+    return firstValueFrom(this.http.post<BudgetSharing>('/api/budget/sharing/payments', payment));
+  }
+
+  async deletePayment(id: string): Promise<BudgetSharing> {
+    return firstValueFrom(this.http.delete<BudgetSharing>(`/api/budget/sharing/payments/${id}`));
   }
 }

@@ -1,147 +1,264 @@
 <section class="page">
-  <header class="page-header split">
+  <header class="page-header split budget-header">
     <div>
       <h1>Budget</h1>
-      <p>Total estimé : {{ fmtCurrency(totals().estimated) }}</p>
+      @if (view() === 'postes') {
+        <p>
+          {{ fmtCurrency(summary().engaged) }} engagés sur {{ fmtCurrency(summary().estimated) }} prévus,
+          {{ fmtCurrency(summary().rest) }} encore à payer.
+        </p>
+      } @else {
+        <p>Qui paie quoi entre les mariés et les deux familles.</p>
+      }
     </div>
-    @if (auth.can('budget', 'edit')) {
-    <button class="btn primary" type="button" (click)="addingCategory = true">
-      <app-icon name="plus" /> Ajouter un poste
-    </button>
-    }
+    <div class="budget-header-actions">
+      <div class="budget-tabs" role="tablist" aria-label="Vue du budget">
+        <button type="button" role="tab" [attr.aria-selected]="view() === 'postes'" (click)="view.set('postes')">Postes</button>
+        <button type="button" role="tab" [attr.aria-selected]="view() === 'partage'" (click)="view.set('partage')">Qui paie quoi</button>
+      </div>
+      @if (view() === 'postes' && auth.can('budget', 'edit')) {
+        <button class="btn primary" type="button" (click)="addingCategory = true">
+          <app-icon name="plus" /> Ajouter un poste
+        </button>
+      }
+    </div>
   </header>
 
-  <article class="total-panel">
-    <div>
-      <strong>{{ fmtCurrency(totals().spent) }}</strong>
-      <span>engagés</span>
-      <em>{{ fmtCurrency(totals().remaining) }} restants</em>
-    </div>
-    <div class="progress-track">
-      <i [class.danger-fill]="totals().over" [style.width.%]="totals().barPercent"></i>
-    </div>
-    <p>{{ totals().percent | number:'1.0-0' }}% du budget total utilisé</p>
-  </article>
+  @if (view() === 'partage') {
+    <app-budget-sharing (openPayment)="openPayment($event)" />
+  } @else {
+  <div class="budget-view">
+    <article class="budget-panel" aria-label="Synthèse">
+      <div class="budget-kpis">
+        <div>
+          <span>Estimé</span>
+          <strong>{{ fmtCurrency(summary().estimated) }}</strong>
+          <small>{{ store.budget().categories.length }} postes</small>
+        </div>
+        <div>
+          <span>Engagé</span>
+          <strong>{{ fmtCurrency(summary().engaged) }}</strong>
+          <small [class.budget-good]="summary().margin >= 0" [class.budget-bad]="summary().margin < 0">
+            {{ summary().margin >= 0 ? fmtCurrency(summary().margin) + ' de marge' : fmtCurrency(-summary().margin) + ' de dépassement' }}
+          </small>
+        </div>
+        <div>
+          <span>Payé</span>
+          <strong>{{ fmtCurrency(summary().paid) }}</strong>
+          <small>{{ summary().paidPercent }} % de l’engagé</small>
+        </div>
+        <div>
+          <span>Reste à payer</span>
+          <strong>{{ fmtCurrency(summary().rest) }}</strong>
+          <small [class.budget-warn]="summary().soon > 0">
+            {{ summary().soon }} échéance{{ summary().soon > 1 ? 's' : '' }} d’ici 45 jours
+          </small>
+        </div>
+      </div>
+      <div class="budget-stack-bar" aria-hidden="true">
+        <i class="engaged" [class.danger-fill]="summary().margin < 0" [style.width.%]="summary().engagedBar"></i>
+        <i class="paid" [style.width.%]="summary().paidBar"></i>
+      </div>
+      <div class="budget-legend">
+        <span><i class="paid"></i>Payé</span>
+        <span><i class="engaged"></i>Engagé, pas encore payé</span>
+        <span><i></i>Marge sur l’estimé</span>
+      </div>
+    </article>
 
-  @if (addingCategory) {
-    <div class="inline-panel">
-      <input appAutofocus [(ngModel)]="categoryForm.name" placeholder="Nom du poste" />
-      <input class="money-input" type="number" min="0" [(ngModel)]="categoryForm.estimated" placeholder="Budget estimé (€)" />
-      <button class="btn primary" type="button" [disabled]="savingCategory()" (click)="addCategory()">Ajouter</button>
-      <button class="btn secondary" type="button" (click)="addingCategory = false">Annuler</button>
-    </div>
-  }
+    @if (addingCategory) {
+      <div class="inline-panel">
+        <input appAutofocus [(ngModel)]="categoryForm.name" placeholder="Nom du poste" />
+        <input class="money-input" type="number" min="0" [(ngModel)]="categoryForm.estimated" placeholder="Budget estimé (€)" />
+        <button class="btn primary" type="button" [disabled]="savingCategory()" (click)="addCategory()">Ajouter</button>
+        <button class="btn secondary" type="button" (click)="addingCategory = false">Annuler</button>
+      </div>
+    }
 
-  <div class="stack">
-    @for (category of store.budget().categories; track category.id) {
-      @let open = expanded[category.id] !== false;
-      @let spent = spentFor(category);
-      @let over = isCategoryOver(category);
-      <article class="budget-card">
-        <header (click)="toggleCategory(category.id)">
-          <app-icon class="chevron" [class.closed]="!open" name="chevron" />
-          @if (auth.can('budget', 'edit') && editingCategoryNameFor === category.id) {
-            <input
-              class="small-input budget-name-input"
-              appAutofocus
-              [(ngModel)]="categoryNameDraft"
-              (click)="$event.stopPropagation()"
-              (keydown.enter)="renameCategory(category)" />
-            <button class="btn primary small" type="button" (click)="$event.stopPropagation(); renameCategory(category)">OK</button>
-            <button class="btn secondary small" type="button" (click)="$event.stopPropagation(); editingCategoryNameFor = null">Annuler</button>
-          } @else {
-            <strong>{{ category.name }}</strong>
-            @if (auth.can('budget', 'edit')) {
-            <button class="icon-button" type="button" (click)="$event.stopPropagation(); startRenamingCategory(category)" aria-label="Renommer le poste">
-              <app-icon name="edit" />
-            </button>
-            }
+    <section class="budget-panel budget-table-panel" aria-label="Postes de dépense">
+      <div class="budget-toolbar">
+        <label class="budget-search">
+          <app-icon name="search" />
+          <input
+            type="search"
+            placeholder="Chercher une dépense ou un poste"
+            aria-label="Chercher une dépense ou un poste"
+            [ngModel]="search()"
+            (ngModelChange)="search.set($event)" />
+        </label>
+        <div class="chip-row" role="radiogroup" aria-label="Filtrer les dépenses">
+          @for (option of filters; track option.key) {
+            <button
+              class="chip"
+              type="button"
+              role="radio"
+              [class.active]="filter() === option.key"
+              [attr.aria-checked]="filter() === option.key"
+              (click)="filter.set(option.key)">{{ option.label }}</button>
           }
-          <span [class.over]="over"><b>{{ fmtCurrency(spent) }}</b> / {{ fmtCurrency(category.estimated) }}</span>
-          @if (auth.can('budget', 'edit') && editingEstimateFor === category.id) {
-            <input
-              appAutofocus
-              class="money-input small-input"
-              type="number"
-              min="0"
-              [ngModel]="category.estimated"
-              (click)="$event.stopPropagation()"
-              (blur)="updateEstimate(category, $any($event.target).value)"
-              (keydown.enter)="updateEstimate(category, $any($event.target).value)"
-              (keydown.escape)="cancelEstimateEdit()" />
-          } @else {
-            @if (auth.can('budget', 'edit')) {
-            <button class="icon-button" type="button" (click)="$event.stopPropagation(); editingEstimateFor = category.id" aria-label="Modifier le budget">
-              <app-icon name="edit" />
-            </button>
-            }
-          }
-          @if (auth.can('budget', 'edit')) {
-          <button class="icon-button" type="button" (click)="$event.stopPropagation(); startAddingItem(category.id)" aria-label="Ajouter une dépense">
-            <app-icon name="plus" />
-          </button>
-          <button class="icon-button danger" type="button" (click)="$event.stopPropagation(); requestDeleteCategory(category)" aria-label="Supprimer le poste">
-            <app-icon name="trash" />
-          </button>
-          }
-        </header>
+        </div>
+      </div>
 
-        <div class="progress-track slim">
-          <i [class.danger-fill]="over" [style.width.%]="barPercentFor(category)"></i>
+      <div class="budget-table" role="table" aria-label="Dépenses par poste">
+        <div class="budget-line budget-item-row budget-head" role="row">
+          <span role="columnheader">Dépense</span>
+          <span role="columnheader" class="col-due">Échéance</span>
+          <span role="columnheader" class="num">Engagé</span>
+          <span role="columnheader" class="num col-paid">Payé</span>
+          <span role="columnheader" class="num">Reste</span>
+          <span role="columnheader" aria-label="Actions"></span>
         </div>
 
-        @if (open) {
-          @if (category.items.length) {
-            <div class="budget-items">
-              @for (item of category.items; track item.id) {
-                <div>
-                  @if (auth.can('budget', 'edit') && editingItemId === item.id) {
-                    <div class="inline-form budget-item-edit">
-                      <input appAutofocus [(ngModel)]="itemEditForm.label" placeholder="Description" />
-                      <input class="money-input small-input" type="number" min="0" [(ngModel)]="itemEditForm.amount" placeholder="Montant (€)" />
-                      <input type="date" [(ngModel)]="itemEditForm.date" />
+        @for (group of groups(); track group.category.id) {
+          @let category = group.category;
+          @let open = expanded[category.id] !== false;
+          <div class="budget-group" role="rowgroup">
+            <div class="budget-line budget-group-row" role="row">
+              <div class="budget-group-name" role="cell">
+                @if (auth.can('budget', 'edit') && editingCategoryNameFor === category.id) {
+                  <input
+                    class="small-input budget-name-input"
+                    appAutofocus
+                    aria-label="Nom du poste"
+                    [(ngModel)]="categoryNameDraft"
+                    (keydown.enter)="renameCategory(category)"
+                    (keydown.escape)="editingCategoryNameFor = null" />
+                  <button class="btn primary small" type="button" (click)="renameCategory(category)">OK</button>
+                  <button class="btn secondary small" type="button" (click)="editingCategoryNameFor = null">Annuler</button>
+                } @else {
+                  <button class="budget-group-toggle" type="button" [attr.aria-expanded]="open" (click)="toggleCategory(category.id)">
+                    <app-icon class="chevron" [class.closed]="!open" name="chevron" />
+                    <strong>{{ category.name }}</strong>
+                  </button>
+                }
+                <span class="budget-group-meta">
+                  <span>{{ category.items.length }} dépense{{ category.items.length > 1 ? 's' : '' }}</span>
+                  <span class="budget-mini-bar"><i [class.danger-fill]="group.over > 0" [style.width.%]="group.barPercent"></i></span>
+                  @if (auth.can('budget', 'edit') && editingEstimateFor === category.id) {
+                    <input
+                      appAutofocus
+                      class="money-input small-input"
+                      type="number"
+                      min="0"
+                      aria-label="Budget estimé du poste"
+                      [ngModel]="category.estimated"
+                      (blur)="updateEstimate(category, $any($event.target).value)"
+                      (keydown.enter)="updateEstimate(category, $any($event.target).value)"
+                      (keydown.escape)="cancelEstimateEdit()" />
+                  } @else if (auth.can('budget', 'edit')) {
+                    <button class="budget-estimate" type="button" title="Modifier le budget estimé" (click)="editingEstimateFor = category.id">
+                      sur {{ fmtCurrency(category.estimated) }}
+                    </button>
+                  } @else {
+                    <span>sur {{ fmtCurrency(category.estimated) }}</span>
+                  }
+                  <span class="budget-gap" [class.over]="group.over > 0">
+                    {{ group.over > 0 ? '+' + fmtCurrency(group.over) : fmtCurrency(-group.over) + ' de marge' }}
+                  </span>
+                </span>
+              </div>
+              <span role="cell" class="num"><b>{{ fmtCurrency(group.engaged) }}</b></span>
+              <span role="cell" class="num budget-muted col-paid">{{ fmtCurrency(group.paid) }}</span>
+              <span role="cell" class="num"><b>{{ group.rest ? fmtCurrency(group.rest) : '—' }}</b></span>
+              <span role="cell" class="budget-actions">
+                @if (auth.can('budget', 'edit')) {
+                  <button class="icon-button" type="button" (click)="startRenamingCategory(category)" aria-label="Renommer le poste">
+                    <app-icon name="edit" />
+                  </button>
+                  <button class="icon-button danger" type="button" (click)="requestDeleteCategory(category)" aria-label="Supprimer le poste">
+                    <app-icon name="trash" />
+                  </button>
+                }
+              </span>
+            </div>
+
+            @if (open) {
+              @for (entry of group.visible; track entry.item.id) {
+                @let item = entry.item;
+                @if (auth.can('budget', 'edit') && editingItemId === item.id) {
+                  <div class="budget-line budget-edit-row" role="row">
+                    <div class="inline-form budget-item-edit" role="cell">
+                      <input appAutofocus [(ngModel)]="itemEditForm.label" placeholder="Description" aria-label="Description" />
+                      <input class="money-input small-input" type="number" min="0" [(ngModel)]="itemEditForm.amount" placeholder="Montant (€)" aria-label="Montant" />
+                      <input type="date" [(ngModel)]="itemEditForm.date" aria-label="Échéance" />
                       <button class="btn primary small" type="button" (click)="saveItem(item)">OK</button>
                       <button class="btn secondary small" type="button" (click)="cancelEditingItem()">Annuler</button>
                     </div>
-                  } @else {
-                    <span>{{ item.label }}</span>
-                    @if (item.date) {
-                      <time>{{ fmtDate(item.date) }}</time>
-                    }
-                    <strong>{{ fmtCurrency(item.amount) }}</strong>
-                    @if (auth.can('budget', 'edit')) {
-                    <button class="icon-button" type="button" (click)="startEditingItem(item)" aria-label="Modifier la dépense">
-                      <app-icon name="edit" />
-                    </button>
-                    <button class="icon-button danger" type="button" (click)="deleteItem(item.id)" aria-label="Supprimer la dépense">
-                      <app-icon name="trash" />
-                    </button>
-                    }
-                  }
-                </div>
+                  </div>
+                } @else {
+                  <div class="budget-line budget-item-row" role="row">
+                    <span role="cell" class="budget-item-label">
+                      <span>{{ item.label }}</span>
+                      <span class="budget-status" [attr.data-status]="entry.status">{{ statusLabels[entry.status] }}</span>
+                    </span>
+                    <span role="cell" class="col-due budget-due" [class.soon]="entry.soon">
+                      <span>{{ item.date ? fmtDate(item.date) : '—' }}</span>
+                      @if (dueHint(entry.days, entry.rest); as hint) {
+                        <small>{{ hint }}</small>
+                      }
+                    </span>
+                    <span role="cell" class="num">{{ fmtCurrency(item.amount) }}</span>
+                    <span role="cell" class="num budget-muted col-paid">{{ fmtCurrency(entry.paid) }}</span>
+                    <span role="cell" class="num"><b>{{ entry.rest ? fmtCurrency(entry.rest) : '—' }}</b></span>
+                    <span role="cell" class="budget-actions">
+                      @if (auth.can('budget', 'edit')) {
+                        @if (entry.rest > 0) {
+                          <button class="budget-pay" type="button" (click)="openPayment({ kind: 'expense', itemId: item.id })" [attr.aria-label]="'Enregistrer un paiement pour ' + item.label">
+                            Payer
+                          </button>
+                        }
+                        <button class="icon-button" type="button" (click)="startEditingItem(item)" aria-label="Modifier la dépense">
+                          <app-icon name="edit" />
+                        </button>
+                        <button class="icon-button danger" type="button" (click)="deleteItem(item.id)" aria-label="Supprimer la dépense">
+                          <app-icon name="trash" />
+                        </button>
+                      }
+                    </span>
+                  </div>
+                }
               }
-            </div>
-          }
 
-          @if (auth.can('budget', 'edit') && addingItemFor === category.id) {
-            <div class="inline-form add-item-form">
-              <input appAutofocus [(ngModel)]="itemForm.label" placeholder="Description de la dépense" />
-              <input class="money-input" type="number" min="0" [(ngModel)]="itemForm.amount" placeholder="Montant (€)" />
-              <input type="date" [(ngModel)]="itemForm.date" />
-              <button class="btn primary small" type="button" [disabled]="savingItem()" (click)="addItem(category.id)">Ajouter</button>
-              <button class="btn secondary small" type="button" (click)="addingItemFor = null">Annuler</button>
-            </div>
-          }
+              @if (auth.can('budget', 'edit')) {
+                @if (addingItemFor === category.id) {
+                  <div class="budget-line budget-edit-row" role="row">
+                    <div class="inline-form add-item-form" role="cell">
+                      <input appAutofocus [(ngModel)]="itemForm.label" placeholder="Description de la dépense" aria-label="Description de la dépense" />
+                      <input class="money-input" type="number" min="0" [(ngModel)]="itemForm.amount" placeholder="Montant (€)" aria-label="Montant" />
+                      <input type="date" [(ngModel)]="itemForm.date" aria-label="Échéance" />
+                      <button class="btn primary small" type="button" [disabled]="savingItem()" (click)="addItem(category.id)">Ajouter</button>
+                      <button class="btn secondary small" type="button" (click)="addingItemFor = null">Annuler</button>
+                    </div>
+                  </div>
+                } @else {
+                  <div class="budget-add-row">
+                    <button type="button" (click)="startAddingItem(category.id)">
+                      <app-icon name="plus" /> Ajouter une dépense à {{ category.name }}
+                    </button>
+                  </div>
+                }
+              }
+            }
+          </div>
+        } @empty {
+          <p class="budget-muted budget-empty">
+            {{ store.budget().categories.length ? 'Aucune dépense ne correspond à ce filtre.' : 'Aucun poste pour l’instant. Ajoutez le premier pour commencer.' }}
+          </p>
         }
-      </article>
-    }
+      </div>
+    </section>
   </div>
+  }
+
+  @if (paymentRequest(); as request) {
+    <app-budget-payment-drawer [request]="request" (closed)="paymentRequest.set(null)" />
+  }
 
   @if (categoryPendingDeletion; as category) {
     <app-confirm-dialog
       title="Supprimer ce poste ?"
       [message]="'Supprimer le poste ' + category.name + ' et ses ' + category.items.length + ' dépense' + (category.items.length > 1 ? 's' : '') + ' ?'"
-      details="Cette action est définitive."
+      details="Cette action est définitive. Les paiements liés à ces dépenses sont supprimés aussi."
       titleId="confirm-delete-budget-category-title"
       (cancel)="cancelDeleteCategory()"
       (confirm)="confirmDeleteCategory()" />

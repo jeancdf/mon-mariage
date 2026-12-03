@@ -5,7 +5,7 @@ import {
   FinalWeeksHub, FinalWeeksPerson, FinalWeeksTask, MealKind, TaskPayload,
 } from '../data/final-weeks-api.service';
 import {
-  Budget, BudgetCategory, BudgetItem, Guest, House, Room, Table, Task, TodoGroup, Vendor,
+  Budget, BudgetCategory, BudgetItem, BudgetPayment, BudgetSharing, Guest, House, Room, Table, Task, TodoGroup, Vendor,
 } from '../data/types';
 import { allGuestPeople, emptyGuest, guestPeople } from '../shared/wedding-utils';
 import { DemoDataset, DemoPresence, createDemoDataset } from './demo-data';
@@ -541,8 +541,9 @@ export class DemoBackendService {
   }
 
   // ── Budget ────────────────────────────────────────────────────────
-  private budgetRoutes(method: string, rest: string[], body: unknown): Budget {
+  private budgetRoutes(method: string, rest: string[], body: unknown): Budget | BudgetSharing {
     if (method === 'GET' && rest.length === 0) return this.data.budget;
+    if (rest[0] === 'sharing') return this.budgetSharingRoutes(method, rest.slice(1), body);
     const categories = this.data.budget.categories;
 
     if (rest[0] === 'categories') {
@@ -577,6 +578,10 @@ export class DemoBackendService {
         })));
       }
       if (method === 'DELETE') {
+        this.data.budgetSharing = {
+          ...this.data.budgetSharing,
+          payments: this.data.budgetSharing.payments.filter(payment => payment.itemId !== rest[1]),
+        };
         return this.setBudget(categories.map(category => ({
           ...category,
           items: category.items.filter(item => item.id !== rest[1]),
@@ -585,6 +590,28 @@ export class DemoBackendService {
     }
 
     throw new DemoHttpError(404, `Route budget inconnue : ${method} ${rest.join('/')}`);
+  }
+
+  private budgetSharingRoutes(method: string, rest: string[], body: unknown): BudgetSharing {
+    const sharing = this.data.budgetSharing;
+    if (method === 'GET' && rest.length === 0) return sharing;
+    if (method === 'PATCH' && rest[0] === 'settings') {
+      const { coupleShare } = body as { coupleShare: number };
+      this.data.budgetSharing = { ...sharing, coupleShare };
+      return this.data.budgetSharing;
+    }
+    if (rest[0] === 'payments') {
+      if (method === 'POST' && rest.length === 1) {
+        const payment = { ...(body as Omit<BudgetPayment, 'id'>), id: newId() };
+        this.data.budgetSharing = { ...sharing, payments: [payment, ...sharing.payments] };
+        return this.data.budgetSharing;
+      }
+      if (method === 'DELETE' && rest.length === 2) {
+        this.data.budgetSharing = { ...sharing, payments: sharing.payments.filter(payment => payment.id !== rest[1]) };
+        return this.data.budgetSharing;
+      }
+    }
+    throw new DemoHttpError(404, `Route budget inconnue : ${method} sharing/${rest.join('/')}`);
   }
 
   private setBudget(categories: BudgetCategory[]): Budget {

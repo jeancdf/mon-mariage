@@ -1,6 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
 import {
-  Budget, BudgetCategory, BudgetItem, Guest, House, Room, Table, TodoGroup, Task, ThemeKey, Vendor,
+  Budget, BudgetCategory, BudgetItem, BudgetSharing, Guest, House, Room, Table, TodoGroup, Task, ThemeKey, Vendor,
 } from './types';
 import { allGuestPeople, guestPeople, GuestPerson, THEME_KEYS } from '../shared/wedding-utils';
 
@@ -23,6 +23,7 @@ export class WeddingStore {
   readonly housingPeople = signal<GuestPerson[]>([]);
   readonly tables = signal<Table[]>([]);
   readonly budget = signal<Budget>({ categories: [] });
+  readonly budgetSharing = signal<BudgetSharing>({ coupleShare: 15, payments: [] });
   readonly todos = signal<TodoGroup[]>([]);
   readonly vendors = signal<Vendor[]>([]);
   readonly theme = signal<ThemeKey>(readStoredTheme());
@@ -228,6 +229,9 @@ export class WeddingStore {
   replaceBudget(budget: Budget) {
     this.budget.set(budget);
   }
+  replaceBudgetSharing(sharing: BudgetSharing) {
+    this.budgetSharing.set(sharing);
+  }
   updateBudgetCat(cat: BudgetCategory) {
     this.budget.update(b => ({
       ...b,
@@ -288,6 +292,7 @@ export class WeddingStore {
     this.housingPeople.set([]);
     this.tables.set([]);
     this.budget.set({ categories: [] });
+    this.budgetSharing.set({ coupleShare: 15, payments: [] });
     this.todos.set([]);
     this.vendors.set([]);
     this.loaded.set(false);

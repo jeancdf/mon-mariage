@@ -98,6 +98,26 @@ export interface Budget {
   categories: BudgetCategory[];
 }
 
+/** Who pays: the couple, or one of the two families. */
+export type BudgetPayer = 'couple' | 'famille-moi' | 'famille-elle';
+
+export interface BudgetPayment {
+  id: string;
+  /** expense: paid (part of) a budget item; reimbursement: money given to another party. */
+  kind: 'expense' | 'reimbursement';
+  payer: BudgetPayer;
+  recipient: BudgetPayer | null;
+  itemId: string | null;
+  amount: number;
+  date: string;
+}
+
+export interface BudgetSharing {
+  /** Percent of the total paid by the couple; the families split the rest by guests. */
+  coupleShare: number;
+  payments: BudgetPayment[];
+}
+
 export interface Assignee {
   id: AssigneeId;
   label: string;

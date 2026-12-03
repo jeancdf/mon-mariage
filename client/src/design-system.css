@@ -572,20 +572,6 @@ td .row-actions {
   }
 }
 
-/* ── Budget ────────────────────────────────────────────────────── */
-.total-panel > div:first-child {
-  align-items: baseline;
-  justify-content: flex-start;
-}
-
-.total-panel > div:first-child em {
-  margin-left: auto;
-}
-
-.total-panel .progress-track {
-  height: 6px;
-}
-
 @media (max-width: 860px) {
   /* 16px stops iOS Safari from zooming into the field; 40px targets suit touch. */
   .palette-search input,
@@ -643,18 +629,6 @@ textarea::placeholder {
 
   .todo-row select {
     margin-left: 32px;
-  }
-
-  .budget-card header {
-    flex-wrap: wrap;
-    row-gap: 2px;
-  }
-
-  .budget-card header span {
-    order: 10;
-    flex-basis: 100%;
-    padding-left: 25px;
-    white-space: nowrap;
   }
 }
 

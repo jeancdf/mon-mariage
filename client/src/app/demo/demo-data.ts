@@ -2,7 +2,7 @@ import { AdminAccount, AdminProfile } from '../data/admin-api.service';
 import { AuthAccount, SectionKey, SectionPermission } from '../auth/auth.types';
 import { EventConfiguration } from '../data/event-config.service';
 import { FinalWeeksMeal, FinalWeeksTask, MealKind } from '../data/final-weeks-api.service';
-import { Budget, Guest, House, Table, TodoGroup, Vendor, VendorCategoryKey, VendorDetails } from '../data/types';
+import { Budget, BudgetSharing, Guest, House, Table, TodoGroup, Vendor, VendorCategoryKey, VendorDetails } from '../data/types';
 import { defaultDetailsFor } from '../data/vendor-categories';
 import { CivilState } from '../data/civil-api.service';
 
@@ -22,6 +22,7 @@ export interface DemoDataset {
   civil: Omit<CivilState, 'people'>;
   tables: Table[];
   budget: Budget;
+  budgetSharing: BudgetSharing;
   todos: TodoGroup[];
   vendors: Vendor[];
   presences: Record<string, DemoPresence>;
@@ -216,6 +217,19 @@ const buildBudget = (): Budget => ({
       { id: 'dbi15', label: 'Navette invités', amount: 900, date: shiftDays(WEDDING_DATE, -18) },
     ]},
     { id: 'dbc10', name: 'Imprévus', estimated: 2000, items: [] },
+  ],
+});
+
+const buildBudgetSharing = (): BudgetSharing => ({
+  coupleShare: 15,
+  payments: [
+    { id: 'dbp1', kind: 'expense', payer: 'famille-moi', recipient: null, itemId: 'dbi1', amount: 4000, date: shiftDays(WEDDING_DATE, -180) },
+    { id: 'dbp2', kind: 'expense', payer: 'famille-elle', recipient: null, itemId: 'dbi3', amount: 5000, date: shiftDays(WEDDING_DATE, -150) },
+    { id: 'dbp3', kind: 'expense', payer: 'couple', recipient: null, itemId: 'dbi5', amount: 600, date: shiftDays(WEDDING_DATE, -120) },
+    { id: 'dbp4', kind: 'expense', payer: 'famille-moi', recipient: null, itemId: 'dbi7', amount: 700, date: shiftDays(WEDDING_DATE, -95) },
+    { id: 'dbp5', kind: 'expense', payer: 'couple', recipient: null, itemId: 'dbi10', amount: 1300, date: shiftDays(WEDDING_DATE, -75) },
+    { id: 'dbp6', kind: 'expense', payer: 'famille-elle', recipient: null, itemId: 'dbi12', amount: 620, date: shiftDays(WEDDING_DATE, -160) },
+    { id: 'dbp7', kind: 'reimbursement', payer: 'famille-elle', recipient: 'famille-moi', itemId: null, amount: 500, date: shiftDays(WEDDING_DATE, -60) },
   ],
 });
 
@@ -542,6 +556,7 @@ export const createDemoDataset = (): DemoDataset => ({
   civil: buildCivil(),
   tables: buildTables(),
   budget: buildBudget(),
+  budgetSharing: buildBudgetSharing(),
   todos: buildTodos(),
   vendors: buildVendors(),
   presences: buildPresences(),

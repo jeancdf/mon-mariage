@@ -1,0 +1,195 @@
+<div class="budget-view">
+  <article class="budget-panel budget-split-panel" aria-label="Répartition du mariage">
+    <header class="budget-split-head">
+      <p>Les mariés paient {{ coupleShare() }} % du total, les familles le reste au prorata de leurs invités.</p>
+      <button class="btn secondary small" type="button" (click)="rulesOpen.set(true)">Règles de répartition</button>
+    </header>
+    <div class="budget-kpis">
+      <div>
+        <span>Total engagé</span>
+        <strong>{{ fmtCurrency(total()) }}</strong>
+        <small>{{ formatCount(count().total) }} invités</small>
+      </div>
+      <div>
+        <span>Coût par invité</span>
+        <strong>{{ fmtCurrency(count().total > 0 ? total() / count().total : 0) }}</strong>
+        <small>sur le total engagé</small>
+      </div>
+      <div>
+        <span>Part des mariés</span>
+        <strong>{{ fmtCurrency(parties()[0].due) }}</strong>
+        <small>{{ coupleShare() }} % du total</small>
+      </div>
+      <div>
+        <span>Déjà payé</span>
+        <strong>{{ fmtCurrency(paid()) }}</strong>
+        <small>{{ total() > 0 ? (paid() / total() * 100).toFixed(0) : 0 }} % du total</small>
+      </div>
+    </div>
+
+    <div class="budget-share-bar" aria-hidden="true">
+      @for (party of parties(); track party.payer) {
+        <i [attr.data-payer]="party.payer" [style.flex-grow]="party.percent || 0.001"></i>
+      }
+    </div>
+    <div class="budget-share-legend">
+      @for (party of parties(); track party.payer) {
+        <span>
+          <i class="payer-dot" [attr.data-payer]="party.payer"></i>
+          <b>{{ party.label }}</b> · {{ party.percent.toFixed(0) }} % · {{ fmtCurrency(party.due) }}
+        </span>
+      }
+    </div>
+  </article>
+
+  <section class="budget-parties" aria-label="Contributeurs">
+    @for (party of parties(); track party.payer) {
+      <article class="budget-panel budget-party">
+        <header>
+          <span><i class="payer-dot" [attr.data-payer]="party.payer"></i><strong>{{ party.label }}</strong></span>
+          <span class="badge">{{ party.basis }}</span>
+        </header>
+        <dl>
+          <div><dt>Doit</dt><dd>{{ fmtCurrency(party.due) }}</dd></div>
+          <div><dt>A payé</dt><dd>{{ fmtCurrency(party.contributed) }}</dd></div>
+          <div><dt>Reste</dt><dd>{{ fmtCurrency(party.rest) }}</dd></div>
+        </dl>
+        <div class="progress-track slim"><i [attr.data-payer]="party.payer" [style.width.%]="party.progress"></i></div>
+        <small>{{ party.progress.toFixed(0) }} % de sa part réglée</small>
+      </article>
+    }
+  </section>
+
+  <section class="budget-balance" aria-label="Pour équilibrer aujourd’hui">
+    <div class="budget-balance-title">
+      <strong>Pour équilibrer aujourd’hui</strong>
+      <small>Sur les {{ fmtCurrency(paid()) }} déjà payés</small>
+    </div>
+    <div class="budget-transfers">
+      @for (transfer of transfers(); track transfer.from + transfer.to) {
+        <span class="budget-transfer">
+          <span>{{ labels[transfer.from] }}</span>
+          <span class="budget-transfer-arrow" aria-label="verse à">→</span>
+          <span>{{ labels[transfer.to] }}</span>
+          <b>{{ fmtCurrency(transfer.amount) }}</b>
+        </span>
+      } @empty {
+        <span class="budget-muted">Tout le monde a payé sa part de ce qui est déjà réglé.</span>
+      }
+    </div>
+    @if (auth.can('budget', 'edit')) {
+      <button class="btn secondary small" type="button" (click)="markReimbursement()">Marquer un remboursement</button>
+    }
+  </section>
+
+  <section class="budget-panel budget-journal" aria-label="Qui a payé quoi">
+    <header>
+      <div class="budget-journal-title">
+        <h2>Qui a payé quoi</h2>
+        <div class="chip-row" role="radiogroup" aria-label="Filtrer par payeur">
+          @for (option of filters; track option.key) {
+            <button
+              class="chip"
+              type="button"
+              role="radio"
+              [class.active]="filter() === option.key"
+              [attr.aria-checked]="filter() === option.key"
+              (click)="filter.set(option.key)">{{ option.label }}</button>
+          }
+        </div>
+      </div>
+      @if (auth.can('budget', 'edit')) {
+        <button class="btn primary small" type="button" (click)="addPayment()">
+          <app-icon name="plus" /> Ajouter un paiement
+        </button>
+      }
+    </header>
+
+    @if (journal().length) {
+      <div class="budget-journal-rows" role="table" aria-label="Paiements">
+        <div class="budget-journal-row budget-journal-head" role="row">
+          <span role="columnheader">Date</span>
+          <span role="columnheader">Dépense</span>
+          <span role="columnheader">Payé par</span>
+          <span role="columnheader" class="num">Montant</span>
+          <span role="columnheader" aria-label="Actions"></span>
+        </div>
+        @for (row of journal(); track row.payment.id) {
+          <div class="budget-journal-row" role="row">
+            <span role="cell" class="budget-muted">{{ row.payment.date ? fmtDate(row.payment.date) : '—' }}</span>
+            <span role="cell" class="budget-journal-label">
+              <span>{{ row.label }}</span>
+              <small>{{ row.detail }}</small>
+            </span>
+            <span role="cell" class="budget-journal-payer">
+              <i class="payer-dot" [attr.data-payer]="row.payment.payer"></i>{{ labels[row.payment.payer] }}
+            </span>
+            <span role="cell" class="num"><b>{{ fmtCurrency(row.payment.amount) }}</b></span>
+            <span role="cell">
+              @if (auth.can('budget', 'edit')) {
+                <button class="icon-button danger" type="button" (click)="deletePayment(row.payment)" aria-label="Supprimer le paiement">
+                  <app-icon name="trash" />
+                </button>
+              }
+            </span>
+          </div>
+        }
+      </div>
+    } @else {
+      <p class="budget-muted budget-empty">
+        {{ filter() === 'all' ? 'Aucun paiement enregistré. Ajoutez le premier pour suivre qui a payé quoi.' : 'Aucun paiement pour ce filtre.' }}
+      </p>
+    }
+  </section>
+</div>
+
+@if (rulesOpen()) {
+  <div class="modal-backdrop vendor-drawer-backdrop" (click)="rulesOpen.set(false)">
+    <aside
+      class="vendor-drawer budget-drawer"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="budget-rules-title"
+      (click)="$event.stopPropagation()"
+      (keydown.escape)="rulesOpen.set(false)">
+      <header class="vendor-drawer-header">
+        <div>
+          <h2 id="budget-rules-title">Règles de répartition</h2>
+          <p class="budget-drawer-lead">Les mariés paient leur part du total, les deux familles se partagent le reste au prorata de leurs invités.</p>
+        </div>
+        <button class="icon-button" type="button" aria-label="Fermer le panneau" appAutofocus (click)="rulesOpen.set(false)">
+          <app-icon name="x" />
+        </button>
+      </header>
+      <div class="vendor-drawer-body">
+        <div class="budget-rule-share">
+          <span>
+            <b>Part des mariés</b>
+            <small>{{ fmtCurrency(parties()[0].due) }} sur {{ fmtCurrency(total()) }}</small>
+          </span>
+          <span class="budget-stepper">
+            @if (auth.can('budget', 'edit')) {
+              <button class="icon-button" type="button" aria-label="Diminuer la part des mariés" [disabled]="savingShare() || coupleShare() <= 0" (click)="changeShare(-5)">−</button>
+            }
+            <b>{{ coupleShare() }} %</b>
+            @if (auth.can('budget', 'edit')) {
+              <button class="icon-button" type="button" aria-label="Augmenter la part des mariés" [disabled]="savingShare() || coupleShare() >= 100" (click)="changeShare(5)">+</button>
+            }
+          </span>
+        </div>
+        <section class="vendor-drawer-section">
+          <h3>Le reste, au prorata des invités (hors invités qui ont décliné)</h3>
+          <dl class="vendor-drawer-list">
+            @for (rule of rules(); track rule.label) {
+              <div><dt>{{ rule.label }} · {{ rule.count }}</dt><dd>{{ rule.side }}</dd></div>
+            }
+          </dl>
+        </section>
+        <p class="budget-muted">
+          Soit {{ formatCount(count().groom) }} invités pour la famille du marié et
+          {{ formatCount(count().bride) }} pour la famille de la mariée.
+        </p>
+      </div>
+    </aside>
+  </div>
+}

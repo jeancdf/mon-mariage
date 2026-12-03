@@ -1,5 +1,4 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { BudgetCategory, BudgetItem } from '../../data/types';
 import { BudgetApiService } from '../../data/budget-api.service';
@@ -10,11 +9,28 @@ import { ConfirmDialogComponent } from '../../shared/confirm-dialog.component';
 import { ToastService } from '../../shared/toast.service';
 import { AutofocusDirective } from '../../shared/autofocus.directive';
 import { AuthService } from '../../auth/auth.service';
+import { BudgetPaymentDrawerComponent, PaymentDrawerRequest } from './budget-payment-drawer.component';
+import { BudgetSharingComponent } from './budget-sharing.component';
+import { paidByItem } from './budget-split';
+
+type BudgetView = 'postes' | 'partage';
+type ItemFilter = 'all' | 'topay' | 'soon' | 'over';
+
+/** Days before a due date when an unpaid expense is flagged. */
+const SOON_DAYS = 45;
+
+const localToday = (): string => {
+  const now = new Date();
+  return `${now.getFullYear()}-${`${now.getMonth() + 1}`.padStart(2, '0')}-${`${now.getDate()}`.padStart(2, '0')}`;
+};
+
+const daysBetween = (from: string, to: string): number =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
 @Component({
   selector: 'app-budget',
   standalone: true,
-  imports: [DecimalPipe, FormsModule, IconComponent, ConfirmDialogComponent, AutofocusDirective],
+  imports: [FormsModule, IconComponent, ConfirmDialogComponent, AutofocusDirective, BudgetSharingComponent, BudgetPaymentDrawerComponent],
   templateUrl: './budget.component.html',
 })
 export class BudgetComponent {
@@ -40,37 +56,90 @@ export class BudgetComponent {
   readonly savingItem = signal(false);
   private savingEstimate = false;
 
-  readonly totals = computed(() => {
-    const categories = this.store.budget().categories;
-    const estimated = categories.reduce((sum, category) => sum + category.estimated, 0);
-    const spent = categories.reduce((sum, category) => sum + this.spentFor(category), 0);
-    const percent = estimated > 0
-      ? Math.max(0, Math.round((spent / estimated) * 100))
-      : (spent > 0 ? 100 : 0);
-    const barPercent = estimated > 0
-      ? Math.min(Math.max(percent, 0), 100)
-      : (spent > 0 ? 100 : 0);
-    const over = (estimated > 0 && spent > estimated) || (estimated === 0 && spent > 0);
-    return { estimated, spent, remaining: estimated - spent, percent, barPercent, over };
+  readonly view = signal<BudgetView>('postes');
+  readonly search = signal('');
+  readonly filter = signal<ItemFilter>('all');
+  readonly paymentRequest = signal<PaymentDrawerRequest | null>(null);
+  readonly filters: { key: ItemFilter; label: string }[] = [
+    { key: 'all', label: 'Tout' },
+    { key: 'topay', label: 'À payer' },
+    { key: 'soon', label: 'Échéance proche' },
+    { key: 'over', label: 'Dépassements' },
+  ];
+  private readonly today = localToday();
+
+  /** Every category with its expenses, payments and due dates worked out. */
+  private readonly categoryRows = computed(() => {
+    const paid = paidByItem(this.store.budgetSharing().payments);
+    return this.store.budget().categories.map(category => {
+      const items = category.items.map(item => {
+        const itemPaid = paid.get(item.id) ?? 0;
+        const rest = Math.max(item.amount - itemPaid, 0);
+        const days = item.date ? daysBetween(this.today, item.date) : null;
+        const soon = days !== null && days <= SOON_DAYS && rest > 0;
+        const status = rest === 0 && item.amount > 0 ? 'paid' : itemPaid > 0 ? 'deposit' : 'due';
+        return { item, paid: itemPaid, rest, days, soon, status: status as 'paid' | 'deposit' | 'due' };
+      });
+      const engaged = items.reduce((sum, row) => sum + row.item.amount, 0);
+      const paidTotal = items.reduce((sum, row) => sum + row.paid, 0);
+      const over = engaged - category.estimated;
+      const barPercent = category.estimated > 0
+        ? Math.min(Math.max((engaged / category.estimated) * 100, 0), 100)
+        : (engaged > 0 ? 100 : 0);
+      return { category, items, engaged, paid: paidTotal, rest: items.reduce((sum, row) => sum + row.rest, 0), over, barPercent };
+    });
   });
 
-  spentFor(category: BudgetCategory): number {
-    return category.items.reduce((sum, item) => sum + item.amount, 0);
+  readonly summary = computed(() => {
+    const rows = this.categoryRows();
+    const estimated = rows.reduce((sum, row) => sum + row.category.estimated, 0);
+    const engaged = rows.reduce((sum, row) => sum + row.engaged, 0);
+    const paid = rows.reduce((sum, row) => sum + row.paid, 0);
+    const rest = rows.reduce((sum, row) => sum + row.rest, 0);
+    const soon = rows.reduce((sum, row) => sum + row.items.filter(item => item.soon).length, 0);
+    const scale = Math.max(estimated, engaged, 1);
+    return {
+      estimated, engaged, paid, rest, soon,
+      margin: estimated - engaged,
+      paidPercent: engaged > 0 ? Math.round((paid / engaged) * 100) : 0,
+      engagedBar: (engaged / scale) * 100,
+      paidBar: (paid / scale) * 100,
+    };
+  });
+
+  readonly groups = computed(() => {
+    const query = this.search().trim().toLocaleLowerCase('fr');
+    const filter = this.filter();
+    return this.categoryRows()
+      .map(row => {
+        const nameMatches = !query || row.category.name.toLocaleLowerCase('fr').includes(query);
+        const visible = row.items.filter(entry => {
+          if (query && !nameMatches && !entry.item.label.toLocaleLowerCase('fr').includes(query)) return false;
+          if (filter === 'topay') return entry.rest > 0;
+          if (filter === 'soon') return entry.soon;
+          return true;
+        });
+        return { ...row, visible };
+      })
+      .filter(row => {
+        if (filter === 'over') return row.over > 0 && (!query || row.visible.length > 0);
+        if (filter === 'all' && !query) return true;
+        return row.visible.length > 0;
+      });
+  });
+
+  readonly statusLabels = { paid: 'Soldé', deposit: 'Acompte versé', due: 'À payer' } as const;
+
+  /** Short countdown shown under the due date of an unpaid expense that is close. */
+  dueHint(days: number | null, rest: number): string {
+    if (rest <= 0 || days === null || days > SOON_DAYS) return '';
+    if (days < 0) return 'En retard';
+    return days === 0 ? 'Aujourd’hui' : `J-${days}`;
   }
 
-  percentFor(category: BudgetCategory): number {
-    const spent = this.spentFor(category);
-    if (category.estimated <= 0) return spent > 0 ? 100 : 0;
-    return Math.max(0, Math.round((spent / category.estimated) * 100));
-  }
-
-  barPercentFor(category: BudgetCategory): number {
-    return Math.min(Math.max(this.percentFor(category), 0), 100);
-  }
-
-  isCategoryOver(category: BudgetCategory): boolean {
-    const spent = this.spentFor(category);
-    return (category.estimated > 0 && spent > category.estimated) || (category.estimated === 0 && spent > 0);
+  openPayment(request: PaymentDrawerRequest): void {
+    if (!this.auth.can('budget', 'edit')) return;
+    this.paymentRequest.set(request);
   }
 
   toggleCategory(categoryId: string): void {
@@ -163,6 +232,7 @@ export class BudgetComponent {
     try {
       const budget = await this.budgetApi.deleteCategory(id);
       this.store.replaceBudget(budget);
+      await this.reloadSharing();
     } catch {
       this.toast.error('Impossible de supprimer la catégorie.');
     }
@@ -240,8 +310,18 @@ export class BudgetComponent {
     try {
       const budget = await this.budgetApi.deleteItem(id);
       this.store.replaceBudget(budget);
+      await this.reloadSharing();
     } catch {
       this.toast.error('Impossible de supprimer la dépense.');
+    }
+  }
+
+  /** Deleting an expense deletes its payments on the server too. */
+  private async reloadSharing(): Promise<void> {
+    try {
+      this.store.replaceBudgetSharing(await this.budgetApi.loadSharing());
+    } catch {
+      // The payments list catches up on the next page load.
     }
   }
 

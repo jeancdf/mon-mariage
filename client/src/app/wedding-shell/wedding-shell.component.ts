@@ -183,7 +183,7 @@ export class WeddingShellComponent {
     const active = () => !this.destroyRef.destroyed && this.auth.account() === account;
     const accept = <T>(write: (value: T) => void) => (value: T) => { if (active()) write(value); };
     try {
-      // allSettled, not all: one failed request must not blank the five others.
+      // allSettled, not all: one failed request must not blank the others.
       // A failed section keeps its seed data (frontend-only development included).
       const requests = [
         this.auth.can('guests') ? this.guestApi.loadGuests().then(accept(value => this.store.replaceGuests(value))) : Promise.resolve(),
@@ -191,6 +191,7 @@ export class WeddingShellComponent {
         this.auth.can('housing') && !this.auth.can('guests') ? this.housingApi.loadPeople().then(accept(value => this.store.housingPeople.set(value))) : Promise.resolve(),
         this.auth.can('seating') ? this.seatingApi.loadTables().then(accept(value => this.store.replaceTables(value))) : Promise.resolve(),
         this.auth.can('budget') ? this.budgetApi.loadBudget().then(accept(value => this.store.replaceBudget(value))) : Promise.resolve(),
+        this.auth.can('budget') ? this.budgetApi.loadSharing().then(accept(value => this.store.replaceBudgetSharing(value))) : Promise.resolve(),
         this.auth.can('todos') ? this.todosApi.loadTodos().then(accept(value => this.store.replaceTodos(value))) : Promise.resolve(),
         this.auth.can('vendors') ? this.vendorsApi.loadVendors().then(accept(value => this.store.replaceVendors(value))) : Promise.resolve(),
       ];
