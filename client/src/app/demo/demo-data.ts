@@ -222,6 +222,7 @@ const buildBudget = (): Budget => ({
 
 const buildBudgetSharing = (): BudgetSharing => ({
   coupleShare: 15,
+  targetBudget: 50000,
   payments: [
     { id: 'dbp1', kind: 'expense', payer: 'famille-moi', recipient: null, itemId: 'dbi1', amount: 4000, date: shiftDays(WEDDING_DATE, -180) },
     { id: 'dbp2', kind: 'expense', payer: 'famille-elle', recipient: null, itemId: 'dbi3', amount: 5000, date: shiftDays(WEDDING_DATE, -150) },

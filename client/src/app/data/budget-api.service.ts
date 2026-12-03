@@ -39,8 +39,8 @@ export class BudgetApiService {
     return firstValueFrom(this.http.get<BudgetSharing>('/api/budget/sharing'));
   }
 
-  async updateCoupleShare(coupleShare: number): Promise<BudgetSharing> {
-    return firstValueFrom(this.http.patch<BudgetSharing>('/api/budget/sharing/settings', { coupleShare }));
+  async updateBudgetSettings(settings: { coupleShare?: number; targetBudget?: number }): Promise<BudgetSharing> {
+    return firstValueFrom(this.http.patch<BudgetSharing>('/api/budget/sharing/settings', settings));
   }
 
   async createPayment(payment: Omit<BudgetPayment, 'id'>): Promise<BudgetSharing> {

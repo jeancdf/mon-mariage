@@ -4791,6 +4791,15 @@ textarea {
 .budget-kpis small.budget-warn {
   color: var(--warning);
 }
+.budget-target-edit {
+  align-self: flex-start;
+  padding: 0;
+  font-size: 12px;
+}
+.budget-target-input {
+  max-width: 150px;
+  min-height: 34px;
+}
 /* Postes table */
 .budget-toolbar {
   display: flex;

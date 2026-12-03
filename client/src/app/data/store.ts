@@ -23,7 +23,7 @@ export class WeddingStore {
   readonly housingPeople = signal<GuestPerson[]>([]);
   readonly tables = signal<Table[]>([]);
   readonly budget = signal<Budget>({ categories: [] });
-  readonly budgetSharing = signal<BudgetSharing>({ coupleShare: 15, payments: [] });
+  readonly budgetSharing = signal<BudgetSharing>({ coupleShare: 15, targetBudget: 0, payments: [] });
   readonly todos = signal<TodoGroup[]>([]);
   readonly vendors = signal<Vendor[]>([]);
   readonly theme = signal<ThemeKey>(readStoredTheme());
@@ -292,7 +292,7 @@ export class WeddingStore {
     this.housingPeople.set([]);
     this.tables.set([]);
     this.budget.set({ categories: [] });
-    this.budgetSharing.set({ coupleShare: 15, payments: [] });
+    this.budgetSharing.set({ coupleShare: 15, targetBudget: 0, payments: [] });
     this.todos.set([]);
     this.vendors.set([]);
     this.loaded.set(false);

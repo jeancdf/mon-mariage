@@ -54,6 +54,7 @@ export class BudgetComponent {
   categoryPendingDeletion: BudgetCategory | null = null;
   readonly savingCategory = signal(false);
   readonly savingItem = signal(false);
+  readonly editingTarget = signal(false);
   private savingEstimate = false;
 
   readonly view = signal<BudgetView>('postes');
@@ -97,9 +98,11 @@ export class BudgetComponent {
     const paid = rows.reduce((sum, row) => sum + row.paid, 0);
     const rest = rows.reduce((sum, row) => sum + row.rest, 0);
     const soon = rows.reduce((sum, row) => sum + row.items.filter(item => item.soon).length, 0);
+    const target = this.store.budgetSharing().targetBudget;
     return {
-      estimated, engaged, paid, rest, soon,
-      margin: estimated - engaged,
+      target, estimated, engaged, paid, rest, soon,
+      /** Room left between the target and the estimate; negative when the estimate is over. */
+      targetGap: target - estimated,
       paidPercent: engaged > 0 ? Math.round((paid / engaged) * 100) : 0,
     };
   });
@@ -132,6 +135,22 @@ export class BudgetComponent {
     if (rest <= 0 || days === null || days > SOON_DAYS) return '';
     if (days < 0) return 'En retard';
     return days === 0 ? 'Aujourd’hui' : `J-${days}`;
+  }
+
+  async saveTarget(raw: string): Promise<void> {
+    if (!this.auth.can('budget', 'edit') || !this.editingTarget()) return;
+    this.editingTarget.set(false);
+    const targetBudget = this.parseNonNegativeAmount(raw, true);
+    if (targetBudget === null) {
+      this.toast.error('Le budget cible doit être positif ou nul.');
+      return;
+    }
+    if (targetBudget === this.store.budgetSharing().targetBudget) return;
+    try {
+      this.store.replaceBudgetSharing(await this.budgetApi.updateBudgetSettings({ targetBudget }));
+    } catch {
+      this.toast.error('Impossible de modifier le budget cible.');
+    }
   }
 
   openPayment(request: PaymentDrawerRequest): void {

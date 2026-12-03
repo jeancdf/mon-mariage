@@ -41,6 +41,16 @@ describe('BudgetSharingService', () => {
     await assert.rejects(service.updateSettings({ coupleShare: '20' }), /entre 0 et 100/);
   });
 
+  it('stores a target budget without touching the couple share', async () => {
+    const service = makeService();
+    assert.equal((await service.find()).targetBudget, 0);
+    await service.updateSettings({ coupleShare: 25 });
+    const sharing = await service.updateSettings({ targetBudget: 60000 });
+    assert.equal(sharing.targetBudget, 60000);
+    assert.equal(sharing.coupleShare, 25);
+    await assert.rejects(service.updateSettings({ targetBudget: -1 }), /positif ou nul/);
+  });
+
   it('records an expense payment tied to a budget item', async () => {
     const service = makeService();
     const sharing = await service.createPayment({

@@ -10,4 +10,8 @@ export class BudgetSettingsEntity {
   // between both families in proportion to their guests.
   @Column({ type: 'numeric', default: 15 })
   coupleShare!: number;
+
+  // Overall amount the wedding should not exceed, in euros (0 = not set).
+  @Column({ type: 'numeric', default: 0 })
+  targetBudget!: number;
 }

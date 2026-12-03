@@ -14,7 +14,7 @@ export class BudgetSharingController {
 
   @Patch('settings')
   @RequirePermission('budget', 'edit')
-  updateSettings(@Body() body: { coupleShare?: unknown }): Promise<BudgetSharing> {
+  updateSettings(@Body() body: { coupleShare?: unknown; targetBudget?: unknown }): Promise<BudgetSharing> {
     return this.sharingService.updateSettings(body);
   }
 

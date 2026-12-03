@@ -4,8 +4,8 @@
       <h1>Budget</h1>
       @if (view() === 'postes') {
         <p>
-          {{ fmtCurrency(summary().engaged) }} engagés sur {{ fmtCurrency(summary().estimated) }} prévus,
-          {{ fmtCurrency(summary().rest) }} encore à payer.
+          {{ fmtCurrency(summary().estimated) }} estimés{{ summary().target ? ' pour un budget de ' + fmtCurrency(summary().target) : '' }},
+          {{ fmtCurrency(summary().paid) }} payés, {{ fmtCurrency(summary().rest) }} encore à payer.
         </p>
       } @else {
         <p>Qui paie quoi entre les mariés et les deux familles.</p>
@@ -31,21 +31,43 @@
     <article class="budget-panel" aria-label="Synthèse">
       <div class="budget-kpis">
         <div>
-          <span>Estimé</span>
-          <strong>{{ fmtCurrency(summary().estimated) }}</strong>
-          <small>{{ store.budget().categories.length }} postes</small>
+          <span>Budget cible</span>
+          @if (editingTarget()) {
+            <input
+              appAutofocus
+              class="money-input budget-target-input"
+              type="number"
+              min="0"
+              step="500"
+              aria-label="Budget cible (€)"
+              [value]="summary().target || ''"
+              (blur)="saveTarget($any($event.target).value)"
+              (keydown.enter)="saveTarget($any($event.target).value)"
+              (keydown.escape)="editingTarget.set(false)" />
+          } @else {
+            <strong>{{ summary().target ? fmtCurrency(summary().target) : '—' }}</strong>
+          }
+          @if (auth.can('budget', 'edit') && !editingTarget()) {
+            <button class="budget-estimate budget-target-edit" type="button" (click)="editingTarget.set(true)">
+              {{ summary().target ? 'Modifier' : 'Définir un budget cible' }}
+            </button>
+          }
         </div>
         <div>
-          <span>Engagé</span>
-          <strong>{{ fmtCurrency(summary().engaged) }}</strong>
-          <small [class.budget-good]="summary().margin >= 0" [class.budget-bad]="summary().margin < 0">
-            {{ summary().margin >= 0 ? fmtCurrency(summary().margin) + ' de marge' : fmtCurrency(-summary().margin) + ' de dépassement' }}
-          </small>
+          <span>Estimé</span>
+          <strong>{{ fmtCurrency(summary().estimated) }}</strong>
+          @if (summary().target) {
+            <small [class.budget-good]="summary().targetGap >= 0" [class.budget-bad]="summary().targetGap < 0">
+              {{ summary().targetGap >= 0 ? fmtCurrency(summary().targetGap) + ' sous la cible' : fmtCurrency(-summary().targetGap) + ' au-dessus de la cible' }}
+            </small>
+          } @else {
+            <small>{{ store.budget().categories.length }} postes</small>
+          }
         </div>
         <div>
           <span>Payé</span>
           <strong>{{ fmtCurrency(summary().paid) }}</strong>
-          <small>{{ summary().paidPercent }} % de l’engagé</small>
+          <small>{{ summary().paidPercent }} % des dépenses saisies</small>
         </div>
         <div>
           <span>Reste à payer</span>

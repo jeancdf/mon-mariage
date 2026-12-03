@@ -21,6 +21,7 @@ export interface BudgetPayment {
 
 export interface BudgetSharing {
   coupleShare: number;
+  targetBudget: number;
   payments: BudgetPayment[];
 }
 
@@ -47,17 +48,30 @@ export class BudgetSharingService {
     ]);
     return {
       coupleShare: settings ? Number(settings.coupleShare) : DEFAULT_COUPLE_SHARE,
+      targetBudget: settings ? Number(settings.targetBudget) || 0 : 0,
       payments: payments.map(payment => this.mapPayment(payment)),
     };
   }
 
-  async updateSettings(input: { coupleShare?: unknown }): Promise<BudgetSharing> {
+  async updateSettings(input: { coupleShare?: unknown; targetBudget?: unknown }): Promise<BudgetSharing> {
     this.requireObject(input, 'Réglages invalides.');
-    const coupleShare = input.coupleShare;
-    if (typeof coupleShare !== 'number' || !Number.isFinite(coupleShare) || coupleShare < 0 || coupleShare > 100) {
-      throw new BadRequestException('La part des mariés doit être comprise entre 0 et 100 %.');
+    const settings = await this.settingsRepository.findOne({ where: { id: SETTINGS_ID } })
+      ?? this.settingsRepository.create({ id: SETTINGS_ID, coupleShare: DEFAULT_COUPLE_SHARE, targetBudget: 0 });
+    if (input.coupleShare !== undefined) {
+      const coupleShare = input.coupleShare;
+      if (typeof coupleShare !== 'number' || !Number.isFinite(coupleShare) || coupleShare < 0 || coupleShare > 100) {
+        throw new BadRequestException('La part des mariés doit être comprise entre 0 et 100 %.');
+      }
+      settings.coupleShare = coupleShare;
     }
-    await this.settingsRepository.save(this.settingsRepository.create({ id: SETTINGS_ID, coupleShare }));
+    if (input.targetBudget !== undefined) {
+      const targetBudget = input.targetBudget;
+      if (typeof targetBudget !== 'number' || !Number.isFinite(targetBudget) || targetBudget < 0) {
+        throw new BadRequestException('Le budget cible doit être un montant positif ou nul.');
+      }
+      settings.targetBudget = targetBudget;
+    }
+    await this.settingsRepository.save(settings);
     return this.find();
   }
 

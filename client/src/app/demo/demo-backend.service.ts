@@ -596,8 +596,7 @@ export class DemoBackendService {
     const sharing = this.data.budgetSharing;
     if (method === 'GET' && rest.length === 0) return sharing;
     if (method === 'PATCH' && rest[0] === 'settings') {
-      const { coupleShare } = body as { coupleShare: number };
-      this.data.budgetSharing = { ...sharing, coupleShare };
+      this.data.budgetSharing = { ...sharing, ...(body as Partial<Pick<BudgetSharing, 'coupleShare' | 'targetBudget'>>) };
       return this.data.budgetSharing;
     }
     if (rest[0] === 'payments') {

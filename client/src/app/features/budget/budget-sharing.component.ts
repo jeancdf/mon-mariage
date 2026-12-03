@@ -118,7 +118,7 @@ export class BudgetSharingComponent {
     if (next === this.coupleShare()) return;
     this.savingShare.set(true);
     try {
-      this.store.replaceBudgetSharing(await this.budgetApi.updateCoupleShare(next));
+      this.store.replaceBudgetSharing(await this.budgetApi.updateBudgetSettings({ coupleShare: next }));
     } catch {
       this.toast.error('Impossible de modifier la part des mariés.');
     } finally {

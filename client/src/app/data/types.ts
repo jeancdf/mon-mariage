@@ -115,6 +115,8 @@ export interface BudgetPayment {
 export interface BudgetSharing {
   /** Percent of the total paid by the couple; the families split the rest by guests. */
   coupleShare: number;
+  /** Overall budget not to exceed, in euros; 0 when not set. */
+  targetBudget: number;
   payments: BudgetPayment[];
 }
 
