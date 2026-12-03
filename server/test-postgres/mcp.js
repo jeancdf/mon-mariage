@@ -293,6 +293,9 @@ async function run(app, url) {
     secrets.push(invite);
     const guestList = await call(guests, 'guests_list');
     assert.ok(!JSON.stringify(guestList).includes(invite));
+    // The civil page only lists households invited to the civil wedding.
+    await expectToolError(await connect('housing:edit'), 'civil_set_stay', { person_id: guest.id, arrival_at: '2027-07-14T10:00' }, /introuvable/i);
+    assert.equal((await call(guests, 'guests_update', { guest_id: guest.id, patch: { invited_civil: true, civil_rsvp: 'confirmed' } })).guest.invited_civil, true);
     await civil(await connect('housing:edit'), guest.id, app.get(CivilService));
     const housing = await connect('housing:edit'), seating = await connect('seating:edit');
     const ids = await placements(housing, seating, people);
