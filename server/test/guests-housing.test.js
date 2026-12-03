@@ -170,6 +170,25 @@ describe('night-by-night accommodation', () => {
     assert.equal(f.rows(RoomGuestEntity).some(item => item.night === '2027-07-18'), false);
     assert.ok(f.locks.every(key => key === GUEST_PLACEMENT_LOCK));
   });
+  it('stores logement details and only places guests on its booked nights', async () => {
+    const f = fixture();
+    const houses = await f.housing.updateHouse('house', {
+      landlord: 'Le Clos de Gamel', city: 'Escayrac', arrivalDate: '2027-07-10', departureDate: '2027-07-12', price: 790,
+      announcedBeds: 5, payments: [{ label: 'Acompte', amount: 197.5, paid: true }],
+    });
+    const house = houses.find(item => item.id === 'house');
+    assert.equal(house.landlord, 'Le Clos de Gamel');
+    assert.equal(house.price, 790);
+    assert.equal(house.payments[0].amount, 197.5);
+    assert.ok(house.payments[0].id);
+    await f.housing.assignGuest('g', 'prep', '2027-07-10', '2027-07-12');
+    await assert.rejects(f.housing.assignGuest('other', 'prep', '2027-07-12', '2027-07-13'), /réservé que du 2027-07-10 au 2027-07-12/);
+    await f.housing.updateHouse('house', { status: 'option' });
+    await assert.rejects(f.housing.assignGuest('other', 'prep', '2027-07-10', '2027-07-11'), /pas encore réservé/);
+    await assert.rejects(f.housing.updateHouse('house', { departureDate: '2027-07-09' }), /départ doit être après/);
+    await assert.rejects(f.housing.updateHouse('house', { mapsUrl: 'javascript:alert(1)' }), /http/);
+    await assert.rejects(f.housing.updateHouse('house', { payments: [{ label: '', amount: 1, paid: false }] }), /Paiement invalide/);
+  });
   it('allows a room to be reused on a different night', async () => {
     const f = fixture();
     await f.housing.assignGuest('g', 'prep', '2027-07-10', '2027-07-11');

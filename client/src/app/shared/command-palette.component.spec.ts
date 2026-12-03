@@ -56,7 +56,7 @@ describe('CommandPaletteComponent', () => {
     const palette = createPalette('all');
 
     expect(labels(palette.pages())).toEqual([
-      "Vue d'ensemble", 'Invités', 'Prestataires', 'Hébergement', 'Mariage civil', 'Plan de table', 'Budget', 'À faire', 'Dernières semaines', 'Administration',
+      "Vue d'ensemble", 'Invités', 'Prestataires', 'Hébergement', 'Logements (tableau)', 'Logements (fiches)', 'Mariage civil', 'Plan de table', 'Budget', 'À faire', 'Dernières semaines', 'Administration',
     ]);
   });
 

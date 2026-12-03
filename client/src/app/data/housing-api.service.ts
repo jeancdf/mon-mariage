@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { BedType, House, Room } from './types';
+import { BedType, House, HouseDetails, Room } from './types';
 import { GuestPerson } from '../shared/wedding-utils';
 
 export interface HousingPerson extends GuestPerson { arrivalDate: string | null; departureDate: string | null; }
@@ -35,8 +35,12 @@ export class HousingApiService {
     return firstValueFrom(this.http.put(`/api/housing/people/${encodeURIComponent(guestId)}/stay`, { arrivalDate, departureDate }));
   }
 
-  async createHouse(name: string): Promise<House[]> {
-    return firstValueFrom(this.http.post<House[]>('/api/housing/houses', { name }));
+  async createHouse(name: string, details: HouseDetails = {}): Promise<House[]> {
+    return firstValueFrom(this.http.post<House[]>('/api/housing/houses', { ...details, name }));
+  }
+
+  async updateHouse(id: string, patch: { name?: string } & HouseDetails): Promise<House[]> {
+    return firstValueFrom(this.http.patch<House[]>(`/api/housing/houses/${id}`, patch));
   }
 
   async deleteHouse(id: string): Promise<House[]> {

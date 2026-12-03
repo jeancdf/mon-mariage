@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException, HttpException, Injectable, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, IsNull, Repository } from 'typeorm';
-import { BedType, House, Room } from '../planner/planner-state.entity';
+import { BedType, House, HouseDetails, Room } from '../planner/planner-state.entity';
 import { HouseEntity } from './house.entity';
 import { RoomGuestEntity } from './room-guest.entity';
 import { RoomEntity } from './room.entity';
@@ -125,19 +126,66 @@ export class HousingService implements OnApplicationBootstrap {
     return houses.map(house => this.mapHouse(house));
   }
 
-  async createHouse(input: { name: string }): Promise<House[]> {
+  async createHouse(input: { name: string } & Partial<HouseDetails>): Promise<House[]> {
     await this.housesRepository.save(this.housesRepository.create({
       name: this.name(input?.name),
+      ...this.details(input ?? {}),
     }));
     return this.findAll();
   }
 
-  async updateHouse(id: string, input: { name?: string }): Promise<House[]> {
+  async updateHouse(id: string, input: { name?: string } & Partial<HouseDetails>): Promise<House[]> {
     const house = await this.housesRepository.findOne({ where: { id } });
     if (!house) throw new NotFoundException('House not found');
     house.name = this.name(input?.name ?? house.name);
+    Object.assign(house, this.details(input ?? {}, house));
     await this.housesRepository.save(house);
     return this.findAll();
+  }
+
+  /** Validates the details present in the input; absent ones keep their previous value. */
+  private details(input: Partial<HouseDetails>, previous?: HouseEntity): Partial<HouseDetails> {
+    const out: Partial<HouseDetails> = {};
+    const text = (key: 'landlord' | 'city' | 'distance' | 'mapsUrl' | 'notes', max: number) => {
+      if (input[key] === undefined) return;
+      if (typeof input[key] !== 'string' || input[key].length > max) throw new BadRequestException('Détail du logement invalide.');
+      out[key] = input[key].trim();
+    };
+    text('landlord', 200); text('city', 200); text('distance', 200); text('notes', 4000); text('mapsUrl', 2000);
+    if (out.mapsUrl && !/^https?:\/\//i.test(out.mapsUrl)) throw new BadRequestException('Le lien doit commencer par http:// ou https://.');
+    if (input.status !== undefined) {
+      if (input.status !== 'booked' && input.status !== 'option') throw new BadRequestException('Statut du logement invalide.');
+      out.status = input.status;
+    }
+    for (const key of ['arrivalDate', 'departureDate'] as const) {
+      if (input[key] === undefined) continue;
+      if (input[key] !== null && input[key] !== '' && !isRealIsoDate(input[key])) throw new BadRequestException('Date de réservation invalide.');
+      out[key] = input[key] || null;
+    }
+    const arrival = out.arrivalDate !== undefined ? out.arrivalDate : previous?.arrivalDate ?? null;
+    const departure = out.departureDate !== undefined ? out.departureDate : previous?.departureDate ?? null;
+    if (arrival && departure && departure <= arrival) throw new BadRequestException('Le départ doit être après l’arrivée.');
+    if (input.price !== undefined) {
+      if (input.price !== null && (typeof input.price !== 'number' || !Number.isFinite(input.price) || input.price < 0)) throw new BadRequestException('Prix invalide.');
+      out.price = input.price;
+    }
+    if (input.announcedBeds !== undefined) {
+      if (input.announcedBeds !== null && (!Number.isInteger(input.announcedBeds) || input.announcedBeds < 0 || input.announcedBeds > 200)) throw new BadRequestException('Nombre de couchages invalide.');
+      out.announcedBeds = input.announcedBeds;
+    }
+    if (input.payments !== undefined) {
+      if (!Array.isArray(input.payments) || input.payments.length > 20) throw new BadRequestException('Paiements invalides.');
+      out.payments = input.payments.map(payment => {
+        const label = typeof payment?.label === 'string' ? payment.label.trim() : '';
+        const amount = Number(payment?.amount);
+        if (!label || label.length > 100 || !Number.isFinite(amount) || amount < 0 || typeof payment?.paid !== 'boolean') {
+          throw new BadRequestException('Paiement invalide : libellé, montant et payé oui/non.');
+        }
+        const id = typeof payment.id === 'string' && payment.id.trim() ? payment.id.trim() : randomUUID();
+        return { id, label, amount, paid: payment.paid };
+      });
+    }
+    return out;
   }
 
   async deleteHouse(id: string): Promise<House[]> {
@@ -210,6 +258,11 @@ export class HousingService implements OnApplicationBootstrap {
     }
     const room = await manager.getRepository(RoomEntity).findOne({ where: { id: roomId } });
     if (!room) throw new NotFoundException('Chambre introuvable.');
+    const house = await manager.getRepository(HouseEntity).findOne({ where: { id: room.houseId } });
+    if (house?.status === 'option') throw new ConflictException('Ce logement n’est pas encore réservé : passez-le en « Réservé » pour y placer des invités.');
+    if (house?.arrivalDate && house.departureDate && nights.some(night => night < house.arrivalDate! || night >= house.departureDate!)) {
+      throw new ConflictException(`Ce logement n’est réservé que du ${house.arrivalDate} au ${house.departureDate} (jour du départ exclu).`);
+    }
     const existing = await assignments.find({ where: { guestId, night: In(nights) } });
     const target = await assignments.find({ where: { roomId, night: In(nights) } });
     for (const night of nights) {
@@ -255,6 +308,17 @@ export class HousingService implements OnApplicationBootstrap {
     return {
       id: house.id,
       name: house.name,
+      status: house.status ?? 'booked',
+      landlord: house.landlord ?? '',
+      city: house.city ?? '',
+      distance: house.distance ?? '',
+      mapsUrl: house.mapsUrl ?? '',
+      arrivalDate: house.arrivalDate ?? null,
+      departureDate: house.departureDate ?? null,
+      price: house.price === null || house.price === undefined ? null : Number(house.price),
+      announcedBeds: house.announcedBeds ?? null,
+      notes: house.notes ?? '',
+      payments: (house.payments ?? []).map(payment => ({ ...payment, amount: Number(payment.amount) })),
       rooms: (house.rooms ?? []).map(room => ({
         id: room.id,
         name: room.name,

@@ -972,3 +972,335 @@ th,
 .house-header .muted {
   font-size: 13px;
 }
+
+/* Logements: table (/logements) and fiches (/fiches-logements) */
+.lodgings-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.lodgings-table-panel {
+  overflow: hidden;
+}
+.lodgings-scroll {
+  overflow-x: auto;
+}
+.lodgings-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lodgings-table th,
+.lodgings-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+.lodgings-table thead th {
+  background: var(--surface-alt);
+}
+.lodgings-table th[scope='row'] {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.lodgings-table .num {
+  text-align: right;
+}
+.lodgings-name-col {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 190px;
+  background: var(--surface);
+}
+.lodgings-table thead .lodgings-name-col {
+  background: var(--surface-alt);
+}
+.lodgings-night {
+  text-align: center !important;
+}
+.lodgings-night.wedding {
+  color: var(--highlight);
+}
+.lodgings-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lodgings-toggle app-icon {
+  margin-top: 2px;
+  color: var(--muted);
+  transform: rotate(-90deg);
+  transition: transform 0.15s ease;
+}
+.lodgings-toggle[aria-expanded='true'] app-icon {
+  transform: none;
+}
+.lodgings-toggle span {
+  display: flex;
+  flex-direction: column;
+}
+.lodgings-toggle strong {
+  font-weight: 600;
+}
+.lodgings-toggle small,
+.lodgings-card small,
+.lodgings-option small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.lodgings-cell {
+  min-width: 52px;
+  color: var(--text);
+  text-align: center !important;
+}
+.lodgings-cell.full {
+  background: color-mix(in srgb, var(--positive) 12%, transparent);
+}
+.lodgings-cell.off {
+  background: repeating-linear-gradient(135deg, transparent 0 6px, var(--surface-alt) 6px 8px);
+}
+.lodgings-cell.short {
+  background: color-mix(in srgb, var(--negative) 12%, transparent);
+  color: var(--negative);
+  font-weight: 600;
+}
+.lodgings-table tfoot th,
+.lodgings-table tfoot td {
+  border-bottom: 0;
+  background: var(--surface-alt);
+}
+.lodgings-details-row > td {
+  white-space: normal !important;
+  background: var(--surface-alt);
+}
+.lodgings-details {
+  position: sticky;
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  max-width: min(100%, 900px);
+}
+.lodgings-details h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.lodgings-details p {
+  margin: 0 0 4px;
+}
+.lodgings-payment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lodgings-notes {
+  white-space: pre-line;
+}
+.lodgings-details-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+.lodgings-options h2 {
+  margin: 4px 0 10px;
+  font-size: 16px;
+}
+.lodgings-option-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+}
+.lodgings-option {
+  gap: 6px !important;
+}
+.lodgings-option > div {
+  display: flex;
+  flex-direction: column;
+}
+.lodgings-option p {
+  margin: 0;
+  font-size: 13px;
+}
+.lodgings-option .link-button {
+  align-self: flex-start;
+}
+.lodgings-filters {
+  align-self: flex-start;
+}
+.lodgings-add input {
+  flex: 1 1 220px;
+}
+.lodgings-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+.lodgings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lodgings-card {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lodgings-card:hover {
+  border-color: var(--muted);
+}
+.lodgings-card.selected {
+  border-color: var(--highlight);
+  box-shadow: 0 0 0 1px var(--highlight);
+}
+.lodgings-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+}
+.lodgings-card-text strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.lodgings-card-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lodgings-sheet fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.lodgings-sheet-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lodgings-sheet-name {
+  padding: 4px 6px;
+  margin-left: -6px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 22px;
+  font-weight: 600;
+}
+.lodgings-sheet-name:hover,
+.lodgings-sheet-name:focus {
+  border-color: var(--border);
+}
+.lodgings-sheet-section h2 {
+  margin: 0 0 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  font-weight: 600;
+}
+.lodgings-sheet-section .form-grid {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+.lodgings-sheet-section .field {
+  margin-bottom: 4px;
+}
+.lodgings-sheet-section > p {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+.lodgings-wide {
+  grid-column: 1 / -1;
+}
+.lodgings-computed {
+  padding: 7px 0;
+  font-variant-numeric: tabular-nums;
+}
+.lodgings-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.lodgings-strip span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--highlight) 16%, transparent);
+  font-size: 12px;
+}
+.lodgings-payments {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 6px;
+}
+.lodgings-payment-edit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px auto auto;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.lodgings-paid {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.lodgings-sheet-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 900px) {
+  .lodgings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 520px) {
+  .lodgings-name-col {
+    min-width: 150px;
+  }
+  .lodgings-payment-edit {
+    grid-template-columns: minmax(0, 1fr) 90px;
+  }
+}

@@ -31,6 +31,18 @@ export const routes: Routes = [
       { path: 'prestataires', component: VendorsComponent, canActivate: [permissionGuard], data: { section: 'vendors' } },
       { path: 'hebergement', component: HousingComponent, canActivate: [permissionGuard], data: { section: 'housing' } },
       {
+        path: 'logements',
+        loadComponent: () => import('./features/lodgings/lodgings-table.component').then(module => module.LodgingsTableComponent),
+        canActivate: [permissionGuard],
+        data: { section: 'housing' },
+      },
+      {
+        path: 'fiches-logements',
+        loadComponent: () => import('./features/lodgings/lodgings-cards.component').then(module => module.LodgingsCardsComponent),
+        canActivate: [permissionGuard],
+        data: { section: 'housing' },
+      },
+      {
         path: 'mariage-civil',
         loadComponent: () => import('./features/civil/civil.component').then(module => module.CivilComponent),
         canActivate: [permissionGuard],

@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
-import { BedType, House, Room } from '../planner/planner-state.entity';
+import { BedType, House, HouseDetails, Room } from '../planner/planner-state.entity';
 import { HousingService } from './housing.service';
 import { RequirePermission } from '../auth/auth.decorators';
 
@@ -30,13 +30,13 @@ export class HousingController {
 
   @Post('houses')
   @RequirePermission('housing', 'edit')
-  createHouse(@Body() body: { name: string }): Promise<House[]> {
+  createHouse(@Body() body: { name: string } & Partial<HouseDetails>): Promise<House[]> {
     return this.housingService.createHouse(body);
   }
 
   @Patch('houses/:id')
   @RequirePermission('housing', 'edit')
-  updateHouse(@Param('id') id: string, @Body() body: { name?: string }): Promise<House[]> {
+  updateHouse(@Param('id') id: string, @Body() body: { name?: string } & Partial<HouseDetails>): Promise<House[]> {
     return this.housingService.updateHouse(id, body);
   }
 

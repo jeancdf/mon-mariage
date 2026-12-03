@@ -50,7 +50,32 @@ export interface Room {
   guestIds: string[];
 }
 
-export interface House {
+export type HouseStatus = 'booked' | 'option';
+
+export interface HousePayment {
+  id: string;
+  label: string;
+  amount: number;
+  paid: boolean;
+}
+
+/** Booking, price and practical info of a rented logement (all optional: older houses have none). */
+export interface HouseDetails {
+  status?: HouseStatus;
+  landlord?: string;
+  city?: string;
+  distance?: string;
+  mapsUrl?: string;
+  /** YYYY-MM-DD; the departure day is not a night. */
+  arrivalDate?: string | null;
+  departureDate?: string | null;
+  price?: number | null;
+  announcedBeds?: number | null;
+  notes?: string;
+  payments?: HousePayment[];
+}
+
+export interface House extends HouseDetails {
   id: string;
   name: string;
   rooms: Room[];

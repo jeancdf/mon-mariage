@@ -68,7 +68,7 @@ export class HousingComponent {
     const calendar = this.calendar();
     if (!calendar) return [];
     const assignments = calendar.assignments.filter(item => item.night === this.selectedNight());
-    return calendar.houses.map(house => ({ ...house, rooms: house.rooms.map(room => ({
+    return calendar.houses.filter(house => house.status !== 'option').map(house => ({ ...house, rooms: house.rooms.map(room => ({
       ...room, guestIds: assignments.filter(item => item.roomId === room.id).map(item => item.guestId),
     })) }));
   });

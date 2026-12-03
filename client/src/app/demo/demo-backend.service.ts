@@ -246,8 +246,20 @@ export class DemoBackendService {
 
     if (rest[0] === 'houses') {
       if (method === 'POST' && rest.length === 1) {
-        const { name } = body as { name: string };
-        this.data.houses = [...this.data.houses, { id: newId(), name, rooms: [] }];
+        const { name, ...details } = body as House;
+        this.data.houses = [...this.data.houses, { status: 'booked', payments: [], ...details, id: newId(), name, rooms: [] }];
+        return this.data.houses;
+      }
+      if (method === 'PATCH' && rest.length === 2) {
+        const patch = body as Partial<House>;
+        const house = this.find(this.data.houses, rest[1], 'Logement introuvable.');
+        const arrival = patch.arrivalDate !== undefined ? patch.arrivalDate : house.arrivalDate;
+        const departure = patch.departureDate !== undefined ? patch.departureDate : house.departureDate;
+        if (arrival && departure && departure <= arrival) throw new DemoHttpError(400, 'Le départ doit être après l’arrivée.');
+        const payments = patch.payments?.map(payment => ({ ...payment, id: payment.id || newId() }));
+        this.data.houses = this.data.houses.map(item => item.id === rest[1]
+          ? { ...item, ...patch, ...(payments ? { payments } : {}), id: item.id, rooms: item.rooms }
+          : item);
         return this.data.houses;
       }
       if (method === 'DELETE' && rest.length === 2) {
@@ -308,6 +320,11 @@ export class DemoBackendService {
         const stay = this.housingStays[guestId];
         if (stay && nights.some(night => night < stay.arrivalDate || night >= stay.departureDate)) throw new DemoHttpError(409, 'Ces nuits sont en dehors du séjour.');
         const destination = this.find(this.data.houses.flatMap(house => house.rooms), roomId, 'Chambre introuvable.');
+        const lodging = this.data.houses.find(house => house.rooms.some(room => room.id === roomId));
+        if (lodging?.status === 'option') throw new DemoHttpError(409, 'Ce logement n’est pas encore réservé : passez-le en « Réservé » pour y placer des invités.');
+        if (lodging?.arrivalDate && lodging.departureDate && nights.some(night => night < lodging.arrivalDate! || night >= lodging.departureDate!)) {
+          throw new DemoHttpError(409, `Ce logement n’est réservé que du ${lodging.arrivalDate} au ${lodging.departureDate} (jour du départ exclu).`);
+        }
         for (const night of nights) {
           if (cleared.filter(item => item.roomId === roomId && item.night === night).length >= destination.beds * (destination.bedType === 'double' ? 2 : 1)) throw new DemoHttpError(409, `Cette chambre est complète la nuit du ${night}. Aucune nuit n’a été modifiée.`);
         }

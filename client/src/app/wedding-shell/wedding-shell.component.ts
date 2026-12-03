@@ -20,7 +20,7 @@ import { AuthService } from '../auth/auth.service';
 import { firstAllowedRoute } from '../auth/auth.guards';
 import { EventConfigService } from '../data/event-config.service';
 
-const LOGISTICS_PAGES = new Set(['housing', 'civil', 'seating', 'final_weeks']);
+const LOGISTICS_PAGES = new Set(['housing', 'lodgings_table', 'lodgings_cards', 'civil', 'seating', 'final_weeks']);
 
 interface DeploymentMetadata {
   readonly deployedAt: string;
