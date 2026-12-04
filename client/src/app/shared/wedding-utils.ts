@@ -224,6 +224,7 @@ export const emptyGuest = (): Guest => ({
   transport: '',
   needsHousing: false,
   notes: '',
+  invitationSent: false,
   inviteToken: null,
 });
 

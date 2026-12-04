@@ -5,6 +5,7 @@ import { GuestApiService } from '../../data/guest-api.service';
 import { AuthService } from '../../auth/auth.service';
 import { ToastService } from '../../shared/toast.service';
 import { emptyGuest } from '../../shared/wedding-utils';
+import { Guest } from '../../data/types';
 import * as XLSX from 'xlsx';
 
 describe('Guest import rendering', () => {
@@ -67,7 +68,7 @@ describe('Guest import rendering', () => {
     fixture.detectChanges();
 
     const selectEl = document.createElement('select');
-    for (const value of ['pending', 'confirmed', 'declined']) {
+    for (const value of ['unsent', 'pending', 'confirmed', 'declined']) {
       const option = document.createElement('option');
       option.value = value;
       selectEl.appendChild(option);
@@ -75,7 +76,7 @@ describe('Guest import rendering', () => {
     selectEl.value = 'confirmed';
 
     await fixture.componentInstance.updateRsvp(guest, 'confirmed', selectEl);
-    expect(selectEl.value).toBe('pending');
+    expect(selectEl.value).toBe('unsent');
     expect(toast.error).toHaveBeenCalled();
   });
 
@@ -154,8 +155,7 @@ describe('Guest import rendering', () => {
     expect(names()).toEqual(['Léa']);
     page.rsvpFilter.set('all');
     page.showWedding('tous');
-    page.overlap.set('only');
-    expect(names().sort()).toEqual(['Hugo', 'Jeanne']);
+    expect(names().sort()).toEqual(['Hugo', 'Jeanne', 'Léa']);
     expect(page.weddingCards().map(card => card.people)).toEqual([2, 2, 3]);
 
     guestApi.updateGuest.mockResolvedValue({ ...religiousOnly, invitedCivil: true });
@@ -182,19 +182,54 @@ describe('Guest import rendering', () => {
 
     guestApi.updateGuest.mockResolvedValue({ ...guest, plusOneRsvp: 'confirmed' });
     await fixture.componentInstance.updateRsvp(guest, 'confirmed', undefined, 'religieux', true);
-    expect(guestApi.updateGuest).toHaveBeenCalledWith({ id: 'p', plusOneRsvp: 'confirmed' });
+    expect(guestApi.updateGuest).toHaveBeenCalledWith({ id: 'p', plusOneRsvp: 'confirmed', invitationSent: true });
   });
 
-  it('shows only civil columns on the civil list', () => {
+  it('shows one status column for the list shown and only civil columns on the civil list', () => {
     const fixture = TestBed.createComponent(GuestsComponent);
     fixture.componentInstance.store.replaceGuests([{ ...emptyGuest(), id: 'c', firstName: 'Jeanne', invitedCivil: true }]);
     fixture.detectChanges();
-    const headers = () => fixture.nativeElement.querySelector('thead').textContent as string;
+    const headers = () => [...fixture.nativeElement.querySelectorAll('thead th')].map(th => (th as HTMLElement).textContent!.trim());
 
-    expect(headers()).toContain('Mariage religieux');
+    expect(headers().filter(header => header.startsWith('Statut')).length).toBe(1);
+    expect(headers()).toContain('Événements');
     fixture.componentInstance.showWedding('civil');
     fixture.detectChanges();
-    expect(headers()).toContain('Mariage civil');
-    for (const hidden of ['Mariage religieux', 'Événements', 'Transport', 'Arrivée']) expect(headers()).not.toContain(hidden);
+    expect(headers().filter(header => header.startsWith('Statut')).length).toBe(1);
+    for (const hidden of ['Événements', 'Transport', 'Arrivée']) expect(headers()).not.toContain(hidden);
+    fixture.componentInstance.showWedding('tous');
+    fixture.detectChanges();
+    expect(headers().filter(header => header.startsWith('Statut'))).toEqual(['Statut civil', 'Statut religieux']);
+  });
+
+  it('sorts by side by default (Famille A, Témoin A, Famille J, Témoin J, Ami A, Ami J) and A → Z on demand', () => {
+    const person = (id: string, lastName: string, category: Guest['category']) => ({ ...emptyGuest(), id, firstName: id, lastName, category });
+    const fixture = TestBed.createComponent(GuestsComponent);
+    const page = fixture.componentInstance;
+    page.store.replaceGuests([
+      person('amiJ', 'Abel', 'amis-moi'), person('amiA', 'Zola', 'amis-elle'), person('temJ', 'Brun', 'temoins-moi'),
+      person('famJ', 'Cohen', 'famille-moi'), person('temA', 'Dupuis', 'temoins-elle'), person('famA2', 'Morel', 'famille-elle'),
+      person('famA1', 'Arnaud', 'famille-elle'),
+    ]);
+    expect(page.filteredGuests().map(guest => guest.id)).toEqual(['famA1', 'famA2', 'temA', 'famJ', 'temJ', 'amiA', 'amiJ']);
+    page.sortByName();
+    expect(page.filteredGuests().map(guest => guest.lastName)).toEqual(['Abel', 'Arnaud', 'Brun', 'Cohen', 'Dupuis', 'Morel', 'Zola']);
+  });
+
+  it('reads « Non envoyée » until the invitation is sent, then shows the answer', async () => {
+    const guest = { ...emptyGuest(), id: 's', firstName: 'Sam', rsvp: 'pending' as const };
+    const fixture = TestBed.createComponent(GuestsComponent);
+    const page = fixture.componentInstance;
+    page.store.replaceGuests([guest]);
+    expect(page.statusOf(guest, 'religieux')).toBe('unsent');
+    expect(page.statusOf({ ...guest, invitationSent: true }, 'religieux')).toBe('pending');
+    expect(page.statusOf({ ...guest, rsvp: 'confirmed' }, 'religieux')).toBe('confirmed');
+
+    guestApi.updateGuest.mockResolvedValue({ ...guest, invitationSent: true });
+    await page.updateRsvp(guest, 'pending');
+    expect(guestApi.updateGuest).toHaveBeenCalledWith({ id: 's', rsvp: 'pending', invitationSent: true });
+    guestApi.updateGuest.mockResolvedValue({ ...guest, invitationSent: false });
+    await page.updateRsvp({ ...guest, invitationSent: true }, 'unsent');
+    expect(guestApi.updateGuest).toHaveBeenLastCalledWith({ id: 's', rsvp: 'pending', invitationSent: false });
   });
 });

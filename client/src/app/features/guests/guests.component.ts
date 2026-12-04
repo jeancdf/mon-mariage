@@ -21,7 +21,8 @@ type SortDir = 'asc' | 'desc';
 /** The religious wedding (July) and the civil wedding (April) each have their own list. */
 export type Wedding = 'religieux' | 'civil';
 type WeddingView = Wedding | 'tous';
-type Overlap = 'all' | 'both' | 'only';
+/** Invitation not sent yet, then the person's answer once it is. */
+export type GuestStatus = 'unsent' | Rsvp;
 
 export const invitedTo = (guest: Guest, wedding: Wedding): boolean =>
   wedding === 'civil' ? Boolean(guest.invitedCivil) : guest.invitedReligious !== false;
@@ -53,19 +54,25 @@ export class GuestsComponent {
   readonly importInput = viewChild<ElementRef<HTMLInputElement>>('importInput');
   readonly categoryOptions = CATEGORY_OPTIONS;
   readonly rsvpOptions = RSVP_OPTIONS;
+  readonly statusOptions: { value: GuestStatus; label: string }[] = [{ value: 'unsent', label: 'Non envoyée' }, ...RSVP_OPTIONS];
   readonly cats = CATS;
   readonly rsvpLabels = RSVP_LABELS;
   readonly eventLabels = EVENT_LABELS;
   readonly invitedTo = invitedTo;
   readonly weddings = [
-    { key: 'civil' as const, name: 'mariage civil', short: 'Civil' },
-    { key: 'religieux' as const, name: 'mariage religieux', short: 'Religieux' },
+    { key: 'civil' as const, name: 'mariage civil', short: 'Civil', sortKey: 'civilRsvp' as const },
+    { key: 'religieux' as const, name: 'mariage religieux', short: 'Religieux', sortKey: 'rsvp' as const },
   ];
   rsvpOf(guest: Guest, wedding: Wedding): Rsvp {
     return wedding === 'civil' ? guest.civilRsvp ?? 'pending' : guest.rsvp;
   }
   plusOneRsvp(guest: Guest, wedding: Wedding): Rsvp {
     return weddingPeople(guest, wedding).find(person => person.isPlusOne)?.rsvp ?? 'pending';
+  }
+  /** An answer always shows; a pending answer reads « Non envoyée » until the invitation is sent. */
+  statusOf(guest: Guest, wedding: Wedding, plusOne = false): GuestStatus {
+    const rsvp = plusOne ? this.plusOneRsvp(guest, wedding) : this.rsvpOf(guest, wedding);
+    return rsvp === 'pending' && !guest.invitationSent ? 'unsent' : rsvp;
   }
   /** The +1 has its own row, so only the children are listed under the household answer. */
   kidsFor(guest: Guest, wedding: Wedding) {
@@ -75,12 +82,15 @@ export class GuestsComponent {
   readonly wedding = signal<WeddingView>('religieux');
   /** The civil list only shows what matters for the civil wedding. */
   readonly civilOnly = computed(() => this.wedding() === 'civil');
-  readonly shownWeddings = computed(() => this.civilOnly() ? this.weddings.filter(w => w.key === 'civil') : this.weddings);
-  readonly overlap = signal<Overlap>('all');
+  /** One status column for the list shown; both on « Tous les contacts ». */
+  readonly shownWeddings = computed(() => {
+    const view = this.wedding();
+    return view === 'tous' ? this.weddings : this.weddings.filter(w => w.key === view);
+  });
   readonly search = signal('');
   readonly categoryFilter = signal<GuestCategory | 'all'>('all');
   readonly rsvpFilter = signal<Rsvp | 'all'>('all');
-  readonly sortBy = signal<GuestSortKey>('name');
+  readonly sortBy = signal<GuestSortKey>('category');
   readonly sortDir = signal<SortDir>('asc');
   editingGuest: Guest | null = null;
   isAdding = false;
@@ -116,33 +126,16 @@ export class GuestsComponent {
     ].map(card => ({ ...card, active: card.key === view }));
   });
 
-  readonly overlapOptions = computed(() => {
-    const view = this.wedding();
-    const guests = this.store.guests().filter(guest => view === 'tous' || invitedTo(guest, view));
-    const both = guests.filter(guest => invitedTo(guest, 'civil') && invitedTo(guest, 'religieux')).length;
-    const only = guests.length - both;
-    const onlyLabel = view === 'religieux' ? 'Pas au civil' : view === 'civil' ? 'Pas au religieux' : 'Un seul des deux';
-    return [
-      { value: 'all' as const, label: 'Toute la liste' },
-      { value: 'both' as const, label: `Aux deux (${both})` },
-      { value: 'only' as const, label: `${onlyLabel} (${only})` },
-    ];
-  });
-
   readonly filteredGuests = computed(() => {
     const query = this.search().trim().toLowerCase();
     const cat = this.categoryFilter();
     const rsvp = this.rsvpFilter();
     const view = this.wedding();
-    const overlap = this.overlap();
     const sortBy = this.sortBy();
     const direction = this.sortDir() === 'asc' ? 1 : -1;
     const shown: Wedding[] = view === 'tous' ? ['civil', 'religieux'] : [view];
     return this.store.guests().filter(guest => {
       if (view !== 'tous' && !invitedTo(guest, view)) return false;
-      const inBoth = invitedTo(guest, 'civil') && invitedTo(guest, 'religieux');
-      if (overlap === 'both' && !inBoth) return false;
-      if (overlap === 'only' && inBoth) return false;
       if (cat !== 'all' && guest.category !== cat) return false;
       if (rsvp !== 'all' && !shown.some(wedding => weddingPeople(guest, wedding).some(person => person.rsvp === rsvp))) return false;
       const searchableName = `${guest.firstName} ${guest.lastName} ${guest.plusOneName} ${guest.kids.map(kid => kid.name).join(' ')} ${guest.dietary} ${guest.notes}`.toLowerCase();
@@ -151,12 +144,11 @@ export class GuestsComponent {
   });
 
   readonly filtersActive = computed(() =>
-    Boolean(this.search().trim()) || this.categoryFilter() !== 'all' || this.rsvpFilter() !== 'all' || this.overlap() !== 'all',
+    Boolean(this.search().trim()) || this.categoryFilter() !== 'all' || this.rsvpFilter() !== 'all',
   );
 
   showWedding(view: WeddingView): void {
     this.wedding.set(view);
-    this.overlap.set('all');
   }
 
   constructor() {
@@ -185,6 +177,16 @@ export class GuestsComponent {
       return;
     }
     this.sortBy.set(key);
+    this.sortDir.set('asc');
+  }
+
+  sortBySide(): void {
+    this.sortBy.set('category');
+    this.sortDir.set('asc');
+  }
+
+  sortByName(): void {
+    this.sortBy.set('name');
     this.sortDir.set('asc');
   }
 
@@ -274,8 +276,9 @@ export class GuestsComponent {
     }
   }
 
-  async updateRsvp(guest: Guest, rsvp: Rsvp, selectEl?: HTMLSelectElement, wedding: Wedding = 'religieux', plusOne = false): Promise<void> {
-    const current = plusOne ? this.plusOneRsvp(guest, wedding) : this.rsvpOf(guest, wedding);
+  /** « Non envoyée » clears the sent mark (answer back to pending); any other choice also marks the invitation sent. */
+  async updateRsvp(guest: Guest, status: GuestStatus, selectEl?: HTMLSelectElement, wedding: Wedding = 'religieux', plusOne = false): Promise<void> {
+    const current = this.statusOf(guest, wedding, plusOne);
     const field = plusOne
       ? (wedding === 'civil' ? 'civilPlusOneRsvp' : 'plusOneRsvp')
       : (wedding === 'civil' ? 'civilRsvp' : 'rsvp');
@@ -283,10 +286,11 @@ export class GuestsComponent {
       if (selectEl) selectEl.value = current;
       return;
     }
-    if (current === rsvp) return;
+    if (current === status) return;
+    const rsvp: Rsvp = status === 'unsent' ? 'pending' : status;
     this.rsvpBusyId = guest.id;
     try {
-      const savedGuest = await this.guestApi.updateGuest({ id: guest.id, [field]: rsvp });
+      const savedGuest = await this.guestApi.updateGuest({ id: guest.id, [field]: rsvp, invitationSent: status !== 'unsent' });
       this.store.updateGuest(savedGuest);
       if (rsvp === 'declined' && wedding === 'religieux') this.toast.success('Réponse enregistrée ; chambre et siège libérés pour cette personne.');
     } catch (error) {
@@ -479,9 +483,15 @@ export class GuestsComponent {
   }
 
   private sortValue(guest: Guest, key: GuestSortKey): string {
-    if (key === 'category') return this.cats[guest.category].label;
-    if (key === 'rsvp') return invitedTo(guest, 'religieux') ? this.rsvpLabels[guest.rsvp] : '~';
-    if (key === 'civilRsvp') return invitedTo(guest, 'civil') ? this.rsvpLabels[guest.civilRsvp ?? 'pending'] : '~';
-    return `${guest.lastName} ${guest.firstName}`.trim();
+    const name = `${guest.lastName} ${guest.firstName}`.trim();
+    // Side order of CATS (Famille A, Témoin A, Famille J, …), then by name.
+    if (key === 'category') return `${String(Object.keys(this.cats).indexOf(guest.category)).padStart(2, '0')} ${name}`;
+    const statusLabel = (wedding: Wedding) => {
+      const status = this.statusOf(guest, wedding);
+      return status === 'unsent' ? 'Non envoyée' : this.rsvpLabels[status];
+    };
+    if (key === 'rsvp') return invitedTo(guest, 'religieux') ? statusLabel('religieux') : '~';
+    if (key === 'civilRsvp') return invitedTo(guest, 'civil') ? statusLabel('civil') : '~';
+    return name;
   }
 }

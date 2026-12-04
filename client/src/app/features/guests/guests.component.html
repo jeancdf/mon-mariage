@@ -1,9 +1,6 @@
 <section class="page page-wide">
-  <header class="page-header split">
-    <div>
-      <h1>Liste des invités</h1>
-      <p>Un seul carnet de contacts. Chaque foyer est invité au mariage civil, au religieux, ou aux deux, avec des réponses séparées.</p>
-    </div>
+  <header class="page-header split guests-header">
+    <h1>Liste des invités</h1>
     <div class="row-actions">
       @if (auth.can('guests', 'edit')) {
       <button class="btn secondary" type="button" [disabled]="isImporting" (click)="openImportPicker()">
@@ -84,27 +81,31 @@
 
   <div class="filters">
     <input class="search-input" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Rechercher un invité" />
-    <div class="chip-row">
-      <button class="chip" type="button" [class.active]="categoryFilter() === 'all'" (click)="categoryFilter.set('all')">Tous</button>
-      @for (category of categoryOptions; track category.value) {
-        <button class="chip" type="button" [class.active]="categoryFilter() === category.value" (click)="categoryFilter.set(category.value)">{{ category.short }}</button>
-      }
-    </div>
-    <div class="chip-row push">
-      <button class="chip" type="button" [class.active]="rsvpFilter() === 'all'" (click)="rsvpFilter.set('all')">Tous RSVP</button>
-      <button class="chip" type="button" [class.active]="rsvpFilter() === 'confirmed'" (click)="rsvpFilter.set('confirmed')">Confirmés</button>
-      <button class="chip" type="button" [class.active]="rsvpFilter() === 'pending'" (click)="rsvpFilter.set('pending')">En attente</button>
-      <button class="chip" type="button" [class.active]="rsvpFilter() === 'declined'" (click)="rsvpFilter.set('declined')">Déclinés</button>
-    </div>
-    <div class="chip-row" role="radiogroup" aria-label="Filtrer selon les deux mariages">
-      @for (option of overlapOptions(); track option.value) {
-        <button class="chip" type="button" role="radio" [attr.aria-checked]="overlap() === option.value" [class.active]="overlap() === option.value" (click)="overlap.set(option.value)">{{ option.label }}</button>
-      }
+    <div class="chip-row" role="radiogroup" aria-label="Ordre de la liste">
+      <button class="chip" type="button" role="radio" [attr.aria-checked]="sortBy() === 'category'" [class.active]="sortBy() === 'category'" (click)="sortBySide()">Par côté</button>
+      <button class="chip" type="button" role="radio" [attr.aria-checked]="sortBy() === 'name'" [class.active]="sortBy() === 'name'" (click)="sortByName()">A → Z</button>
     </div>
     @if (filtersActive()) {
       <span class="filter-results">{{ filteredGuests().length }} résultat{{ filteredGuests().length > 1 ? 's' : '' }}</span>
     }
   </div>
+  <details class="filters-panel">
+    <summary>Filtres{{ categoryFilter() !== 'all' || rsvpFilter() !== 'all' ? ' (actifs)' : '' }}</summary>
+    <div class="filters">
+      <div class="chip-row">
+        <button class="chip" type="button" [class.active]="categoryFilter() === 'all'" (click)="categoryFilter.set('all')">Tous</button>
+        @for (category of categoryOptions; track category.value) {
+          <button class="chip" type="button" [class.active]="categoryFilter() === category.value" (click)="categoryFilter.set(category.value)">{{ category.short }}</button>
+        }
+      </div>
+      <div class="chip-row">
+        <button class="chip" type="button" [class.active]="rsvpFilter() === 'all'" (click)="rsvpFilter.set('all')">Tous RSVP</button>
+        <button class="chip" type="button" [class.active]="rsvpFilter() === 'confirmed'" (click)="rsvpFilter.set('confirmed')">Confirmés</button>
+        <button class="chip" type="button" [class.active]="rsvpFilter() === 'pending'" (click)="rsvpFilter.set('pending')">En attente</button>
+        <button class="chip" type="button" [class.active]="rsvpFilter() === 'declined'" (click)="rsvpFilter.set('declined')">Déclinés</button>
+      </div>
+    </div>
+  </details>
 
   <div class="table-card">
     <table class="guests-table">
@@ -120,17 +121,12 @@
               Catégorie <span>{{ sortLabel('category') }}</span>
             </button>
           </th>
-          <th [class.wedding-focus]="wedding() === 'civil'">
-            <button class="sort-header" type="button" (click)="setSort('civilRsvp')">
-              Mariage civil <span>{{ sortLabel('civilRsvp') }}</span>
-            </button>
-          </th>
-          @if (!civilOnly()) {
-          <th [class.wedding-focus]="wedding() === 'religieux'">
-            <button class="sort-header" type="button" (click)="setSort('rsvp')">
-              Mariage religieux <span>{{ sortLabel('rsvp') }}</span>
-            </button>
-          </th>
+          @for (w of shownWeddings(); track w.key) {
+            <th>
+              <button class="sort-header" type="button" (click)="setSort(w.sortKey)">
+                {{ wedding() === 'tous' ? 'Statut ' + w.short.toLowerCase() : 'Statut' }} <span>{{ sortLabel(w.sortKey) }}</span>
+              </button>
+            </th>
           }
           <th>Enfants</th>
           @if (!civilOnly()) {
@@ -157,14 +153,15 @@
                   <select
                     #rsvpSelect
                     class="rsvp-select"
-                    [class.confirmed]="rsvpOf(guest, w.key) === 'confirmed'"
-                    [class.pending]="rsvpOf(guest, w.key) === 'pending'"
-                    [class.declined]="rsvpOf(guest, w.key) === 'declined'"
-                    [ngModel]="rsvpOf(guest, w.key)"
+                    [class.unsent]="statusOf(guest, w.key) === 'unsent'"
+                    [class.confirmed]="statusOf(guest, w.key) === 'confirmed'"
+                    [class.pending]="statusOf(guest, w.key) === 'pending'"
+                    [class.declined]="statusOf(guest, w.key) === 'declined'"
+                    [ngModel]="statusOf(guest, w.key)"
                     [disabled]="!auth.can('guests', 'edit') || !!rsvpBusyId"
                     [attr.aria-label]="'Réponse de ' + guest.firstName + ' au ' + w.name"
                     (ngModelChange)="updateRsvp(guest, $event, rsvpSelect, w.key)">
-                    @for (option of rsvpOptions; track option.value) {
+                    @for (option of statusOptions; track option.value) {
                       <option [value]="option.value">{{ option.label }}</option>
                     }
                   </select>
@@ -241,14 +238,15 @@
                     <select
                       #plusOneSelect
                       class="rsvp-select"
-                      [class.confirmed]="plusOneRsvp(guest, w.key) === 'confirmed'"
-                      [class.pending]="plusOneRsvp(guest, w.key) === 'pending'"
-                      [class.declined]="plusOneRsvp(guest, w.key) === 'declined'"
-                      [ngModel]="plusOneRsvp(guest, w.key)"
+                      [class.unsent]="statusOf(guest, w.key, true) === 'unsent'"
+                      [class.confirmed]="statusOf(guest, w.key, true) === 'confirmed'"
+                      [class.pending]="statusOf(guest, w.key, true) === 'pending'"
+                      [class.declined]="statusOf(guest, w.key, true) === 'declined'"
+                      [ngModel]="statusOf(guest, w.key, true)"
                       [disabled]="!auth.can('guests', 'edit') || !!rsvpBusyId"
                       [attr.aria-label]="'Réponse de l’accompagnant de ' + guest.firstName + ' au ' + w.name"
                       (ngModelChange)="updateRsvp(guest, $event, plusOneSelect, w.key, true)">
-                      @for (option of rsvpOptions; track option.value) {
+                      @for (option of statusOptions; track option.value) {
                         <option [value]="option.value">{{ option.label }}</option>
                       }
                     </select>
@@ -278,7 +276,7 @@
       } @empty {
         <tbody>
           <tr>
-            <td class="empty-state" [attr.colspan]="civilOnly() ? 5 : 9">{{ store.loaded() ? 'Aucun invité trouvé' : 'Chargement…' }}</td>
+            <td class="empty-state" [attr.colspan]="4 + shownWeddings().length + (civilOnly() ? 0 : 3)">{{ store.loaded() ? 'Aucun invité trouvé' : 'Chargement…' }}</td>
           </tr>
         </tbody>
       }

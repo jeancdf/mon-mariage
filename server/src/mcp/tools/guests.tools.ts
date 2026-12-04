@@ -6,8 +6,8 @@ import { McpToolError, paginate, zCursor, zId, zLimit, zText } from './tool-help
 import type { McpCallContext, McpToolDefinition, McpToolDeps } from './tool.types';
 
 const rsvpEnum = z.enum(['confirmed', 'pending', 'declined']);
-const categoryEnum = z.enum(['famille-moi', 'famille-elle', 'amis', 'amis-moi', 'amis-elle', 'temoins', 'enfants'])
-  .describe("famille-moi / amis-moi = côté de Jean (J), famille-elle / amis-elle = côté d'Alice (A), amis = ami dont le côté n'est pas encore choisi");
+const categoryEnum = z.enum(['famille-moi', 'famille-elle', 'amis', 'amis-moi', 'amis-elle', 'temoins', 'temoins-moi', 'temoins-elle', 'enfants'])
+  .describe("famille-moi / temoins-moi / amis-moi = côté de Jean (J), famille-elle / temoins-elle / amis-elle = côté d'Alice (A), amis / temoins = côté pas encore choisi");
 const eventEnum = z.enum(['rehearsal', 'ceremony', 'dinner']);
 const roleEnum = z.enum(['parent', 'sibling', 'witness', 'friend_cousin', 'other']);
 const kidAge = z.number().int().min(0).max(17);
@@ -76,6 +76,7 @@ const summary = (guest: GuestEntity) => ({
   needs_housing: guest.needsHousing,
   notes: guest.notes,
   has_invite_link: Boolean(guest.inviteToken),
+  invitation_sent: Boolean(guest.invitationSent),
 });
 
 const listItem = (guest: GuestEntity) => ({
@@ -88,6 +89,7 @@ const listItem = (guest: GuestEntity) => ({
   events: guest.events,
   needs_housing: guest.needsHousing,
   has_invite_link: Boolean(guest.inviteToken),
+  invitation_sent: Boolean(guest.invitationSent),
 });
 
 type Tally = { confirmed: number; pending: number; declined: number; total: number };
@@ -270,12 +272,12 @@ export const guestsTools = (deps: McpToolDeps): McpToolDefinition[] => {
     {
       name: 'guests_list',
       title: 'Lister les invités',
-      description: "Liste les foyers invités (compacts, avec le RSVP de chaque personne : invité, +1, enfants). Filtres : rsvp (au moins une personne du foyer a ce RSVP), category, needs_housing, event, text (nom, e-mail, +1, enfants). N'expose jamais le lien d'invitation (seulement has_invite_link). Chaîner avec guests_get pour le détail.",
+      description: "Liste les foyers invités (compacts, avec le RSVP de chaque personne : invité, +1, enfants). Filtres : rsvp (au moins une personne du foyer a ce RSVP), category, needs_housing, event, invitation_sent (false = invitations à envoyer), text (nom, e-mail, +1, enfants). N'expose jamais le lien d'invitation (seulement has_invite_link). Chaîner avec guests_get pour le détail.",
       toolset: 'guests', mode: 'R',
       access: [{ section: 'guests', level: 'view' }],
       input: z.object({
         rsvp: rsvpEnum.optional(), category: categoryEnum.optional(), needs_housing: z.boolean().optional(),
-        event: eventEnum.optional(), text: zText(100).optional(), limit: zLimit, cursor: zCursor,
+        event: eventEnum.optional(), invitation_sent: z.boolean().optional(), text: zText(100).optional(), limit: zLimit, cursor: zCursor,
       }),
       handler: async args => {
         const text = args.text ? norm(args.text) : '';
@@ -283,6 +285,7 @@ export const guestsTools = (deps: McpToolDeps): McpToolDefinition[] => {
           if (args.category && guest.category !== args.category) return false;
           if (args.needs_housing !== undefined && Boolean(guest.needsHousing) !== args.needs_housing) return false;
           if (args.event && !guest.events.includes(args.event)) return false;
+          if (args.invitation_sent !== undefined && Boolean(guest.invitationSent) !== args.invitation_sent) return false;
           if (args.rsvp && !guestPeople(guest).some(person => person.rsvp === args.rsvp)) return false;
           if (text) {
             const haystack = norm([guest.firstName, guest.lastName, guest.email, guest.plusOneName, ...(guest.kids ?? []).map(kid => kid.name)].join(' '));
@@ -506,7 +509,7 @@ export const guestsTools = (deps: McpToolDeps): McpToolDefinition[] => {
     {
       name: 'guests_issue_invite_link',
       title: 'Obtenir le lien RSVP',
-      description: "Retourne le lien d'invitation RSVP (`/i/<token>`) d'un foyer, en le créant s'il n'existe pas ; un lien existant est renvoyé tel quel. Le jeton est un secret : ne le répétez qu'à la personne concernée. Pour invalider un lien déjà envoyé, utiliser guests_regenerate_invite_link.",
+      description: "Retourne le lien d'invitation RSVP (`/i/<token>`) d'un foyer, en le créant s'il n'existe pas ; un lien existant est renvoyé tel quel. Le jeton est un secret : ne le répétez qu'à la personne concernée. Une fois le lien envoyé au foyer, appeler guests_mark_invitation_sent. Pour invalider un lien déjà envoyé, utiliser guests_regenerate_invite_link.",
       toolset: 'guests', mode: 'W', idempotent: true,
       access: [{ section: 'guests', level: 'edit' }],
       input: z.object({ guest_id: zId }),
@@ -518,6 +521,18 @@ export const guestsTools = (deps: McpToolDeps): McpToolDefinition[] => {
           guest_id: guest.id, name: fullName(guest), token, path: `/i/${token}`, created: !guest.inviteToken,
           effects: [guest.inviteToken ? 'Lien existant renvoyé.' : 'Nouveau lien créé.'],
         };
+      },
+    },
+    {
+      name: 'guests_mark_invitation_sent',
+      title: 'Marquer l’invitation comme envoyée',
+      description: "Note que le lien d'invitation a été envoyé au foyer (sent = true, par défaut) ou annule cette note (sent = false). La liste des invités affiche alors « En attente » au lieu de « Non envoyée » tant que le foyer n'a pas répondu. Les foyers restant à inviter : guests_list avec invitation_sent = false.",
+      toolset: 'guests', mode: 'W', idempotent: true,
+      access: [{ section: 'guests', level: 'edit' }],
+      input: z.object({ guest_id: zId, sent: z.boolean().default(true) }),
+      handler: async (args, ctx) => {
+        const { after, effects } = await mutate(ctx, args.guest_id, () => guestsService.update(args.guest_id, { invitationSent: args.sent }));
+        return { guest: summary(after), invitation_sent: Boolean(after.invitationSent), effects };
       },
     },
     {

@@ -97,13 +97,16 @@ export const INITIAL_BUDGET: Budget = {
   ],
 };
 
+/** In display order: the guest list is sorted by this order by default. */
 export const CATS: Record<string, { label: string; short: string }> = {
-  'famille-moi': { label: 'Famille J', short: 'Famille J' },
   'famille-elle': { label: 'Famille A', short: 'Famille A' },
-  'amis-moi': { label: 'Ami J', short: 'Ami J' },
+  'temoins-elle': { label: 'Témoin A', short: 'Témoin A' },
+  'famille-moi': { label: 'Famille J', short: 'Famille J' },
+  'temoins-moi': { label: 'Témoin J', short: 'Témoin J' },
   'amis-elle': { label: 'Ami A', short: 'Ami A' },
+  'amis-moi': { label: 'Ami J', short: 'Ami J' },
   'amis': { label: 'Ami (côté à choisir)', short: 'Ami ?' },
-  'temoins': { label: 'Témoins', short: 'Témoins' },
+  'temoins': { label: 'Témoin (côté à choisir)', short: 'Témoin ?' },
   'enfants': { label: 'Enfants', short: 'Enfants' },
 };
 

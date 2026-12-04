@@ -8,6 +8,8 @@ export type GuestCategory =
   | 'amis-moi'
   | 'amis-elle'
   | 'temoins'
+  | 'temoins-moi'
+  | 'temoins-elle'
   | 'enfants';
 export type EventKey = 'rehearsal' | 'ceremony' | 'dinner';
 export type BedType = 'double' | 'single';

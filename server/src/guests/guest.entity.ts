@@ -8,6 +8,8 @@ export type GuestCategory =
   | 'amis-moi'
   | 'amis-elle'
   | 'temoins'
+  | 'temoins-moi'
+  | 'temoins-elle'
   | 'enfants';
 export type EventKey = 'rehearsal' | 'ceremony' | 'dinner';
 export type OrganizationRole = 'parent' | 'sibling' | 'witness' | 'friend_cousin' | 'other';
@@ -87,6 +89,10 @@ export class GuestEntity {
 
   @Column({ type: 'text', default: '' })
   notes!: string;
+
+  /** The invitation link was sent to the household (marked by hand or by the MCP agent that sends it). */
+  @Column({ type: 'boolean', default: false })
+  invitationSent!: boolean;
 
   @Column({ type: 'text', unique: true, nullable: true })
   inviteToken!: string | null;

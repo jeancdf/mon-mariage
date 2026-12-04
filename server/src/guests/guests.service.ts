@@ -381,13 +381,13 @@ export class GuestsService {
     if (!guest || typeof guest !== 'object' || !String(guest.firstName ?? '').trim()) {
       throw new BadRequestException('Le prénom est obligatoire.');
     }
-    for (const key of ['hasPlusOne', 'needsHousing', 'invitedReligious', 'invitedCivil'] as const) {
+    for (const key of ['hasPlusOne', 'needsHousing', 'invitedReligious', 'invitedCivil', 'invitationSent'] as const) {
       if (guest[key] !== undefined && typeof guest[key] !== 'boolean') throw new BadRequestException('Choix oui/non invalide.');
     }
     for (const value of [guest.rsvp, guest.plusOneRsvp, guest.civilRsvp, guest.civilPlusOneRsvp]) {
       if (value !== undefined && !isRsvp(value)) throw new BadRequestException('Réponse RSVP invalide.');
     }
-    if (guest.category !== undefined && !['famille-moi', 'famille-elle', 'amis', 'amis-moi', 'amis-elle', 'temoins', 'enfants'].includes(guest.category)) {
+    if (guest.category !== undefined && !['famille-moi', 'famille-elle', 'amis', 'amis-moi', 'amis-elle', 'temoins', 'temoins-moi', 'temoins-elle', 'enfants'].includes(guest.category)) {
       throw new BadRequestException('Catégorie d’invité invalide.');
     }
     if (guest.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(guest.email).trim())) throw new BadRequestException('Adresse e-mail invalide.');
@@ -398,7 +398,7 @@ export class GuestsService {
       email: normalizeEmail(guest.email),
       organizationRole: guest.organizationRole && ['parent', 'sibling', 'witness', 'friend_cousin', 'other'].includes(guest.organizationRole)
         ? guest.organizationRole
-        : guest.category === 'temoins' ? 'witness' : 'other',
+        : guest.category?.startsWith('temoins') ? 'witness' : 'other',
       category: guest.category ?? 'amis',
       rsvp: isRsvp(guest.rsvp) ? guest.rsvp : 'pending',
       hasPlusOne,
@@ -421,6 +421,7 @@ export class GuestsService {
       needsHousing: Boolean(guest.needsHousing),
       arrivalDate: guest.arrivalDate !== undefined ? normalizeArrivalDate(guest.arrivalDate) : (previous?.arrivalDate ?? ''),
       notes: String(guest.notes ?? '').trim(),
+      invitationSent: guest.invitationSent !== undefined ? Boolean(guest.invitationSent) : Boolean(previous?.invitationSent),
       inviteToken: previous?.inviteToken ?? null,
       inviteTokenCreatedAt: previous?.inviteTokenCreatedAt ?? null,
     };

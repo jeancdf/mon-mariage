@@ -91,7 +91,7 @@ describe('MCP guests tools: definitions and reads', () => {
   it('declares every guests tool with a preview on destructive ones', () => {
     const f = fixture();
     assert.deepEqual([...f.tools.keys()].sort(), ['guests_add_kid', 'guests_create', 'guests_delete', 'guests_dietary_report', 'guests_find_duplicates',
-      'guests_get', 'guests_import_batch', 'guests_issue_invite_link', 'guests_list', 'guests_regenerate_invite_link', 'guests_remove_kid',
+      'guests_get', 'guests_import_batch', 'guests_issue_invite_link', 'guests_list', 'guests_mark_invitation_sent', 'guests_regenerate_invite_link', 'guests_remove_kid',
       'guests_rsvp_summary', 'guests_set_plus_one', 'guests_set_rsvp', 'guests_update'].sort());
     for (const tool of f.tools.values()) {
       assert.equal(tool.toolset, 'guests');
@@ -270,6 +270,18 @@ describe('MCP guests tools: invite links', () => {
     assert.equal(created.result.created, true);
     assert.ok(created.result.token.length >= 32);
     assert.doesNotMatch(JSON.stringify(created.ctx.audit), new RegExp(created.result.token));
+  });
+
+  it('marks the invitation as sent and lists the households still to invite', async () => {
+    const f = fixture();
+    const toInvite = async () => (await f.call('guests_list', { invitation_sent: false })).result.guests.map(guest => guest.id);
+    assert.deepEqual(await toInvite(), ['g', 'other']);
+    const { result } = await f.call('guests_mark_invitation_sent', { guest_id: 'g' });
+    assert.equal(result.invitation_sent, true);
+    assert.equal(f.rows(GuestEntity)[0].invitationSent, true);
+    assert.deepEqual(await toInvite(), ['other']);
+    await f.call('guests_mark_invitation_sent', { guest_id: 'g', sent: false });
+    assert.equal(f.rows(GuestEntity)[0].invitationSent, false);
   });
 
   it('regenerates a link, invalidating the old one, with a clear preview', async () => {
