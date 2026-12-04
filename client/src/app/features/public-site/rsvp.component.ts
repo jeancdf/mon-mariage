@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { EventKey, Rsvp } from '../../data/types';
 import { PublicApiService, PublicRsvpHousehold, PublicRsvpPerson } from '../../data/public-api.service';
-import { EVENT_OPTIONS } from '../../shared/wedding-utils';
+import { EVENT_OPTIONS, stayDatesLabel } from '../../shared/wedding-utils';
 import { PublicThemeService } from './public-theme.service';
 import { PublicThemeToggleComponent } from './public-theme-toggle.component';
 
@@ -31,11 +31,14 @@ export class RsvpComponent {
   needsHousing = false;
   arrivalDate = '';
   readonly arrivalOptions = signal<{ value: string; label: string }[]>([]);
+  /** "Du vendredi 23 au dimanche 25 avril 2027 · La Tuilerie de Talouan". */
+  readonly civilSummary = signal('');
   private currentToken = '';
   private loadSequence = 0;
 
   constructor() {
     void this.loadArrivalOptions();
+    void this.loadCivilSummary();
     this.route.paramMap
       .pipe(takeUntilDestroyed())
       .subscribe(params => {
@@ -80,8 +83,24 @@ export class RsvpComponent {
     }
   }
 
-  setPersonRsvp(person: PublicRsvpPerson, rsvp: Rsvp): void {
-    this.people = this.people.map(item => item.id === person.id ? { ...item, rsvp } : item);
+  private async loadCivilSummary(): Promise<void> {
+    try {
+      const venue = await this.api.loadCivilVenue();
+      this.civilSummary.set([stayDatesLabel(venue), venue.name].filter(Boolean).join(' · '));
+    } catch {
+      // The civil answers work without the dates.
+    }
+  }
+
+  setPersonRsvp(person: PublicRsvpPerson, answer: 'rsvp' | 'civilRsvp', rsvp: Rsvp): void {
+    this.people = this.people.map(item => item.id === person.id ? { ...item, [answer]: rsvp } : item);
+  }
+
+  /** Someone still has no answer for a wedding the household is invited to. */
+  hasPending(): boolean {
+    const household = this.household;
+    return !household || this.people.some(person =>
+      (household.invitedReligious && person.rsvp === 'pending') || (household.invitedCivil && person.civilRsvp === 'pending'));
   }
 
   toggleEvent(eventKey: EventKey): void {
@@ -91,13 +110,14 @@ export class RsvpComponent {
   }
 
   async submit(): Promise<void> {
-    if (!this.household || this.people.some(person => person.rsvp === 'pending')) return;
+    if (!this.household || this.hasPending()) return;
+    const invitedCivil = this.household.invitedCivil;
     this.submitted.set(false);
     this.saving.set(true);
     this.error.set('');
     try {
       const saved = await this.api.submitHousehold(this.currentToken, {
-        people: this.people.map(person => ({ id: person.id, rsvp: person.rsvp })),
+        people: this.people.map(person => ({ id: person.id, rsvp: person.rsvp, ...(invitedCivil ? { civilRsvp: person.civilRsvp } : {}) })),
         events: this.events,
         dietary: this.dietary,
         transport: this.transport,

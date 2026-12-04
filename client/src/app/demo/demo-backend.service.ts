@@ -1232,21 +1232,31 @@ export class DemoBackendService {
       if (method === 'GET') return this.toPublicHousehold(guest);
       if (method === 'PUT') {
         const payload = body as {
-          people?: { id: string; rsvp: Guest['rsvp'] }[];
+          people?: { id: string; rsvp: Guest['rsvp']; civilRsvp?: Guest['rsvp'] }[];
           events?: Guest['events'];
           dietary?: string;
           transport?: string;
           needsHousing?: boolean;
           arrivalDate?: string;
         };
-        const householdIds = new Set(guestPeople(guest).map(person => person.id));
+        const householdIds = new Set([...guestPeople(guest), ...civilPeople(guest)].map(person => person.id));
         for (const person of payload.people ?? []) {
           if (!householdIds.has(person.id)) throw new DemoHttpError(400, 'Cette invitation ne concerne pas cette personne.');
+          if (person.civilRsvp && !guest.invitedCivil) throw new DemoHttpError(400, 'Cette invitation ne concerne pas le mariage civil.');
         }
         const rsvpById = new Map((payload.people ?? []).map(person => [person.id, person.rsvp]));
+        const civilById = new Map((payload.people ?? []).flatMap(person => person.civilRsvp ? [[person.id, person.civilRsvp] as const] : []));
         guest.rsvp = rsvpById.get(guest.id) ?? guest.rsvp;
-        if (guest.hasPlusOne) guest.plusOneRsvp = rsvpById.get(`${guest.id}__plus_one`) ?? guest.plusOneRsvp ?? guest.rsvp;
-        guest.kids = guest.kids.map(kid => ({ ...kid, rsvp: rsvpById.get(kid.id) ?? kid.rsvp ?? guest.rsvp }));
+        guest.civilRsvp = civilById.get(guest.id) ?? guest.civilRsvp;
+        if (guest.hasPlusOne) {
+          guest.plusOneRsvp = rsvpById.get(`${guest.id}__plus_one`) ?? guest.plusOneRsvp ?? guest.rsvp;
+          guest.civilPlusOneRsvp = civilById.get(`${guest.id}__plus_one`) ?? guest.civilPlusOneRsvp;
+        }
+        guest.kids = guest.kids.map(kid => ({
+          ...kid,
+          rsvp: rsvpById.get(kid.id) ?? kid.rsvp ?? guest.rsvp,
+          civilRsvp: civilById.get(kid.id) ?? kid.civilRsvp,
+        }));
         if (payload.events) guest.events = payload.events;
         if (payload.dietary !== undefined) guest.dietary = payload.dietary;
         if (payload.transport !== undefined) guest.transport = payload.transport;
@@ -1260,8 +1270,9 @@ export class DemoBackendService {
   }
 
   private toPublicHousehold(guest: Guest) {
-    const people: Array<{ id: string; name: string; kind: 'guest' | 'plusOne' | 'kid'; rsvp: Guest['rsvp'] }> = [
-      { id: guest.id, name: `${guest.firstName} ${guest.lastName}`.trim(), kind: 'guest', rsvp: guest.rsvp },
+    const civil = guest.civilRsvp ?? 'pending';
+    const people: Array<{ id: string; name: string; kind: 'guest' | 'plusOne' | 'kid'; rsvp: Guest['rsvp']; civilRsvp: Guest['rsvp'] }> = [
+      { id: guest.id, name: `${guest.firstName} ${guest.lastName}`.trim(), kind: 'guest', rsvp: guest.rsvp, civilRsvp: civil },
     ];
     if (guest.hasPlusOne) {
       people.push({
@@ -1269,14 +1280,17 @@ export class DemoBackendService {
         name: guest.plusOneName.trim() || 'Accompagnateur',
         kind: 'plusOne',
         rsvp: guest.plusOneRsvp ?? guest.rsvp,
+        civilRsvp: guest.civilPlusOneRsvp ?? civil,
       });
     }
     for (const kid of guest.kids) {
       if (!kid.name.trim()) continue;
-      people.push({ id: kid.id, name: kid.name, kind: 'kid', rsvp: kid.rsvp ?? guest.rsvp });
+      people.push({ id: kid.id, name: kid.name, kind: 'kid', rsvp: kid.rsvp ?? guest.rsvp, civilRsvp: kid.civilRsvp ?? civil });
     }
     return {
       guestId: guest.id,
+      invitedReligious: guest.invitedReligious !== false,
+      invitedCivil: Boolean(guest.invitedCivil),
       people,
       events: guest.events,
       dietary: guest.dietary,

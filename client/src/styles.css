@@ -4307,6 +4307,11 @@ textarea {
   gap: 4px;
 }
 
+.public-rsvp-form .public-panel {
+  width: 100%;
+  box-sizing: border-box;
+}
+
 .public-rsvp-form .auth-submit {
   max-width: 640px;
   width: 100%;

@@ -30,10 +30,13 @@ export interface PublicRsvpPerson {
   name: string;
   kind: 'guest' | 'plusOne' | 'kid';
   rsvp: Rsvp;
+  civilRsvp: Rsvp;
 }
 
 export interface PublicRsvpHousehold {
   guestId: string;
+  invitedReligious: boolean;
+  invitedCivil: boolean;
   people: PublicRsvpPerson[];
   events: EventKey[];
   dietary: string;
@@ -43,7 +46,7 @@ export interface PublicRsvpHousehold {
 }
 
 export interface PublicRsvpPayload {
-  people: { id: string; rsvp: Rsvp }[];
+  people: { id: string; rsvp: Rsvp; civilRsvp?: Rsvp }[];
   events: EventKey[];
   dietary: string;
   transport: string;

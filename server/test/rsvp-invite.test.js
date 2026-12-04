@@ -138,6 +138,40 @@ describe('public RSVP tokens', () => {
     assert.equal(guestA.arrivalDate, '2027-07-15');
   });
 
+  it('stores civil wedding answers only for a household invited to it', async () => {
+    const guestA = makeGuest({ invitedCivil: true, civilRsvp: 'pending', civilPlusOneRsvp: 'pending' });
+    const guests = {
+      ...emptyRepository(),
+      findOne: async ({ where }) => where.inviteToken === guestA.inviteToken || where.id === guestA.id ? guestA : null,
+      save: async value => Object.assign(guestA, value),
+    };
+    const service = makeService(guests);
+
+    const updated = await service.applyPublicRsvp('token-household-a', { people: [
+      { id: 'guest-a', rsvp: 'confirmed', civilRsvp: 'confirmed' },
+      { id: 'guest-a__plus_one', rsvp: 'confirmed', civilRsvp: 'declined' },
+      { id: 'kid-a', rsvp: 'declined', civilRsvp: 'confirmed' },
+    ] });
+    assert.equal(updated.civilRsvp, 'confirmed');
+    assert.equal(updated.civilPlusOneRsvp, 'declined');
+    assert.equal(updated.kids[0].civilRsvp, 'confirmed');
+    assert.equal(updated.kids[0].rsvp, 'declined');
+    const household = toPublicHousehold(updated);
+    assert.equal(household.invitedCivil, true);
+    assert.deepEqual(household.people.map(person => person.civilRsvp), ['confirmed', 'declined', 'confirmed']);
+
+    guestA.invitedCivil = false;
+    await assert.rejects(
+      () => service.applyPublicRsvp('token-household-a', { people: [
+        { id: 'guest-a', rsvp: 'confirmed', civilRsvp: 'declined' },
+        { id: 'guest-a__plus_one', rsvp: 'confirmed' },
+        { id: 'kid-a', rsvp: 'confirmed' },
+      ] }),
+      /ne concerne pas le mariage civil/,
+    );
+    assert.equal(guestA.civilRsvp, 'confirmed');
+  });
+
   it('rejects a token that tries to mutate another household person', async () => {
     const guestA = makeGuest();
     const guests = {

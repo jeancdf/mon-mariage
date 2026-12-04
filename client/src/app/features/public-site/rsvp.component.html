@@ -32,51 +32,79 @@
     }
 
     <form class="public-rsvp-form" (ngSubmit)="submit()">
-      <section class="public-panel">
-        <div class="eyebrow">Présence</div>
-        <p>Confirmez ou déclinez pour chaque personne déjà sur l’invitation.</p>
-        <ul class="public-people">
-          @for (person of people; track person.id) {
-            <li>
-              <div>
-                <strong>{{ person.name }}</strong>
-                <small>{{ kindLabel(person.kind) }}</small>
-              </div>
-              <div class="chip-row">
-                <button class="chip" type="button" [class.active]="person.rsvp === 'confirmed'" (click)="setPersonRsvp(person, 'confirmed')">Présent</button>
-                <button class="chip" type="button" [class.active]="person.rsvp === 'declined'" (click)="setPersonRsvp(person, 'declined')">Absent</button>
-              </div>
-            </li>
-          }
-        </ul>
-      </section>
+      @if (household.invitedCivil) {
+        <section class="public-panel">
+          <div class="eyebrow">Mariage civil</div>
+          <p>
+            @if (civilSummary()) {
+              {{ civilSummary() }} ·
+            }
+            <a routerLink="/civil">Voir le programme du week-end</a>
+          </p>
+          <ul class="public-people">
+            @for (person of people; track person.id) {
+              <li>
+                <div>
+                  <strong>{{ person.name }}</strong>
+                  <small>{{ kindLabel(person.kind) }}</small>
+                </div>
+                <div class="chip-row">
+                  <button class="chip" type="button" [class.active]="person.civilRsvp === 'confirmed'" (click)="setPersonRsvp(person, 'civilRsvp', 'confirmed')">Présent</button>
+                  <button class="chip" type="button" [class.active]="person.civilRsvp === 'declined'" (click)="setPersonRsvp(person, 'civilRsvp', 'declined')">Absent</button>
+                </div>
+              </li>
+            }
+          </ul>
+        </section>
+      }
 
-      <section class="public-panel">
-        <div class="eyebrow">Arrivée</div>
-        <p>Quel jour arrivez-vous ?</p>
-        <div class="chip-row">
-          @for (option of arrivalOptions(); track option.value) {
-            <button class="chip" type="button" [class.active]="arrivalDate === option.value" (click)="arrivalDate = option.value">
-              {{ option.label }}
-            </button>
-          }
-        </div>
-        <label class="field public-arrival-other">
-          <span>Autre jour</span>
-          <input type="date" [(ngModel)]="arrivalDate" name="arrivalDate" />
-        </label>
-      </section>
+      @if (household.invitedReligious) {
+        <section class="public-panel">
+          <div class="eyebrow">{{ household.invitedCivil ? 'Mariage de juillet' : 'Présence' }}</div>
+          <p>Confirmez ou déclinez pour chaque personne déjà sur l’invitation.</p>
+          <ul class="public-people">
+            @for (person of people; track person.id) {
+              <li>
+                <div>
+                  <strong>{{ person.name }}</strong>
+                  <small>{{ kindLabel(person.kind) }}</small>
+                </div>
+                <div class="chip-row">
+                  <button class="chip" type="button" [class.active]="person.rsvp === 'confirmed'" (click)="setPersonRsvp(person, 'rsvp', 'confirmed')">Présent</button>
+                  <button class="chip" type="button" [class.active]="person.rsvp === 'declined'" (click)="setPersonRsvp(person, 'rsvp', 'declined')">Absent</button>
+                </div>
+              </li>
+            }
+          </ul>
+        </section>
 
-      <section class="public-panel">
-        <div class="eyebrow">Événements</div>
-        <div class="chip-row">
-          @for (eventOption of eventOptions; track eventOption.value) {
-            <button class="chip" type="button" [class.active]="events.includes(eventOption.value)" (click)="toggleEvent(eventOption.value)">
-              {{ eventOption.label }}
-            </button>
-          }
-        </div>
-      </section>
+        <section class="public-panel">
+          <div class="eyebrow">Arrivée en juillet</div>
+          <p>Quel jour arrivez-vous ?</p>
+          <div class="chip-row">
+            @for (option of arrivalOptions(); track option.value) {
+              <button class="chip" type="button" [class.active]="arrivalDate === option.value" (click)="arrivalDate = option.value">
+                {{ option.label }}
+              </button>
+            }
+          </div>
+          <label class="field public-arrival-other">
+            <span>Autre jour</span>
+            <input type="date" [(ngModel)]="arrivalDate" name="arrivalDate" />
+          </label>
+        </section>
+
+        <section class="public-panel">
+          <div class="eyebrow">Événements</div>
+          <div class="chip-row">
+            @for (eventOption of eventOptions; track eventOption.value) {
+              <button class="chip" type="button" [class.active]="events.includes(eventOption.value)" (click)="toggleEvent(eventOption.value)">
+                {{ eventOption.label }}
+              </button>
+            }
+          </div>
+        </section>
+      }
 
       <section class="public-panel">
         <label class="field">
@@ -87,20 +115,22 @@
           <span>Transport</span>
           <input [(ngModel)]="transport" name="transport" placeholder="Voiture, train…" />
         </label>
-        <label class="field public-check">
-          <input type="checkbox" [(ngModel)]="needsHousing" name="needsHousing" />
-          <span>Nous avons besoin d’un couchage</span>
-        </label>
+        @if (household.invitedReligious) {
+          <label class="field public-check">
+            <input type="checkbox" [(ngModel)]="needsHousing" name="needsHousing" />
+            <span>Nous avons besoin d’un couchage en juillet</span>
+          </label>
+        }
       </section>
 
       @if (error() && household) {
         <p class="form-error" role="alert">{{ error() }}</p>
       }
 
-      <button class="btn primary auth-submit" type="submit" [disabled]="saving() || people.some(person => person.rsvp === 'pending')">
+      <button class="btn primary auth-submit" type="submit" [disabled]="saving() || hasPending()">
         {{ saving() ? 'Envoi…' : 'Envoyer la réponse' }}
       </button>
-      @if (people.some(person => person.rsvp === 'pending')) {
+      @if (hasPending()) {
         <p class="muted">Indiquez présent ou absent pour chaque personne.</p>
       }
     </form>

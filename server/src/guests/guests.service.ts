@@ -20,6 +20,8 @@ type GuestInput = Partial<Omit<GuestEntity, 'kids'>> & { kids?: Partial<Kid>[] }
 export interface PublicRsvpPersonInput {
   id: string;
   rsvp: Rsvp;
+  /** Only for households invited to the civil wedding. */
+  civilRsvp?: Rsvp;
 }
 
 export interface PublicRsvpInput {
@@ -295,6 +297,10 @@ export class GuestsService {
       if (!isRsvp(person.rsvp)) {
         throw new BadRequestException('Réponse RSVP invalide.');
       }
+      if (person.civilRsvp !== undefined) {
+        if (!guest.invitedCivil) throw new BadRequestException('Cette invitation ne concerne pas le mariage civil.');
+        if (!isRsvp(person.civilRsvp)) throw new BadRequestException('Réponse RSVP invalide.');
+      }
     }
 
     const rsvpById = new Map(people.map(person => [person.id, person.rsvp]));
@@ -310,11 +316,17 @@ export class GuestsService {
       const plusId = this.plusOneGuestId(guest.id);
       guest.plusOneRsvp = rsvpById.get(plusId) ?? guest.plusOneRsvp ?? 'pending';
     }
+    const civilById = new Map(people.flatMap(person => person.civilRsvp ? [[person.id, person.civilRsvp] as const] : []));
     guest.kids = this.normalizeKids(guest.kids, guest.kids).map(kid => ({
       ...kid,
       rsvp: rsvpById.get(kid.id) ?? kid.rsvp ?? 'pending',
+      civilRsvp: civilById.get(kid.id) ?? kid.civilRsvp ?? 'pending',
     }));
     guest.rsvp = primaryRsvp;
+    guest.civilRsvp = civilById.get(guest.id) ?? guest.civilRsvp ?? 'pending';
+    if (guest.hasPlusOne) {
+      guest.civilPlusOneRsvp = civilById.get(this.plusOneGuestId(guest.id)) ?? guest.civilPlusOneRsvp ?? 'pending';
+    }
 
     if (input.events !== undefined) {
       if (!Array.isArray(input.events)) {

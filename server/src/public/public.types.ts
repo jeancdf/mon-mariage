@@ -27,10 +27,14 @@ export interface PublicRsvpPerson {
   name: string;
   kind: 'guest' | 'plusOne' | 'kid';
   rsvp: Rsvp;
+  /** Answer for the civil wedding; only meaningful when the household is invited to it. */
+  civilRsvp: Rsvp;
 }
 
 export interface PublicRsvpHousehold {
   guestId: string;
+  invitedReligious: boolean;
+  invitedCivil: boolean;
   people: PublicRsvpPerson[];
   events: EventKey[];
   dietary: string;
@@ -51,6 +55,7 @@ export const toPublicHousehold = (guest: GuestEntity): PublicRsvpHousehold => {
     name: `${guest.firstName} ${guest.lastName}`.trim(),
     kind: 'guest',
     rsvp: guest.rsvp,
+    civilRsvp: guest.civilRsvp ?? 'pending',
   }];
   if (guest.hasPlusOne) {
     people.push({
@@ -58,6 +63,7 @@ export const toPublicHousehold = (guest: GuestEntity): PublicRsvpHousehold => {
       name: guest.plusOneName.trim() || 'Accompagnateur',
       kind: 'plusOne',
       rsvp: guest.plusOneRsvp ?? 'pending',
+      civilRsvp: guest.civilPlusOneRsvp ?? 'pending',
     });
   }
   for (const kid of guest.kids ?? []) {
@@ -68,10 +74,13 @@ export const toPublicHousehold = (guest: GuestEntity): PublicRsvpHousehold => {
       name,
       kind: 'kid',
       rsvp: (kid as Kid).rsvp ?? 'pending',
+      civilRsvp: (kid as Kid).civilRsvp ?? 'pending',
     });
   }
   return {
     guestId: guest.id,
+    invitedReligious: guest.invitedReligious !== false,
+    invitedCivil: Boolean(guest.invitedCivil),
     people,
     events: Array.isArray(guest.events) ? guest.events : [],
     dietary: guest.dietary ?? '',
