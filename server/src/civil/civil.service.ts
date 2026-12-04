@@ -53,6 +53,12 @@ export class CivilService implements OnApplicationBootstrap {
     private readonly venueRepository: Repository<CivilVenueEntity>,
   ) {}
 
+  /** What the public civil wedding page shows: no organiser notes, rooms or guests. */
+  async publicVenue(): Promise<Omit<CivilVenue, 'notes'>> {
+    const venue = (await this.venueRepository.find({ order: { id: 'ASC' } }))[0];
+    return { name: venue?.name ?? '', address: venue?.address ?? '', startsOn: venue?.startsOn ?? '', endsOn: venue?.endsOn ?? '' };
+  }
+
   /**
    * Creates the venue and its rooms once, when the table is still empty. Rooms created
    * before the ambiance column get the seed's ambiance once, matched by building and name.

@@ -5790,3 +5790,285 @@ textarea {
   max-width: 220px;
   margin-top: 12px;
 }
+
+/* Page publique du mariage civil : le faire-part de printemps */
+.public-site.public-civil {
+  padding: 0 0 56px;
+  background: var(--bg);
+}
+
+.public-civil .public-theme-toggle {
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
+}
+
+.pc-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 48px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 96px 24px 72px;
+}
+
+.pc-hero-text {
+  display: flex;
+  flex: 3 1 420px;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.pc-kicker,
+.pc-eyebrow {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.pc-hero h1 {
+  margin: 0;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: clamp(60px, 10vw, 136px);
+  font-weight: 300;
+  line-height: 0.9;
+  text-wrap: balance;
+}
+
+.pc-dates {
+  margin: 0;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: clamp(28px, 4vw, 44px);
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.pc-place {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.pc-intro {
+  max-width: 46ch;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 17px;
+}
+
+.pc-hero-figure {
+  display: flex;
+  flex: 2 1 280px;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: 440px;
+  margin: 0;
+}
+
+.pc-hero-figure img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  border-radius: 999px 999px 8px 8px;
+}
+
+.pc-hero-figure figcaption,
+.pc-photos figcaption {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.pc-hero-figure figcaption {
+  text-align: center;
+}
+
+.pc-scallops {
+  height: 28px;
+  background: radial-gradient(circle at 50% 0, transparent 13px, var(--accent) 14px, var(--accent) 15px, transparent 16px) 0 0 / 30px 28px repeat-x;
+  opacity: 0.55;
+}
+
+.pc-section {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 80px 24px;
+}
+
+.pc-section h2 {
+  margin: 0;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: clamp(36px, 5vw, 52px);
+  font-weight: 400;
+  line-height: 1;
+}
+
+.pc-programme {
+  flex-flow: row wrap;
+  gap: 48px;
+}
+
+.pc-programme-head {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pc-days {
+  display: flex;
+  flex: 2 1 480px;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pc-day {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 24px;
+  padding: 24px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.pc-day:last-child {
+  border-bottom: 0;
+}
+
+.pc-day-label {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 28px;
+  line-height: 1.1;
+}
+
+.pc-day--main .pc-day-label {
+  color: var(--accent);
+}
+
+.pc-day h3 {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.pc-day p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.pc-venue {
+  background: var(--surface);
+  border-block: 1px solid var(--border);
+}
+
+.pc-photos,
+.pc-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.pc-photos {
+  gap: 16px;
+}
+
+.pc-photos figure {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.pc-photos img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.pc-facts {
+  gap: 32px;
+}
+
+.pc-facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 20px;
+  border-top: 1px solid var(--text);
+}
+
+.pc-facts h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.pc-facts p,
+.pc-address {
+  margin: 0;
+  color: var(--muted);
+}
+
+.pc-address {
+  font-size: 14px;
+}
+
+.pc-address a {
+  color: var(--text);
+}
+
+.pc-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 56px 24px 0;
+  font-size: 14px;
+}
+
+.pc-footer a {
+  color: var(--muted);
+}
+
+.public-site--nuit .pc-hero-figure img,
+.public-site--nuit .pc-photos img {
+  filter: brightness(0.85);
+}
+
+@media (max-width: 640px) {
+  .pc-hero {
+    gap: 32px;
+    padding: 72px 16px 48px;
+  }
+
+  .pc-hero-figure {
+    max-width: none;
+  }
+
+  .pc-section {
+    padding: 56px 16px;
+  }
+
+  .pc-day {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .pc-footer {
+    padding: 40px 16px 0;
+  }
+}

@@ -17,6 +17,10 @@ import { RsvpComponent } from './features/public-site/rsvp.component';
 export const routes: Routes = [
   { path: '', pathMatch: 'full', component: PublicHomeComponent },
   { path: 'i/:token', component: RsvpComponent },
+  {
+    path: 'civil',
+    loadComponent: () => import('./features/public-site/public-civil.component').then(module => module.PublicCivilComponent),
+  },
   { path: 'connexion', component: AuthComponent, data: { mode: 'login' } },
   { path: 'invitation', component: InvitationComponent },
   { path: 'activer', redirectTo: 'connexion' },

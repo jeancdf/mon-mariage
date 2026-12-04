@@ -103,6 +103,17 @@ describe('civil wedding venue', () => {
     assert.equal(rows(CivilRoomEntity).length, 3);
   });
 
+  it('gives the public page the venue without the organisers notes', async () => {
+    const { service } = fixture();
+    assert.deepEqual(await service.publicVenue(), { name: '', address: '', startsOn: '', endsOn: '' });
+    await service.onApplicationBootstrap();
+    await service.updateVenue({ startsOn: '2027-04-23', endsOn: '2027-04-25' });
+    const venue = await service.publicVenue();
+    assert.deepEqual(venue, { name: 'La Tuilerie de Talouan', address: 'La Fosse Rouge, Hameau de Talouan, 89500 Villeneuve-sur-Yonne',
+      startsOn: '2027-04-23', endsOn: '2027-04-25' });
+    assert.equal('notes' in venue, false);
+  });
+
   it('never seeds over a venue the organisers already edited', async () => {
     const { service, rows } = fixture();
     await service.updateVenue({ name: 'Autre lieu' });

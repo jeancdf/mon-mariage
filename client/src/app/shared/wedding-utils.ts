@@ -232,3 +232,18 @@ export const cloneGuest = (guest: Guest): Guest => ({
   events: [...guest.events],
   kids: guest.kids.map(kid => ({ ...kid })),
 });
+
+/** "Du vendredi 23 au dimanche 25 avril 2027" from two "YYYY-MM-DD" days, or empty while both are unknown. */
+export function stayDatesLabel({ startsOn, endsOn }: { startsOn: string; endsOn: string }): string {
+  const format = (day: string, parts: Intl.DateTimeFormatOptions) =>
+    new Date(`${day}T12:00:00Z`).toLocaleDateString('fr-FR', { timeZone: 'UTC', ...parts });
+  const full: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+  if (startsOn && endsOn && startsOn !== endsOn) {
+    const start = startsOn.slice(0, 7) === endsOn.slice(0, 7) ? { weekday: 'long', day: 'numeric' } as const
+      : startsOn.slice(0, 4) === endsOn.slice(0, 4) ? { weekday: 'long', day: 'numeric', month: 'long' } as const : full;
+    return `Du ${format(startsOn, start)} au ${format(endsOn, full)}`;
+  }
+  if (startsOn && endsOn) return `Le ${format(startsOn, full)}`;
+  if (startsOn) return `À partir du ${format(startsOn, full)}`;
+  return endsOn ? `Jusqu’au ${format(endsOn, full)}` : '';
+}

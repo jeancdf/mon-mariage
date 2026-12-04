@@ -1222,6 +1222,10 @@ export class DemoBackendService {
         ],
       };
     }
+    if (rest[0] === 'civil' && method === 'GET') {
+      const { name, address, startsOn, endsOn } = this.data.civil.venue;
+      return { name, address, startsOn, endsOn };
+    }
     if (rest[0] === 'rsvp' && rest.length === 2) {
       const guest = this.data.guests.find(item => item.inviteToken === rest[1]);
       if (!guest) throw new DemoHttpError(404, 'Invitation introuvable.');

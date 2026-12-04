@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
+import { CivilService } from '../civil/civil.service';
 import { EventConfigService } from '../event-config/event-config.service';
 import { EventKey } from '../guests/guest.entity';
 import { GuestsService, PublicRsvpInput } from '../guests/guests.service';
 import {
   PUBLIC_EVENT_LABELS,
+  PublicCivilVenue,
   PublicRsvpHousehold,
   PublicSiteInfo,
   toPublicHousehold,
@@ -14,6 +16,7 @@ export class PublicService {
   constructor(
     private readonly eventConfig: EventConfigService,
     private readonly guestsService: GuestsService,
+    private readonly civilService: CivilService,
   ) {}
 
   getSite(): PublicSiteInfo {
@@ -29,6 +32,10 @@ export class PublicService {
         label: PUBLIC_EVENT_LABELS[key],
       })),
     };
+  }
+
+  getCivilVenue(): Promise<PublicCivilVenue> {
+    return this.civilService.publicVenue();
   }
 
   async getHousehold(token: string): Promise<PublicRsvpHousehold> {

@@ -1,0 +1,106 @@
+<main
+  class="public-site public-civil"
+  [class.public-site--nuit]="publicTheme.isDark()"
+  [style.--bg]="publicTheme.theme().bg"
+  [style.--surface]="publicTheme.theme().surface"
+  [style.--surface-alt]="publicTheme.theme().surfaceAlt"
+  [style.--border]="publicTheme.theme().border"
+  [style.--text]="publicTheme.theme().text"
+  [style.--muted]="publicTheme.theme().muted"
+  [style.--accent]="publicTheme.theme().accent"
+  [style.--accent-fg]="publicTheme.theme().accentFg"
+>
+  <app-public-theme-toggle />
+
+  <section class="pc-hero">
+    <div class="pc-hero-text">
+      <p class="pc-kicker">Mariage civil</p>
+      <h1>{{ coupleLabel() }}</h1>
+      @if (datesLabel()) {
+        <p class="pc-dates">{{ datesLabel() }}</p>
+      }
+      @if (venue()?.name) {
+        <p class="pc-place">{{ venue()?.name }}</p>
+      }
+      <p class="pc-intro">Un week-end à la campagne pour se dire oui à la mairie, avant le grand mariage de juillet à Montcuq.</p>
+      @if (loading()) {
+        <p class="muted">Chargement…</p>
+      } @else if (error()) {
+        <p class="form-error" role="alert">{{ error() }}</p>
+      }
+    </div>
+    <figure class="pc-hero-figure">
+      <img src="/talouan/maison.jpg" alt="La maison de la Tuilerie sous les pommiers en fleur" (error)="hideBrokenPhoto($event)" />
+      <figcaption>La Tuilerie au printemps</figcaption>
+    </figure>
+  </section>
+
+  <div class="pc-scallops" aria-hidden="true"></div>
+
+  @if (programme().length) {
+    <section class="pc-section pc-programme" aria-labelledby="pc-programme-title">
+      <div class="pc-programme-head">
+        <p class="pc-eyebrow">Programme</p>
+        <h2 id="pc-programme-title">{{ nightsLabel() }}</h2>
+      </div>
+      <ol class="pc-days">
+        @for (day of programme(); track day.label) {
+          <li class="pc-day" [class.pc-day--main]="day.main">
+            <span class="pc-day-label">{{ day.label }}</span>
+            <div>
+              <h3>{{ day.title }}</h3>
+              <p>{{ day.detail }}</p>
+            </div>
+          </li>
+        }
+      </ol>
+    </section>
+  }
+
+  <section class="pc-venue" aria-labelledby="pc-venue-title">
+    <div class="pc-section">
+      <h2 id="pc-venue-title">{{ venue()?.name || 'La Tuilerie de Talouan' }}</h2>
+      <div class="pc-photos">
+        <figure>
+          <img src="/talouan/chambre.jpg" alt="La chambre Salamandre, sous les poutres" loading="lazy" (error)="hideBrokenPhoto($event)" />
+          <figcaption>La chambre Salamandre, maison de la Prairie</figcaption>
+        </figure>
+        <figure>
+          <img src="/talouan/salon.jpg" alt="Le salon et sa cheminée" loading="lazy" (error)="hideBrokenPhoto($event)" />
+          <figcaption>Le salon et sa cheminée</figcaption>
+        </figure>
+        <figure>
+          <img src="/talouan/grande-salle.jpg" alt="La grande salle en bois au bord de la prairie" loading="lazy" (error)="hideBrokenPhoto($event)" />
+          <figcaption>La grande salle, au bord de la prairie</figcaption>
+        </figure>
+      </div>
+      <div class="pc-facts">
+        <div>
+          <h3>Où l’on dort</h3>
+          <p>Deux maisons de maître, la Prairie et la Forêt, et quatre chalets en bois. Chaque chambre a sa salle de bain.</p>
+        </div>
+        <div>
+          <h3>Ce qui est fourni</h3>
+          <p>Draps et serviettes, ménage de fin de séjour. Un hammam dans la maison de la Prairie : prenez un maillot.</p>
+        </div>
+        <div>
+          <h3>Venir</h3>
+          <p>1 h 30 de Paris en voiture, parking sur place. En train : gare de Villeneuve-sur-Yonne à 5 min, ou Sens à 20 min.</p>
+        </div>
+      </div>
+      @if (venue()?.address) {
+        <p class="pc-address">
+          {{ venue()?.address }}
+          @if (mapsUrl()) {
+            · <a [href]="mapsUrl()" target="_blank" rel="noopener">Itinéraire</a>
+          }
+        </p>
+      }
+    </div>
+  </section>
+
+  <footer class="pc-footer">
+    <a routerLink="/">Le mariage de juillet à Montcuq</a>
+    <a routerLink="/connexion">Espace organisateurs</a>
+  </footer>
+</main>

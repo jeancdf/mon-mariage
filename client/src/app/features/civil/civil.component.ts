@@ -11,7 +11,7 @@ import { ConfirmDialogComponent } from '../../shared/confirm-dialog.component';
 import { GuestSidebarComponent } from '../../shared/guest-sidebar.component';
 import { IconComponent } from '../../shared/icon.component';
 import { ToastService } from '../../shared/toast.service';
-import { GuestPerson } from '../../shared/wedding-utils';
+import { GuestPerson, stayDatesLabel } from '../../shared/wedding-utils';
 import { shrinkPhoto } from './shrink-photo';
 
 interface Movement { at: string; person: GuestPerson; kind: 'arrival' | 'departure'; room: string }
@@ -209,18 +209,8 @@ export class CivilComponent {
   }
 
   /** "Du vendredi 23 au dimanche 25 avril 2027", or empty while the dates are unknown. */
-  stayDatesLabel({ startsOn, endsOn }: CivilVenue): string {
-    const format = (day: string, parts: Intl.DateTimeFormatOptions) =>
-      new Date(`${day}T12:00:00Z`).toLocaleDateString('fr-FR', { timeZone: 'UTC', ...parts });
-    const full: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
-    if (startsOn && endsOn && startsOn !== endsOn) {
-      const start = startsOn.slice(0, 7) === endsOn.slice(0, 7) ? { weekday: 'long', day: 'numeric' } as const
-        : startsOn.slice(0, 4) === endsOn.slice(0, 4) ? { weekday: 'long', day: 'numeric', month: 'long' } as const : full;
-      return `Du ${format(startsOn, start)} au ${format(endsOn, full)}`;
-    }
-    if (startsOn && endsOn) return `Le ${format(startsOn, full)}`;
-    if (startsOn) return `À partir du ${format(startsOn, full)}`;
-    return endsOn ? `Jusqu’au ${format(endsOn, full)}` : '';
+  stayDatesLabel(venue: CivilVenue): string {
+    return stayDatesLabel(venue);
   }
 
   venueDatesInvalid(): boolean {

@@ -17,6 +17,14 @@ export interface PublicSiteInfo {
   events: PublicSiteEvent[];
 }
 
+/** Venue and stay dates ("YYYY-MM-DD", '' while unknown) shown on the public civil page. */
+export interface PublicCivilVenue {
+  name: string;
+  address: string;
+  startsOn: string;
+  endsOn: string;
+}
+
 export interface PublicRsvpPerson {
   id: string;
   name: string;
@@ -49,6 +57,10 @@ export class PublicApiService {
 
   loadSite(): Promise<PublicSiteInfo> {
     return firstValueFrom(this.http.get<PublicSiteInfo>('/api/public/site'));
+  }
+
+  loadCivilVenue(): Promise<PublicCivilVenue> {
+    return firstValueFrom(this.http.get<PublicCivilVenue>('/api/public/civil'));
   }
 
   loadHousehold(token: string): Promise<PublicRsvpHousehold> {

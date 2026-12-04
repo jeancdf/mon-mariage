@@ -5,6 +5,14 @@ export interface PublicSiteEvent {
   label: string;
 }
 
+/** Venue name, address and stay dates ("YYYY-MM-DD", '' while unknown) for the public civil page. */
+export interface PublicCivilVenue {
+  name: string;
+  address: string;
+  startsOn: string;
+  endsOn: string;
+}
+
 export interface PublicSiteInfo {
   coupleNames: string[];
   weddingDate: string;

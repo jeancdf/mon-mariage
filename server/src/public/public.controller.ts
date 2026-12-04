@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Put } from '@nestjs/common';
 import { Public } from '../auth/auth.decorators';
 import { PublicRsvpInput } from '../guests/guests.service';
 import { PublicService } from './public.service';
-import { PublicRsvpHousehold, PublicSiteInfo } from './public.types';
+import { PublicCivilVenue, PublicRsvpHousehold, PublicSiteInfo } from './public.types';
 
 @Controller('public')
 @Public()
@@ -12,6 +12,11 @@ export class PublicController {
   @Get('site')
   getSite(): PublicSiteInfo {
     return this.publicService.getSite();
+  }
+
+  @Get('civil')
+  getCivilVenue(): Promise<PublicCivilVenue> {
+    return this.publicService.getCivilVenue();
   }
 
   @Get('rsvp/:token')
