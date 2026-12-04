@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { GuestsComponent } from './guests.component';
+import { GuestsComponent, defaultWeddingView } from './guests.component';
 import { GuestApiService } from '../../data/guest-api.service';
 import { AuthService } from '../../auth/auth.service';
 import { ToastService } from '../../shared/toast.service';
@@ -18,6 +18,9 @@ describe('Guest import rendering', () => {
   let toast: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
+    // These tests look at the religious list, the default view after the civil weekend.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2027, 6, 1));
     guestApi = {
       updateGuest: vi.fn(),
       deleteGuest: vi.fn().mockResolvedValue(undefined),
@@ -34,6 +37,7 @@ describe('Guest import rendering', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -214,6 +218,12 @@ describe('Guest import rendering', () => {
     expect(page.filteredGuests().map(guest => guest.id)).toEqual(['famA1', 'famA2', 'temA', 'famJ', 'temJ', 'amiA', 'amiJ']);
     page.sortByName();
     expect(page.filteredGuests().map(guest => guest.lastName)).toEqual(['Abel', 'Arnaud', 'Brun', 'Cohen', 'Dupuis', 'Morel', 'Zola']);
+  });
+
+  it('opens on the civil list until April 25, 2027, then on the religious one', () => {
+    expect(defaultWeddingView(new Date(2026, 11, 4))).toBe('civil');
+    expect(defaultWeddingView(new Date(2027, 3, 25, 23, 59))).toBe('civil');
+    expect(defaultWeddingView(new Date(2027, 3, 26))).toBe('religieux');
   });
 
   it('reads « Non envoyée » until the invitation is sent, then shows the answer', async () => {

@@ -21,6 +21,12 @@ type SortDir = 'asc' | 'desc';
 /** The religious wedding (July) and the civil wedding (April) each have their own list. */
 export type Wedding = 'religieux' | 'civil';
 type WeddingView = Wedding | 'tous';
+/** Last day of the civil wedding weekend: until then the list opens on the civil wedding, then on the religious one. */
+const CIVIL_WEDDING_LAST_DAY = '2027-04-25';
+export const defaultWeddingView = (now = new Date()): Wedding => {
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return today > CIVIL_WEDDING_LAST_DAY ? 'religieux' : 'civil';
+};
 /** Invitation not sent yet, then the person's answer once it is. */
 export type GuestStatus = 'unsent' | Rsvp;
 
@@ -96,7 +102,7 @@ export class GuestsComponent {
     return weddingPeople(guest, wedding).filter(person => person.isKid);
   }
 
-  readonly wedding = signal<WeddingView>('religieux');
+  readonly wedding = signal<WeddingView>(defaultWeddingView());
   /** The civil list only shows what matters for the civil wedding. */
   readonly civilOnly = computed(() => this.wedding() === 'civil');
   /** One status column for the list shown; both on « Tous les contacts ». */
