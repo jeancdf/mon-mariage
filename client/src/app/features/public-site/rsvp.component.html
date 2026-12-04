@@ -52,6 +52,22 @@
       </section>
 
       <section class="public-panel">
+        <div class="eyebrow">Arrivée</div>
+        <p>Quel jour arrivez-vous ?</p>
+        <div class="chip-row">
+          @for (option of arrivalOptions(); track option.value) {
+            <button class="chip" type="button" [class.active]="arrivalDate === option.value" (click)="arrivalDate = option.value">
+              {{ option.label }}
+            </button>
+          }
+        </div>
+        <label class="field public-arrival-other">
+          <span>Autre jour</span>
+          <input type="date" [(ngModel)]="arrivalDate" name="arrivalDate" />
+        </label>
+      </section>
+
+      <section class="public-panel">
         <div class="eyebrow">Événements</div>
         <div class="chip-row">
           @for (eventOption of eventOptions; track eventOption.value) {

@@ -31,6 +31,7 @@ export interface PublicRsvpHousehold {
   dietary: string;
   transport: string;
   needsHousing: boolean;
+  arrivalDate: string;
 }
 
 export interface PublicRsvpPayload {
@@ -39,6 +40,7 @@ export interface PublicRsvpPayload {
   dietary: string;
   transport: string;
   needsHousing: boolean;
+  arrivalDate: string;
 }
 
 @Injectable({ providedIn: 'root' })

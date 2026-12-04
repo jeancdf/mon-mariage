@@ -28,6 +28,7 @@ export interface PublicRsvpHousehold {
   dietary: string;
   transport: string;
   needsHousing: boolean;
+  arrivalDate: string;
 }
 
 export const PUBLIC_EVENT_LABELS: Record<EventKey, string> = {
@@ -68,5 +69,6 @@ export const toPublicHousehold = (guest: GuestEntity): PublicRsvpHousehold => {
     dietary: guest.dietary ?? '',
     transport: guest.transport ?? '',
     needsHousing: Boolean(guest.needsHousing),
+    arrivalDate: guest.arrivalDate ?? '',
   };
 };

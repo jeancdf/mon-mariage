@@ -5396,12 +5396,12 @@ textarea {
   min-width: 0;
 }
 
-.ph-hero-kicker {
-  margin: 0;
-  color: #f1e3c6;
+.ph-hero-day {
+  margin: 4px 0 0;
   font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: 24px;
-  font-style: italic;
+  font-size: clamp(30px, 4.5vw, 48px);
+  font-weight: 400;
+  line-height: 1.1;
 }
 
 .ph-hero h1 {
@@ -5784,4 +5784,9 @@ textarea {
   .ph-toggle-icon {
     transition: none;
   }
+}
+
+.public-arrival-other {
+  max-width: 220px;
+  margin-top: 12px;
 }

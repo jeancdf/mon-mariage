@@ -29,10 +29,13 @@ export class RsvpComponent {
   dietary = '';
   transport = '';
   needsHousing = false;
+  arrivalDate = '';
+  readonly arrivalOptions = signal<{ value: string; label: string }[]>([]);
   private currentToken = '';
   private loadSequence = 0;
 
   constructor() {
+    void this.loadArrivalOptions();
     this.route.paramMap
       .pipe(takeUntilDestroyed())
       .subscribe(params => {
@@ -60,6 +63,23 @@ export class RsvpComponent {
     }
   }
 
+  /** The two days before the wedding and the wedding day itself. */
+  private async loadArrivalOptions(): Promise<void> {
+    try {
+      const { weddingDate } = await this.api.loadSite();
+      const format = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+      this.arrivalOptions.set([-2, -1, 0].map(offset => {
+        const date = new Date(`${weddingDate}T12:00:00`);
+        date.setDate(date.getDate() + offset);
+        const label = format.format(date);
+        const value = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+        return { value, label: label.charAt(0).toUpperCase() + label.slice(1) };
+      }));
+    } catch {
+      // Without the wedding date, the "Autre jour" field still lets guests answer.
+    }
+  }
+
   setPersonRsvp(person: PublicRsvpPerson, rsvp: Rsvp): void {
     this.people = this.people.map(item => item.id === person.id ? { ...item, rsvp } : item);
   }
@@ -82,6 +102,7 @@ export class RsvpComponent {
         dietary: this.dietary,
         transport: this.transport,
         needsHousing: this.needsHousing,
+        arrivalDate: this.arrivalDate,
       });
       this.applyHousehold(saved);
       this.submitted.set(true);
@@ -105,5 +126,6 @@ export class RsvpComponent {
     this.dietary = household.dietary;
     this.transport = household.transport;
     this.needsHousing = household.needsHousing;
+    this.arrivalDate = household.arrivalDate ?? '';
   }
 }

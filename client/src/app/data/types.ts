@@ -37,6 +37,8 @@ export interface Guest {
   events: EventKey[];
   transport: string;
   needsHousing?: boolean;
+  /** Day the household plans to arrive (YYYY-MM-DD), from its RSVP; '' when unknown. */
+  arrivalDate?: string;
   notes: string;
   inviteToken?: string | null;
   hasInviteLink?: boolean;

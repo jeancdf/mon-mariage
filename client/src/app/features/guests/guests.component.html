@@ -133,6 +133,7 @@
           <th>Enfants</th>
           <th class="guest-col-events">Événements</th>
           <th class="guest-col-transport">Transport</th>
+          <th class="guest-col-transport">Arrivée</th>
           <th></th>
         </tr>
       </thead>
@@ -198,6 +199,7 @@
               </div>
             </td>
             <td class="muted guest-col-transport">{{ guest.transport || '-' }}</td>
+            <td class="muted guest-col-transport">{{ arrivalLabel(guest) }}</td>
             <td class="guest-col-actions">
               @if (auth.can('guests', 'edit')) {
               <div class="row-actions">
@@ -231,7 +233,7 @@
           </tr>
         } @empty {
           <tr>
-            <td class="empty-state" colspan="8">{{ store.loaded() ? 'Aucun invité trouvé' : 'Chargement…' }}</td>
+            <td class="empty-state" colspan="9">{{ store.loaded() ? 'Aucun invité trouvé' : 'Chargement…' }}</td>
           </tr>
         }
       </tbody>

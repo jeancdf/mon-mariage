@@ -113,6 +113,31 @@ describe('public RSVP tokens', () => {
     assert.equal(saved.some(item => item.id === 'guest-b'), false);
   });
 
+  it('stores the arrival date given in the RSVP and rejects an invalid one', async () => {
+    const guestA = makeGuest();
+    const guests = {
+      ...emptyRepository(),
+      findOne: async ({ where }) => where.inviteToken === guestA.inviteToken || where.id === guestA.id ? guestA : null,
+      save: async value => Object.assign(guestA, value),
+    };
+    const service = makeService(guests);
+    const people = [
+      { id: 'guest-a', rsvp: 'confirmed' },
+      { id: 'guest-a__plus_one', rsvp: 'confirmed' },
+      { id: 'kid-a', rsvp: 'confirmed' },
+    ];
+
+    const updated = await service.applyPublicRsvp('token-household-a', { people, arrivalDate: '2027-07-15' });
+    assert.equal(updated.arrivalDate, '2027-07-15');
+    assert.equal(toPublicHousehold(updated).arrivalDate, '2027-07-15');
+
+    await assert.rejects(
+      () => service.applyPublicRsvp('token-household-a', { people, arrivalDate: '2027-02-30' }),
+      /Date d’arrivée invalide/,
+    );
+    assert.equal(guestA.arrivalDate, '2027-07-15');
+  });
+
   it('rejects a token that tries to mutate another household person', async () => {
     const guestA = makeGuest();
     const guests = {

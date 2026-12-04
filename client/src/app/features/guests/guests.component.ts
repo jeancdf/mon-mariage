@@ -184,6 +184,12 @@ export class GuestsComponent {
     return this.sortDir() === 'asc' ? '↑' : '↓';
   }
 
+  arrivalLabel(guest: Guest): string {
+    if (!guest.arrivalDate) return '-';
+    return new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })
+      .format(new Date(`${guest.arrivalDate}T12:00:00`));
+  }
+
   async saveGuest(guest: Guest): Promise<void> {
     if (!this.auth.can('guests', 'edit') || this.isSaving) return;
     this.isSaving = true;

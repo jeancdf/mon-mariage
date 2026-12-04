@@ -52,7 +52,7 @@ describe('App', () => {
     await fixture.whenStable();
 
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('Mariage');
+    expect(compiled.querySelector('h1')?.textContent).toContain('Alice & Jean');
     expect(compiled.querySelector('h1')?.textContent).not.toContain('Se connecter');
   });
 });

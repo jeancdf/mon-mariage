@@ -205,13 +205,6 @@ export class PublicHomeComponent {
     return '';
   });
 
-  readonly dateLabel = computed(() => {
-    const date = this.site()?.weddingDate;
-    if (!date) return '';
-    return new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-      .format(new Date(`${date}T12:00:00`));
-  });
-
   readonly weekend = computed(() => {
     const date = this.site()?.weddingDate;
     const format = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric' });
@@ -222,15 +215,11 @@ export class PublicHomeComponent {
     });
   });
 
-  readonly weekendLabel = computed(() => {
+  readonly weddingDayLabel = computed(() => {
     const date = this.site()?.weddingDate;
     if (!date) return '';
-    const start = this.shiftDate(date, -1);
-    const end = this.shiftDate(date, 2);
-    const endLabel = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).format(end);
-    if (start.getMonth() === end.getMonth()) return `${start.getDate()} — ${endLabel}`;
-    const startLabel = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' }).format(start);
-    return `${startLabel} — ${endLabel}`;
+    return new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
+      .format(new Date(`${date}T12:00:00`));
   });
 
   constructor() {

@@ -28,7 +28,18 @@ export interface PublicRsvpInput {
   dietary?: string;
   transport?: string;
   needsHousing?: boolean;
+  arrivalDate?: string;
 }
+
+const normalizeArrivalDate = (value: unknown): string => {
+  const text = String(value ?? '').trim();
+  if (!text) return '';
+  const date = new Date(`${text}T12:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== text) {
+    throw new BadRequestException('Date d’arrivée invalide.');
+  }
+  return text;
+};
 
 export interface GuestPlacements {
   rooms: { personId: string; night: string | null; room: string; house: string }[];
@@ -321,6 +332,9 @@ export class GuestsService {
       if (typeof input.needsHousing !== 'boolean') throw new BadRequestException('Besoin de couchage invalide.');
       guest.needsHousing = Boolean(input.needsHousing);
     }
+    if (input.arrivalDate !== undefined) {
+      guest.arrivalDate = normalizeArrivalDate(input.arrivalDate);
+    }
 
     const saved = await this.guestsRepository.save(guest);
     await this.removeDeclinedAssignments(saved);
@@ -405,6 +419,7 @@ export class GuestsService {
         : [],
       transport: String(guest.transport ?? '').trim(),
       needsHousing: Boolean(guest.needsHousing),
+      arrivalDate: guest.arrivalDate !== undefined ? normalizeArrivalDate(guest.arrivalDate) : (previous?.arrivalDate ?? ''),
       notes: String(guest.notes ?? '').trim(),
       inviteToken: previous?.inviteToken ?? null,
       inviteTokenCreatedAt: previous?.inviteTokenCreatedAt ?? null,

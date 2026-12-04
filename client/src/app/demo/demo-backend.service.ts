@@ -1233,6 +1233,7 @@ export class DemoBackendService {
           dietary?: string;
           transport?: string;
           needsHousing?: boolean;
+          arrivalDate?: string;
         };
         const householdIds = new Set(guestPeople(guest).map(person => person.id));
         for (const person of payload.people ?? []) {
@@ -1246,6 +1247,7 @@ export class DemoBackendService {
         if (payload.dietary !== undefined) guest.dietary = payload.dietary;
         if (payload.transport !== undefined) guest.transport = payload.transport;
         if (payload.needsHousing !== undefined) guest.needsHousing = payload.needsHousing;
+        if (payload.arrivalDate !== undefined) guest.arrivalDate = payload.arrivalDate;
         this.pruneAssignments();
         return this.toPublicHousehold(guest);
       }
@@ -1276,6 +1278,7 @@ export class DemoBackendService {
       dietary: guest.dietary,
       transport: guest.transport,
       needsHousing: Boolean(guest.needsHousing),
+      arrivalDate: guest.arrivalDate ?? '',
     };
   }
   private find<T extends { id: string }>(items: T[], id: string, message: string): T {

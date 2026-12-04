@@ -13,15 +13,15 @@
   <app-public-theme-toggle />
 
   <section class="ph-hero">
-    <img class="ph-hero-photo" src="/lot/montcuq.jpg" alt="" (error)="hideBrokenPhoto($event)" />
+    <img class="ph-hero-photo" src="/escayrac.jpg" alt="" (error)="hideBrokenPhoto($event)" />
     <div class="ph-hero-scrim" aria-hidden="true"></div>
     <div class="ph-hero-inner">
       <div class="ph-hero-text">
-        <p class="ph-hero-kicker">Un week-end à Montcuq</p>
-        <h1>{{ coupleLabel() || 'Mariage' }}</h1>
-        @if (weekendLabel()) {
-          <p class="ph-hero-date">{{ weekendLabel() }} · Montcuq</p>
+        <h1>{{ coupleLabel() || 'Alice & Jean' }}</h1>
+        @if (weddingDayLabel()) {
+          <p class="ph-hero-day">{{ weddingDayLabel() }}</p>
         }
+        <p class="ph-hero-date">Montcuq</p>
       </div>
       <div class="ph-hero-side">
         <a class="ph-btn ph-btn--light" href="#reponse">Répondre à l’invitation</a>

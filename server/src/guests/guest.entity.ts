@@ -79,6 +79,10 @@ export class GuestEntity {
   @Column({ type: 'boolean', default: false })
   needsHousing!: boolean;
 
+  /** Day the household plans to arrive (YYYY-MM-DD), given in the RSVP; '' when unknown. */
+  @Column({ type: 'text', default: '' })
+  arrivalDate!: string;
+
   @Column({ type: 'text', default: '' })
   notes!: string;
 
