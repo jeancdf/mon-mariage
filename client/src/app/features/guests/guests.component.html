@@ -125,35 +125,33 @@
               Mariage civil <span>{{ sortLabel('civilRsvp') }}</span>
             </button>
           </th>
+          @if (!civilOnly()) {
           <th [class.wedding-focus]="wedding() === 'religieux'">
             <button class="sort-header" type="button" (click)="setSort('rsvp')">
               Mariage religieux <span>{{ sortLabel('rsvp') }}</span>
             </button>
           </th>
+          }
           <th>Enfants</th>
+          @if (!civilOnly()) {
           <th class="guest-col-events">Événements</th>
           <th class="guest-col-transport">Transport</th>
           <th class="guest-col-transport">Arrivée</th>
+          }
           <th></th>
         </tr>
       </thead>
-      <tbody>
-        @for (guest of filteredGuests(); track guest.id) {
+      @for (guest of filteredGuests(); track guest.id) {
+        <tbody [class.household-pair]="guest.hasPlusOne">
           <tr>
             <td>
               <strong>{{ guest.firstName }} {{ guest.lastName }}</strong>
-              @if (guest.email) {
-                <small>{{ guest.email }}</small>
-              }
-              @if (guest.hasPlusOne) {
-                <span class="muted">+1{{ guest.plusOneName ? ' (' + guest.plusOneName + ')' : '' }}</span>
-              }
               @if (guest.dietary) {
                 <small>{{ guest.dietary }}</small>
               }
             </td>
             <td><app-badge [category]="guest.category">{{ cats[guest.category].short }}</app-badge></td>
-            @for (w of weddings; track w.key) {
+            @for (w of shownWeddings(); track w.key) {
               <td class="guest-col-wedding" [attr.data-label]="w.short">
                 @if (invitedTo(guest, w.key)) {
                   <select
@@ -170,7 +168,7 @@
                       <option [value]="option.value">{{ option.label }}</option>
                     }
                   </select>
-                  @for (person of peopleFor(guest, w.key).slice(1); track person.id) {
+                  @for (person of kidsFor(guest, w.key); track person.id) {
                     <small>{{ person.firstName }} : {{ rsvpLabels[person.rsvp] }}</small>
                   }
                 } @else if (auth.can('guests', 'edit')) {
@@ -191,6 +189,7 @@
                 <span class="empty">-</span>
               }
             </td>
+            @if (!civilOnly()) {
             <td class="guest-col-events">
               <div class="mini-list">
                 @for (eventKey of guest.events; track eventKey) {
@@ -200,6 +199,7 @@
             </td>
             <td class="muted guest-col-transport">{{ guest.transport || '-' }}</td>
             <td class="muted guest-col-transport">{{ arrivalLabel(guest) }}</td>
+            }
             <td class="guest-col-actions">
               @if (auth.can('guests', 'edit')) {
               <div class="row-actions">
@@ -231,12 +231,57 @@
               }
             </td>
           </tr>
-        } @empty {
+          @if (guest.hasPlusOne) {
+            <tr>
+              <td><strong>{{ guest.plusOneName || 'Accompagnant de ' + guest.firstName }}</strong></td>
+              <td><app-badge [category]="guest.category">{{ cats[guest.category].short }}</app-badge></td>
+              @for (w of shownWeddings(); track w.key) {
+                <td class="guest-col-wedding" [attr.data-label]="w.short">
+                  @if (invitedTo(guest, w.key)) {
+                    <select
+                      #plusOneSelect
+                      class="rsvp-select"
+                      [class.confirmed]="plusOneRsvp(guest, w.key) === 'confirmed'"
+                      [class.pending]="plusOneRsvp(guest, w.key) === 'pending'"
+                      [class.declined]="plusOneRsvp(guest, w.key) === 'declined'"
+                      [ngModel]="plusOneRsvp(guest, w.key)"
+                      [disabled]="!auth.can('guests', 'edit') || !!rsvpBusyId"
+                      [attr.aria-label]="'Réponse de l’accompagnant de ' + guest.firstName + ' au ' + w.name"
+                      (ngModelChange)="updateRsvp(guest, $event, plusOneSelect, w.key, true)">
+                      @for (option of rsvpOptions; track option.value) {
+                        <option [value]="option.value">{{ option.label }}</option>
+                      }
+                    </select>
+                  } @else {
+                    <span class="empty">Non invité</span>
+                  }
+                </td>
+              }
+              <td class="guest-col-kids"><span class="empty">-</span></td>
+              @if (!civilOnly()) {
+              <td class="guest-col-events"></td>
+              <td class="muted guest-col-transport">-</td>
+              <td class="muted guest-col-transport">-</td>
+              }
+              <td class="guest-col-actions">
+                @if (auth.can('guests', 'edit')) {
+                <div class="row-actions">
+                  <button class="icon-button" type="button" (click)="editingGuest = guest" aria-label="Modifier le foyer">
+                    <app-icon name="edit" />
+                  </button>
+                </div>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      } @empty {
+        <tbody>
           <tr>
-            <td class="empty-state" colspan="9">{{ store.loaded() ? 'Aucun invité trouvé' : 'Chargement…' }}</td>
+            <td class="empty-state" [attr.colspan]="civilOnly() ? 5 : 9">{{ store.loaded() ? 'Aucun invité trouvé' : 'Chargement…' }}</td>
           </tr>
-        }
-      </tbody>
+        </tbody>
+      }
     </table>
   </div>
 

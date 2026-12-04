@@ -387,7 +387,7 @@ export class GuestsService {
     for (const value of [guest.rsvp, guest.plusOneRsvp, guest.civilRsvp, guest.civilPlusOneRsvp]) {
       if (value !== undefined && !isRsvp(value)) throw new BadRequestException('Réponse RSVP invalide.');
     }
-    if (guest.category !== undefined && !['famille-moi', 'famille-elle', 'amis', 'temoins', 'enfants'].includes(guest.category)) {
+    if (guest.category !== undefined && !['famille-moi', 'famille-elle', 'amis', 'amis-moi', 'amis-elle', 'temoins', 'enfants'].includes(guest.category)) {
       throw new BadRequestException('Catégorie d’invité invalide.');
     }
     if (guest.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(guest.email).trim())) throw new BadRequestException('Adresse e-mail invalide.');

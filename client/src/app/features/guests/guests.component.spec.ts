@@ -163,4 +163,38 @@ describe('Guest import rendering', () => {
     expect(guestApi.updateGuest).toHaveBeenCalledWith({ id: 'relig', invitedCivil: true });
     expect(page.store.guests().find(guest => guest.id === 'relig')?.invitedCivil).toBe(true);
   });
+
+  it('shows the +1 as a second row of the household, with its own editable answer and no e-mail', async () => {
+    const guest = { ...emptyGuest(), id: 'p', firstName: 'Paul', lastName: 'Roy', email: 'paul@roy.fr', category: 'amis-elle' as const,
+      rsvp: 'confirmed' as const, hasPlusOne: true, plusOneName: 'Nina Roy', plusOneRsvp: 'declined' as const };
+    const fixture = TestBed.createComponent(GuestsComponent);
+    fixture.componentInstance.store.replaceGuests([guest]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const household = fixture.nativeElement.querySelector('tbody.household-pair') as HTMLTableSectionElement;
+    expect(household.rows.length).toBe(2);
+    expect(fixture.nativeElement.querySelector('tbody').textContent).not.toContain('paul@roy.fr');
+    expect(household.rows[0].cells[0].textContent).not.toContain('Nina');
+    expect(household.rows[1].cells[0].textContent).toContain('Nina Roy');
+    expect(household.rows[1].cells[1].textContent).toContain('Ami A');
+    expect(household.rows[1].querySelector('select')?.value).toBe('declined');
+
+    guestApi.updateGuest.mockResolvedValue({ ...guest, plusOneRsvp: 'confirmed' });
+    await fixture.componentInstance.updateRsvp(guest, 'confirmed', undefined, 'religieux', true);
+    expect(guestApi.updateGuest).toHaveBeenCalledWith({ id: 'p', plusOneRsvp: 'confirmed' });
+  });
+
+  it('shows only civil columns on the civil list', () => {
+    const fixture = TestBed.createComponent(GuestsComponent);
+    fixture.componentInstance.store.replaceGuests([{ ...emptyGuest(), id: 'c', firstName: 'Jeanne', invitedCivil: true }]);
+    fixture.detectChanges();
+    const headers = () => fixture.nativeElement.querySelector('thead').textContent as string;
+
+    expect(headers()).toContain('Mariage religieux');
+    fixture.componentInstance.showWedding('civil');
+    fixture.detectChanges();
+    expect(headers()).toContain('Mariage civil');
+    for (const hidden of ['Mariage religieux', 'Événements', 'Transport', 'Arrivée']) expect(headers()).not.toContain(hidden);
+  });
 });

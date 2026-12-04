@@ -5,6 +5,8 @@ export type GuestCategory =
   | 'famille-moi'
   | 'famille-elle'
   | 'amis'
+  | 'amis-moi'
+  | 'amis-elle'
   | 'temoins'
   | 'enfants';
 export type EventKey = 'rehearsal' | 'ceremony' | 'dinner';

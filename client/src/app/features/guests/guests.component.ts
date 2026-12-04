@@ -56,7 +56,6 @@ export class GuestsComponent {
   readonly cats = CATS;
   readonly rsvpLabels = RSVP_LABELS;
   readonly eventLabels = EVENT_LABELS;
-  readonly peopleFor = weddingPeople;
   readonly invitedTo = invitedTo;
   readonly weddings = [
     { key: 'civil' as const, name: 'mariage civil', short: 'Civil' },
@@ -65,8 +64,18 @@ export class GuestsComponent {
   rsvpOf(guest: Guest, wedding: Wedding): Rsvp {
     return wedding === 'civil' ? guest.civilRsvp ?? 'pending' : guest.rsvp;
   }
+  plusOneRsvp(guest: Guest, wedding: Wedding): Rsvp {
+    return weddingPeople(guest, wedding).find(person => person.isPlusOne)?.rsvp ?? 'pending';
+  }
+  /** The +1 has its own row, so only the children are listed under the household answer. */
+  kidsFor(guest: Guest, wedding: Wedding) {
+    return weddingPeople(guest, wedding).filter(person => person.isKid);
+  }
 
   readonly wedding = signal<WeddingView>('religieux');
+  /** The civil list only shows what matters for the civil wedding. */
+  readonly civilOnly = computed(() => this.wedding() === 'civil');
+  readonly shownWeddings = computed(() => this.civilOnly() ? this.weddings.filter(w => w.key === 'civil') : this.weddings);
   readonly overlap = signal<Overlap>('all');
   readonly search = signal('');
   readonly categoryFilter = signal<GuestCategory | 'all'>('all');
@@ -265,8 +274,11 @@ export class GuestsComponent {
     }
   }
 
-  async updateRsvp(guest: Guest, rsvp: Rsvp, selectEl?: HTMLSelectElement, wedding: Wedding = 'religieux'): Promise<void> {
-    const current = wedding === 'civil' ? guest.civilRsvp ?? 'pending' : guest.rsvp;
+  async updateRsvp(guest: Guest, rsvp: Rsvp, selectEl?: HTMLSelectElement, wedding: Wedding = 'religieux', plusOne = false): Promise<void> {
+    const current = plusOne ? this.plusOneRsvp(guest, wedding) : this.rsvpOf(guest, wedding);
+    const field = plusOne
+      ? (wedding === 'civil' ? 'civilPlusOneRsvp' : 'plusOneRsvp')
+      : (wedding === 'civil' ? 'civilRsvp' : 'rsvp');
     if (!this.auth.can('guests', 'edit') || this.rsvpBusyId) {
       if (selectEl) selectEl.value = current;
       return;
@@ -274,7 +286,7 @@ export class GuestsComponent {
     if (current === rsvp) return;
     this.rsvpBusyId = guest.id;
     try {
-      const savedGuest = await this.guestApi.updateGuest(wedding === 'civil' ? { id: guest.id, civilRsvp: rsvp } : { id: guest.id, rsvp });
+      const savedGuest = await this.guestApi.updateGuest({ id: guest.id, [field]: rsvp });
       this.store.updateGuest(savedGuest);
       if (rsvp === 'declined' && wedding === 'religieux') this.toast.success('Réponse enregistrée ; chambre et siège libérés pour cette personne.');
     } catch (error) {

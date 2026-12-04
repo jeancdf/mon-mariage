@@ -24,14 +24,14 @@ const zero = (): PayerAmounts => ({ couple: 0, 'famille-moi': 0, 'famille-elle':
 
 /** People invited to the religious wedding and not declined; friends, witnesses and children count half for each family. */
 export function headcount(guests: CountedGuest[]) {
-  const byCategory: Record<GuestCategory, number> = { 'famille-moi': 0, 'famille-elle': 0, amis: 0, temoins: 0, enfants: 0 };
+  const byCategory: Record<GuestCategory, number> = { 'famille-moi': 0, 'famille-elle': 0, amis: 0, 'amis-moi': 0, 'amis-elle': 0, temoins: 0, enfants: 0 };
   for (const guest of guests) {
     if (guest.rsvp === 'declined' || guest.invitedReligious === false) continue;
     const plusOne = guest.hasPlusOne && guest.plusOneRsvp !== 'declined' ? 1 : 0;
     const kids = (guest.kids ?? []).filter(kid => kid.rsvp !== 'declined').length;
     byCategory[guest.category] = (byCategory[guest.category] ?? 0) + 1 + plusOne + kids;
   }
-  const shared = byCategory.amis + byCategory.temoins + byCategory.enfants;
+  const shared = byCategory.amis + byCategory['amis-moi'] + byCategory['amis-elle'] + byCategory.temoins + byCategory.enfants;
   const groom = byCategory['famille-moi'] + shared / 2;
   const bride = byCategory['famille-elle'] + shared / 2;
   return { byCategory, groom, bride, total: groom + bride };

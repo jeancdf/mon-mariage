@@ -98,9 +98,11 @@ export const INITIAL_BUDGET: Budget = {
 };
 
 export const CATS: Record<string, { label: string; short: string }> = {
-  'famille-moi': { label: 'Famille (moi)', short: 'Fam. Moi' },
-  'famille-elle': { label: 'Famille (elle)', short: 'Fam. Elle' },
-  'amis': { label: 'Amis', short: 'Amis' },
+  'famille-moi': { label: 'Famille J', short: 'Famille J' },
+  'famille-elle': { label: 'Famille A', short: 'Famille A' },
+  'amis-moi': { label: 'Ami J', short: 'Ami J' },
+  'amis-elle': { label: 'Ami A', short: 'Ami A' },
+  'amis': { label: 'Ami (côté à choisir)', short: 'Ami ?' },
   'temoins': { label: 'Témoins', short: 'Témoins' },
   'enfants': { label: 'Enfants', short: 'Enfants' },
 };

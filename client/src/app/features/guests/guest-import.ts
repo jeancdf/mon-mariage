@@ -63,7 +63,10 @@ export function parseGuestRows(rows: unknown[][], sheetName = 'Invités'): Guest
       read(['Identifiant foyer'], value => { if (value) guest.id = value; });
       read(['Adresse e-mail', 'Email', 'E-mail', 'Mail'], value => guest.email = value.toLowerCase());
       read(['Catégorie', 'Categorie'], value => {
-        const category = (Object.keys(CATS) as GuestCategory[]).find(key => normalize(key) === normalize(value) || normalize(CATS[key].label) === normalize(value));
+        // Exports made before the J / A labels still say "Famille (moi)" and "Famille (elle)".
+        const legacy: Record<string, GuestCategory> = { 'famille (moi)': 'famille-moi', 'famille (elle)': 'famille-elle' };
+        const category = (Object.keys(CATS) as GuestCategory[]).find(key => normalize(key) === normalize(value) || normalize(CATS[key].label) === normalize(value))
+          ?? legacy[normalize(value)];
         if (!category && value) throw new Error(`Catégorie inconnue : ${value}`);
         if (category) guest.category = category;
       });

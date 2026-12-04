@@ -636,7 +636,7 @@ textarea::placeholder {
 /* styles.css uses 700-level tints made for light backgrounds. */
 [data-theme='nuit'] :is(.badge, .guest-row-cat, .guest-avatar, .floor-seat-guest)[data-cat='famille-moi'] { color: #93b4ff; }
 [data-theme='nuit'] :is(.badge, .guest-row-cat, .guest-avatar, .floor-seat-guest)[data-cat='famille-elle'] { color: #f9a8d4; }
-[data-theme='nuit'] :is(.badge, .guest-row-cat, .guest-avatar, .floor-seat-guest)[data-cat='amis'] { color: #5eead4; }
+[data-theme='nuit'] :is(.badge, .guest-row-cat, .guest-avatar, .floor-seat-guest)[data-cat^='amis'] { color: #5eead4; }
 [data-theme='nuit'] :is(.badge, .guest-row-cat, .guest-avatar, .floor-seat-guest)[data-cat='temoins'] { color: #c4b5fd; }
 [data-theme='nuit'] :is(.badge, .guest-row-cat, .guest-avatar, .floor-seat-guest)[data-cat='enfants'] { color: #fdba74; }
 [data-theme='nuit'] :is(.badge, .rsvp-select).confirmed { color: #86efac; }
@@ -644,9 +644,10 @@ textarea::placeholder {
 [data-theme='nuit'] :is(.badge, .rsvp-select).declined { color: #fca5a5; }
 
 /* ── Guests table ──────────────────────────────────────────────── */
-.guests-table td > span.muted {
-  display: block;
-  font-size: 12px;
+/* A guest and their +1 are two rows of one tbody, outlined together. */
+.guests-table tbody.household-pair {
+  outline: 2px solid var(--highlight);
+  outline-offset: -2px;
 }
 
 /* Civil (April) and religious (July) lists: one card per list above the table. */

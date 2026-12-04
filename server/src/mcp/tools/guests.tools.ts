@@ -6,7 +6,8 @@ import { McpToolError, paginate, zCursor, zId, zLimit, zText } from './tool-help
 import type { McpCallContext, McpToolDefinition, McpToolDeps } from './tool.types';
 
 const rsvpEnum = z.enum(['confirmed', 'pending', 'declined']);
-const categoryEnum = z.enum(['famille-moi', 'famille-elle', 'amis', 'temoins', 'enfants']);
+const categoryEnum = z.enum(['famille-moi', 'famille-elle', 'amis', 'amis-moi', 'amis-elle', 'temoins', 'enfants'])
+  .describe("famille-moi / amis-moi = côté de Jean (J), famille-elle / amis-elle = côté d'Alice (A), amis = ami dont le côté n'est pas encore choisi");
 const eventEnum = z.enum(['rehearsal', 'ceremony', 'dinner']);
 const roleEnum = z.enum(['parent', 'sibling', 'witness', 'friend_cousin', 'other']);
 const kidAge = z.number().int().min(0).max(17);
