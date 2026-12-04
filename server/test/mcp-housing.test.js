@@ -82,7 +82,7 @@ describe('mcp housing tools registry', () => {
   it('declares every housing tool with its mode and access', () => {
     const tools = housingTools({ housing: {} });
     const expected = {
-      housing_get_calendar: 'R', housing_list_houses: 'R', housing_create_house: 'W', housing_update_house: 'W', housing_delete_house: 'D',
+      housing_get_calendar: 'R', housing_list_houses: 'R', housing_create_house: 'W', housing_update_house: 'W', housing_set_payment: 'W', housing_delete_house: 'D',
       housing_create_room: 'W', housing_update_room: 'W', housing_delete_room: 'D', housing_assign_guest: 'W', housing_unassign_guest: 'W',
       housing_set_stay: 'W', housing_bulk_assign: 'W', housing_list_unhoused: 'R', housing_capacity_report: 'R',
     };
@@ -126,6 +126,54 @@ describe('mcp housing reads', () => {
     const wedding = report.nights.find(item => item.night === '2027-07-16');
     assert.deepEqual({ beds: wedding.beds, needed: wedding.needed, housed: wedding.housed, balance: wedding.balance }, { beds: 3, needed: 1, housed: 1, balance: 2 });
     assert.equal(report.fullest_houses[0].house_id, 'house');
+  });
+});
+
+describe('mcp housing logement details', () => {
+  it('creates a logement with its fiche, edits it and tracks its payments', async () => {
+    const f = fixture();
+    let out = await f.call('housing_create_house', {
+      name: 'Gîte de Gamel', status: 'option', landlord: 'Le Clos de Gamel', city: 'Lascabanes',
+      arrival_date: '2027-07-10', departure_date: '2027-07-17', price: 790, announced_beds: 5, maps_url: 'https://maps.example/gamel',
+    });
+    const house = out.result.house;
+    assert.deepEqual({ status: house.status, landlord: house.landlord, booked_nights: house.booked_nights, price: house.price, remaining: house.remaining, announced_beds: house.announced_beds },
+      { status: 'option', landlord: 'Le Clos de Gamel', booked_nights: 7, price: 790, remaining: 790, announced_beds: 5 });
+    await assert.rejects(f.call('housing_update_house', { house_id: house.id }), /au moins un champ/);
+    await assert.rejects(f.call('housing_update_house', { house_id: house.id, departure_date: '2027-07-09' }), /après l’arrivée/);
+    out = await f.call('housing_update_house', { house_id: house.id, status: 'booked', notes: 'Ménage 45 €' });
+    assert.equal(out.result.house.status, 'booked');
+    assert.equal(out.result.house.name, 'Gîte de Gamel');
+    assert.match(out.result.effects[0], /répartition/);
+
+    out = await f.call('housing_set_payment', { house_id: house.id, label: 'Acompte', amount: 197.5 });
+    const acompte = out.result.payment;
+    assert.deepEqual({ label: acompte.label, amount: acompte.amount, paid: acompte.paid }, { label: 'Acompte', amount: 197.5, paid: false });
+    await f.call('housing_set_payment', { house_id: house.id, label: 'Solde', amount: 592.5 });
+    out = await f.call('housing_set_payment', { house_id: house.id, payment_id: acompte.id, paid: true });
+    assert.deepEqual({ paid: out.result.house.paid, remaining: out.result.house.remaining }, { paid: 197.5, remaining: 592.5 });
+    assert.deepEqual(out.ctx.audit.entityIds, [house.id]);
+    out = await f.call('housing_set_payment', { house_id: house.id, payment_id: acompte.id, remove: true });
+    assert.equal(out.result.payment, null);
+    assert.deepEqual(out.result.house.payments.map(payment => payment.label), ['Solde']);
+    await assert.rejects(f.call('housing_set_payment', { house_id: house.id, payment_id: acompte.id, paid: true }), /Échéance introuvable/);
+    await assert.rejects(f.call('housing_set_payment', { house_id: house.id, label: 'Sans montant' }), /label et amount/);
+    await assert.rejects(f.call('housing_set_payment', { house_id: house.id, payment_id: 'p', remove: true, paid: true }), /remove=true/);
+    const listed = (await f.call('housing_list_houses')).result.houses.find(item => item.id === house.id);
+    assert.equal(listed.notes, 'Ménage 45 €');
+  });
+
+  it('counts only booked logements on their booked nights in the capacity report', async () => {
+    const f = fixture();
+    await f.service.updateHouse('house', { arrivalDate: '2027-07-14', departureDate: '2027-07-16' });
+    await f.service.updateHouse('venue', { status: 'option' });
+    const report = (await f.call('housing_capacity_report')).result;
+    const beds = Object.fromEntries(report.nights.map(item => [item.night, item.beds]));
+    assert.deepEqual([beds['2027-07-13'], beds['2027-07-14'], beds['2027-07-15'], beds['2027-07-16']], [0, 1, 1, 0]);
+    assert.deepEqual(report.fullest_houses.map(house => house.house_id), ['house']);
+    const calendar = (await f.call('housing_get_calendar')).result;
+    assert.deepEqual(calendar.houses.find(house => house.id === 'venue').status, 'option');
+    await assert.rejects(f.call('housing_assign_guest', { person_id: 'g', room_id: 'wedding' }), /pas encore réservé/);
   });
 });
 

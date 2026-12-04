@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { addDays } from '../../event-config/event-config.service';
 import type { HousingService } from '../../housing/housing.service';
-import { McpToolError, newIdsAfter, zDate, zId, zText } from './tool-helpers';
+import type { House, HouseDetails } from '../../planner/planner-state.entity';
+import { McpToolError, newIdsAfter, zDate, zEuros, zId, zText } from './tool-helpers';
 import type { McpToolDefinition, McpToolDeps } from './tool.types';
 
 type Calendar = Awaited<ReturnType<HousingService['calendar']>>;
@@ -11,6 +12,35 @@ type CalendarPerson = Calendar['people'][number];
 const capacityOf = (room: { beds: number; bedType: string }) => room.beds * (room.bedType === 'double' ? 2 : 1);
 const fullName = (person: { firstName: string; lastName: string }) => `${person.firstName} ${person.lastName}`.trim();
 const bedType = z.enum(['single', 'double']);
+
+/** Booking, price and practical info of a logement, as MCP arguments (snake_case). */
+const detailsShape = {
+  status: z.enum(['booked', 'option']).optional().describe("booked = réservé (on peut y placer des invités) ; option = à l'étude (hors répartition par nuit)"),
+  landlord: zText(200).optional().describe('Loueur ou propriétaire'),
+  city: zText(200).optional(),
+  distance: zText(200).optional().describe('Texte libre, ex. « 5 min en voiture »'),
+  maps_url: zText(2000).optional().describe('Lien http(s), ex. Google Maps ; "" pour effacer'),
+  arrival_date: zDate.nullable().optional().describe('Premier jour réservé (AAAA-MM-JJ) ; null pour effacer'),
+  departure_date: zDate.nullable().optional().describe('Jour du départ (exclu des nuits) ; null pour effacer'),
+  price: zEuros.nullable().optional().describe('Prix total du séjour en euros ; null pour effacer'),
+  announced_beds: z.number().int().min(0).max(200).nullable().optional().describe('Couchages annoncés par le loueur, avant la saisie des chambres'),
+  notes: zText(4000).optional().describe('Remplace les notes existantes'),
+};
+type DetailsArgs = { [K in keyof typeof detailsShape]?: z.infer<(typeof detailsShape)[K]> };
+
+const toDetails = (args: DetailsArgs): Partial<HouseDetails> => {
+  const details: Partial<HouseDetails> = {
+    status: args.status, landlord: args.landlord, city: args.city, distance: args.distance, mapsUrl: args.maps_url,
+    arrivalDate: args.arrival_date, departureDate: args.departure_date, price: args.price, announcedBeds: args.announced_beds, notes: args.notes,
+  };
+  return Object.fromEntries(Object.entries(details).filter(([, value]) => value !== undefined));
+};
+
+const roomCapacity = (house: House) => house.rooms.reduce((sum, room) => sum + capacityOf(room), 0);
+
+/** A house without booking dates counts as available every night of the window. */
+const coversNight = (house: House, night: string) =>
+  !house.arrivalDate || !house.departureDate || (house.arrivalDate <= night && night < house.departureDate);
 
 /** Consecutive nights in the same room become one [from, until[ range. */
 const toRanges = (assignments: Assignment[]) => {
@@ -61,11 +91,28 @@ export const housingTools = ({ housing }: McpToolDeps): McpToolDefinition[] => {
     throw new McpToolError('Chambre introuvable : utilisez housing_list_houses pour obtenir les identifiants.');
   };
 
-  const compactHouse = (house: Awaited<ReturnType<typeof housesSnapshot>>[number]) => ({
-    id: house.id, name: house.name,
-    rooms: house.rooms.map(room => ({ id: room.id, name: room.name, bed_type: room.bedType, beds: room.beds, capacity: capacityOf(room) })),
-    capacity: house.rooms.reduce((sum, room) => sum + capacityOf(room), 0),
-  });
+  const compactHouse = (house: House) => {
+    const paid = house.payments.filter(payment => payment.paid).reduce((sum, payment) => sum + payment.amount, 0);
+    return {
+      id: house.id, name: house.name, status: house.status,
+      rooms: house.rooms.map(room => ({ id: room.id, name: room.name, bed_type: room.bedType, beds: room.beds, capacity: capacityOf(room) })),
+      capacity: roomCapacity(house),
+      announced_beds: house.announcedBeds,
+      landlord: house.landlord, city: house.city, distance: house.distance, maps_url: house.mapsUrl,
+      arrival_date: house.arrivalDate, departure_date: house.departureDate,
+      booked_nights: house.arrivalDate && house.departureDate ? nightsBetween(house.arrivalDate, house.departureDate).length : null,
+      price: house.price,
+      payments: house.payments.map(payment => ({ id: payment.id, label: payment.label, amount: payment.amount, paid: payment.paid })),
+      paid, remaining: house.price === null ? null : Math.max(0, Math.round((house.price - paid) * 100) / 100),
+      notes: house.notes,
+    };
+  };
+
+  const findHouse = async (houseId: string) => {
+    const house = (await housesSnapshot()).find(item => item.id === houseId);
+    if (!house) throw new McpToolError('Maison introuvable : utilisez housing_list_houses.');
+    return house;
+  };
 
   const assignmentSummary = async (personId: string, beforeCal: Calendar, afterCal: Calendar, ctx: Parameters<McpToolDefinition['handler']>[1]) => {
     const before = personState(beforeCal, personId);
@@ -80,7 +127,7 @@ export const housingTools = ({ housing }: McpToolDeps): McpToolDefinition[] => {
     {
       name: 'housing_get_calendar',
       title: 'Calendrier des nuits',
-      description: "Vue compacte du logement sur la fenêtre J-7 → J+1 : nuits, maisons et chambres avec capacité, personnes concernées par l'hébergement (RSVP, dates de séjour) et réservations regroupées en plages [from, until[ (until = nuit du départ, exclue). Pour modifier : housing_assign_guest ou housing_bulk_assign.",
+      description: "Vue compacte du logement sur la fenêtre J-7 → J+1 : nuits, maisons (statut booked/option et dates de réservation) et chambres avec capacité, personnes concernées par l'hébergement (RSVP, dates de séjour) et réservations regroupées en plages [from, until[ (until = nuit du départ, exclue). Pour modifier : housing_assign_guest ou housing_bulk_assign.",
       toolset: 'housing', mode: 'R', access: [{ section: 'housing', level: 'view' }], idempotent: true,
       input: z.object({}).strict(),
       handler: async () => {
@@ -89,7 +136,7 @@ export const housingTools = ({ housing }: McpToolDeps): McpToolDefinition[] => {
         return {
           wedding_date: calendar.weddingDate, start_date: calendar.startDate, end_date: calendar.endDate, nights: calendar.nights,
           houses: calendar.houses.map(house => ({
-            id: house.id, name: house.name,
+            id: house.id, name: house.name, status: house.status, arrival_date: house.arrivalDate, departure_date: house.departureDate,
             rooms: house.rooms.map(room => ({ id: room.id, name: room.name, bed_type: room.bedType, beds: room.beds, capacity: capacityOf(room) })),
           })),
           people: calendar.people.filter(person => person.needsHousing || booked.has(person.id)).map(person => ({
@@ -103,7 +150,7 @@ export const housingTools = ({ housing }: McpToolDeps): McpToolDefinition[] => {
     {
       name: 'housing_list_houses',
       title: 'Maisons et chambres',
-      description: 'Liste les maisons, leurs chambres (type de lit, nombre de lits) et leur capacité (un lit double compte pour 2 personnes). Fournit les identifiants pour housing_create_room, housing_assign_guest, etc.',
+      description: 'Liste les maisons (logements) avec leur fiche : statut (booked = réservé, option = à l’étude), loueur, ville, distance, lien Maps, dates de réservation [arrival_date, departure_date[, prix, paiements (payé / reste), couchages annoncés et notes ; leurs chambres (type de lit, nombre de lits) et leur capacité (un lit double compte pour 2 personnes). Fournit les identifiants pour housing_update_house, housing_set_payment, housing_create_room, housing_assign_guest, etc.',
       toolset: 'housing', mode: 'R', access: [{ section: 'housing', level: 'view' }], idempotent: true,
       input: z.object({}).strict(),
       handler: async () => ({ houses: (await housesSnapshot()).map(compactHouse) }),
@@ -111,12 +158,12 @@ export const housingTools = ({ housing }: McpToolDeps): McpToolDefinition[] => {
     {
       name: 'housing_create_house',
       title: 'Créer une maison',
-      description: "Crée une maison (lieu d'hébergement) sans chambre. Enchaîner avec housing_create_room pour ajouter des chambres.",
+      description: "Crée une maison (logement loué) sans chambre, avec sa fiche si on la connaît : statut (booked par défaut), loueur, ville, distance, lien Maps, dates de réservation (départ exclu des nuits), prix total, couchages annoncés, notes. Enchaîner avec housing_set_payment pour les échéances et housing_create_room pour les chambres.",
       toolset: 'housing', mode: 'W', access: [{ section: 'housing', level: 'edit' }], idempotencyKey: true,
-      input: z.object({ name: zText(120).min(1) }).strict(),
-      handler: async (args: { name: string }, ctx) => {
+      input: z.object({ name: zText(120).min(1), ...detailsShape }).strict(),
+      handler: async (args: { name: string } & DetailsArgs, ctx) => {
         const before = await housesSnapshot();
-        const after = await housing.createHouse({ name: args.name });
+        const after = await housing.createHouse({ name: args.name, ...toDetails(args) });
         const createdIds = new Set(newIdsAfter(before, after));
         const created = after.find(item => createdIds.has(item.id) && item.name === args.name) ?? after.find(item => createdIds.has(item.id));
         if (!created) throw new McpToolError('La maison créée est introuvable.');
@@ -128,19 +175,63 @@ export const housingTools = ({ housing }: McpToolDeps): McpToolDefinition[] => {
     },
     {
       name: 'housing_update_house',
-      title: 'Renommer une maison',
-      description: 'Renomme une maison existante. Aucun autre effet.',
+      title: 'Modifier une maison',
+      description: "Modifie le nom et/ou la fiche d'une maison : statut, loueur, ville, distance, lien Maps, dates de réservation, prix, couchages annoncés, notes. Seuls les champs fournis changent ; null efface une date, le prix ou les couchages annoncés. Passer en option (à l'étude) retire le logement de la répartition par nuit ; des dates de réservation empêchent de placer des invités hors de ces nuits. Les paiements se gèrent avec housing_set_payment.",
       toolset: 'housing', mode: 'W', access: [{ section: 'housing', level: 'edit' }], idempotent: true,
-      input: z.object({ house_id: zId, name: zText(120).min(1) }).strict(),
-      handler: async (args: { house_id: string; name: string }, ctx) => {
-        const before = (await housesSnapshot()).find(item => item.id === args.house_id);
-        if (!before) throw new McpToolError('Maison introuvable : utilisez housing_list_houses.');
-        const after = (await housing.updateHouse(args.house_id, { name: args.name })).find(item => item.id === args.house_id);
+      input: z.object({ house_id: zId, name: zText(120).min(1).optional(), ...detailsShape }).strict(),
+      handler: async (args: { house_id: string; name?: string } & DetailsArgs, ctx) => {
+        if (args.name === undefined && !Object.keys(toDetails(args)).length) throw new McpToolError('Indiquez au moins un champ à modifier (name, status, dates, price…).');
+        const before = await findHouse(args.house_id);
+        const after = (await housing.updateHouse(args.house_id, { name: args.name, ...toDetails(args) })).find(item => item.id === args.house_id);
         if (!after) throw new McpToolError('Maison introuvable après mise à jour.');
         ctx.audit.entityIds.push(args.house_id);
         ctx.audit.before = compactHouse(before);
         ctx.audit.after = compactHouse(after);
-        return { house: compactHouse(after), effects: [] };
+        const effects: string[] = [];
+        if (before.status !== after.status) effects.push(after.status === 'option'
+          ? 'Logement passé à l’étude : il sort de la répartition par nuit et ne peut plus recevoir d’invités.'
+          : 'Logement réservé : il apparaît dans la répartition par nuit.');
+        return { house: compactHouse(after), effects };
+      },
+    },
+    {
+      name: 'housing_set_payment',
+      title: "Échéance d'un logement",
+      description: "Ajoute, modifie, marque payée ou supprime une échéance de paiement d'une maison (acompte, solde…). Sans payment_id : ajoute une échéance (label et amount requis, paid=false par défaut). Avec payment_id : modifie les champs fournis, ou supprime l'échéance avec remove=true. Les identifiants viennent de housing_list_houses.",
+      toolset: 'housing', mode: 'W', access: [{ section: 'housing', level: 'edit' }], idempotencyKey: true,
+      input: z.object({
+        house_id: zId,
+        payment_id: zId.optional(),
+        label: zText(100).min(1).optional(),
+        amount: zEuros.optional(),
+        paid: z.boolean().optional(),
+        remove: z.literal(true).optional(),
+      }).strict(),
+      handler: async (args: { house_id: string; payment_id?: string; label?: string; amount?: number; paid?: boolean; remove?: true }, ctx) => {
+        const changes = args.label !== undefined || args.amount !== undefined || args.paid !== undefined;
+        if (!args.payment_id && (!args.label || args.amount === undefined)) throw new McpToolError('Pour ajouter une échéance, indiquez label et amount.');
+        if (args.remove && (!args.payment_id || changes)) throw new McpToolError('remove=true demande payment_id et aucun autre champ.');
+        if (args.payment_id && !args.remove && !changes) throw new McpToolError('Indiquez au moins un champ à modifier (label, amount ou paid).');
+        const before = await findHouse(args.house_id);
+        let payments = before.payments.map(payment => ({ ...payment }));
+        if (args.payment_id && !payments.some(payment => payment.id === args.payment_id)) {
+          throw new McpToolError('Échéance introuvable : utilisez housing_list_houses pour voir les paiements de la maison.');
+        }
+        if (args.remove) payments = payments.filter(payment => payment.id !== args.payment_id);
+        else if (args.payment_id) payments = payments.map(payment => payment.id !== args.payment_id ? payment : {
+          ...payment, label: args.label ?? payment.label, amount: args.amount ?? payment.amount, paid: args.paid ?? payment.paid,
+        });
+        else payments.push({ id: '', label: args.label!, amount: args.amount!, paid: args.paid ?? false });
+        const after = (await housing.updateHouse(args.house_id, { payments })).find(item => item.id === args.house_id);
+        if (!after) throw new McpToolError('Maison introuvable après mise à jour.');
+        const knownIds = new Set(before.payments.map(payment => payment.id));
+        const payment = args.remove ? null
+          : after.payments.find(item => args.payment_id ? item.id === args.payment_id : !knownIds.has(item.id)) ?? null;
+        ctx.audit.entityIds.push(args.house_id);
+        ctx.audit.before = compactHouse(before).payments;
+        ctx.audit.after = compactHouse(after).payments;
+        const house = compactHouse(after);
+        return { house, payment, effects: [house.remaining === null ? 'Prix total non renseigné.' : `Payé : ${house.paid} €, reste : ${house.remaining} €.`] };
       },
     },
     {
@@ -238,7 +329,7 @@ export const housingTools = ({ housing }: McpToolDeps): McpToolDefinition[] => {
     {
       name: 'housing_assign_guest',
       title: 'Loger une personne',
-      description: "Réserve une chambre pour une personne (id de foyer, '<id>__plus_one' ou id d'enfant) sur les nuits [from, until[ (until = nuit du départ, exclue ; sans dates : uniquement la nuit du mariage). Déplace la personne si elle était déjà logée ailleurs ces nuits-là (opération atomique : en cas d'échec rien ne change). Refusé : hors fenêtre J-7 → J+1, chambre complète, RSVP décliné, nuits hors séjour. room_id=null libère ces nuits (comme housing_unassign_guest). Pour plusieurs personnes utiliser housing_bulk_assign.",
+      description: "Réserve une chambre pour une personne (id de foyer, '<id>__plus_one' ou id d'enfant) sur les nuits [from, until[ (until = nuit du départ, exclue ; sans dates : uniquement la nuit du mariage). Déplace la personne si elle était déjà logée ailleurs ces nuits-là (opération atomique : en cas d'échec rien ne change). Refusé : hors fenêtre J-7 → J+1, chambre complète, RSVP décliné, nuits hors séjour, maison à l'étude (status option), nuits hors des dates de réservation de la maison. room_id=null libère ces nuits (comme housing_unassign_guest). Pour plusieurs personnes utiliser housing_bulk_assign.",
       toolset: 'housing', mode: 'W', access: [{ section: 'housing', level: 'edit' }], idempotent: true,
       input: z.object({ person_id: zId, room_id: zId.nullable(), from: zDate.optional(), until: zDate.optional() }).strict(),
       handler: async (args: { person_id: string; room_id: string | null; from?: string; until?: string }, ctx) => {
@@ -347,23 +438,25 @@ export const housingTools = ({ housing }: McpToolDeps): McpToolDefinition[] => {
     {
       name: 'housing_capacity_report',
       title: 'Capacité et besoins',
-      description: "Pour chaque nuit : lits disponibles, personnes confirmées à loger (séjour connu, sinon nuit du mariage), personnes logées, solde (lits − besoins). Ajoute les maisons les plus et les moins remplies sur la fenêtre.",
+      description: "Pour chaque nuit : lits disponibles (chambres des maisons réservées dont la réservation couvre la nuit ; les maisons à l'étude ne comptent pas), personnes confirmées à loger (séjour connu, sinon nuit du mariage), personnes logées, solde (lits − besoins). Ajoute les maisons les plus et les moins remplies sur leurs nuits réservées.",
       toolset: 'housing', mode: 'R', access: [{ section: 'housing', level: 'view' }], idempotent: true,
       input: z.object({}).strict(),
       handler: async () => {
         const calendar = await housing.calendar();
         const roomHouse = new Map<string, string>();
-        let totalBeds = 0;
-        for (const house of calendar.houses) for (const room of house.rooms) { roomHouse.set(room.id, house.id); totalBeds += capacityOf(room); }
+        for (const house of calendar.houses) for (const room of house.rooms) roomHouse.set(room.id, house.id);
+        const booked = calendar.houses.filter(house => house.status !== 'option');
         const nights = calendar.nights.map(night => {
+          const beds = booked.filter(house => coversNight(house, night)).reduce((sum, house) => sum + roomCapacity(house), 0);
           const needed = calendar.people.filter(person => requiredNights(person, calendar).includes(night)).length;
           const housed = calendar.assignments.filter(item => item.night === night).length;
-          return { night, beds: totalBeds, needed, housed, balance: totalBeds - needed };
+          return { night, beds, needed, housed, balance: beds - needed };
         });
-        const houses = calendar.houses.map(house => {
-          const capacity = house.rooms.reduce((sum, room) => sum + capacityOf(room), 0);
+        const houses = booked.map(house => {
+          const capacity = roomCapacity(house);
+          const coveredNights = calendar.nights.filter(night => coversNight(house, night)).length;
           const occupied = calendar.assignments.filter(item => roomHouse.get(item.roomId) === house.id).length;
-          const rate = capacity ? occupied / (capacity * calendar.nights.length) : 0;
+          const rate = capacity && coveredNights ? occupied / (capacity * coveredNights) : 0;
           return { house_id: house.id, name: house.name, capacity, occupied_nights: occupied, occupancy_rate: Math.round(rate * 100) / 100 };
         }).filter(house => house.capacity > 0).sort((a, b) => b.occupancy_rate - a.occupancy_rate);
         return { nights, fullest_houses: houses.slice(0, 3), emptiest_houses: [...houses].reverse().slice(0, 3), over_capacity_nights: nights.filter(item => item.balance < 0).map(item => item.night) };
