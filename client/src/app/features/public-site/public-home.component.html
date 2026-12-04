@@ -1,5 +1,5 @@
 <main
-  class="public-site"
+  class="public-site public-home"
   [class.public-site--nuit]="publicTheme.isDark()"
   [style.--bg]="publicTheme.theme().bg"
   [style.--surface]="publicTheme.theme().surface"
@@ -12,85 +12,153 @@
 >
   <app-public-theme-toggle />
 
-  <section class="public-hero">
-    <p class="script-note">{{ site()?.weddingPlace || 'Mariage' }}</p>
-    <h1>{{ coupleLabel() || 'Mariage' }}</h1>
-    @if (dateLabel()) {
-      <p class="public-date">{{ dateLabel() }}</p>
-    }
-    @if (site(); as info) {
-      <div class="countdown public-countdown">
-        <span>{{ info.daysRemaining }}</span>
-        <div>
-          <strong>jours</strong>
-          <strong>restants</strong>
-        </div>
+  <section class="ph-hero">
+    <img class="ph-hero-photo" src="/lot/montcuq.jpg" alt="" (error)="hideBrokenPhoto($event)" />
+    <div class="ph-hero-scrim" aria-hidden="true"></div>
+    <div class="ph-hero-inner">
+      <div class="ph-hero-text">
+        <p class="ph-hero-kicker">Un week-end à Montcuq</p>
+        <h1>{{ coupleLabel() || 'Mariage' }}</h1>
+        @if (weekendLabel()) {
+          <p class="ph-hero-date">{{ weekendLabel() }} · Montcuq</p>
+        }
       </div>
-    }
+      <div class="ph-hero-side">
+        <a class="ph-btn ph-btn--light" href="#reponse">Répondre à l’invitation</a>
+        @if (site(); as info) {
+          <span class="ph-hero-count"><strong>{{ info.daysRemaining }}</strong> jours avant la cérémonie</span>
+        }
+      </div>
+    </div>
   </section>
 
   @if (loading()) {
-    <p class="muted">Chargement…</p>
+    <p class="muted ph-status">Chargement…</p>
   } @else if (error()) {
-    <p class="form-error" role="alert">{{ error() }}</p>
+    <p class="form-error ph-status" role="alert">{{ error() }}</p>
   }
 
-  <section class="public-panel">
-    <div class="eyebrow">Programme</div>
-    <ul class="public-venues">
-      @for (venue of venues; track venue.title) {
-        <li>
-          <div class="public-venue-heading">
-            <strong>{{ venue.title }}</strong>
-            @if (venue.time) {
-              <span>{{ venue.time }}</span>
+  <section class="ph-section" aria-labelledby="ph-weekend-heading">
+    <div class="ph-section-head">
+      <h2 id="ph-weekend-heading">Le week-end, jour par jour</h2>
+    </div>
+    <div class="ph-days">
+      @for (day of weekend(); track day.title) {
+        <article class="ph-day" [class.ph-day--main]="day.main">
+          <header>
+            @if (day.dateLabel) {
+              <p class="ph-eyebrow">{{ day.dateLabel }}</p>
             }
-          </div>
-          <p>
-            @if (venue.place) {
-              <span>{{ venue.place }} — </span>
+            <h3>{{ day.title }}</h3>
+          </header>
+          <ul>
+            @for (item of day.items; track item.title) {
+              <li>
+                <strong>{{ item.title }}</strong>
+                <span>
+                  {{ item.detail }}
+                  @if (item.mapsUrl) {
+                    · <a [href]="item.mapsUrl" target="_blank" rel="noopener">itinéraire</a>
+                  }
+                </span>
+              </li>
             }
-            <a [href]="venue.mapsUrl" target="_blank" rel="noopener">{{ venue.address }}</a>
-          </p>
-        </li>
-      }
-    </ul>
-  </section>
-
-  <section class="public-lot" aria-labelledby="public-lot-heading">
-    <div class="eyebrow">À découvrir</div>
-    <h2 id="public-lot-heading">Autour du Lot</h2>
-    <div class="public-lot-grid">
-      @for (spot of lotSpots; track spot.photo) {
-        <article class="public-lot-card">
-          <div class="public-lot-photo-wrap">
-            <img
-              class="public-lot-photo"
-              [src]="spot.photo"
-              [alt]="spot.title"
-              (error)="hideBrokenPhoto($event)"
-            />
-          </div>
-          <div class="public-lot-card-body">
-            <h3>{{ spot.title }}</h3>
-            <p class="public-lot-drive">
-              @if (spot.driveLabel === 'sur place') {
-                Depuis l’église, sur place
-              } @else {
-                {{ spot.driveLabel }} en voiture depuis l’église
-              }
-            </p>
-            <p>{{ spot.blurb }}</p>
-            <a [href]="spot.mapsUrl" target="_blank" rel="noopener">Voir sur la carte</a>
-          </div>
+          </ul>
         </article>
       }
     </div>
-    <p class="public-lot-credit">Photos : Wikimedia Commons</p>
   </section>
 
-  <p class="public-rsvp-hint muted">
-    Vous avez reçu un lien d’invitation privé ? Ouvrez-le pour confirmer la présence de votre foyer.
-  </p>
-  <a class="auth-switch" routerLink="/connexion">Espace organisateurs</a>
+  <section class="ph-band" aria-labelledby="ph-lot-heading">
+    <div class="ph-band-inner">
+      <div>
+        <p class="ph-eyebrow">Prolonger le séjour</p>
+        <h2 id="ph-lot-heading">Le Lot en minutes</h2>
+        <p class="ph-lead">Temps en voiture depuis l’église. Tout ce qui est à gauche se fait entre deux siestes, à droite il faut la journée.</p>
+      </div>
+
+      <div class="ph-scale-scroll">
+        <div class="ph-scale" role="img" [attr.aria-label]="scaleLabel">
+          <div class="ph-scale-axis" aria-hidden="true"></div>
+          <div class="ph-scale-origin" aria-hidden="true"></div>
+          <span class="ph-scale-origin-label" aria-hidden="true">Église</span>
+          @for (stop of scaleStops; track stop.label) {
+            <div
+              class="ph-scale-stop"
+              [class.ph-scale-stop--below]="stop.below"
+              [style.left.%]="stop.minutes"
+              aria-hidden="true"
+            >
+              <span class="ph-scale-label">{{ stop.label }} · {{ stop.drive }}</span>
+              <span class="ph-scale-stem"></span>
+              <span class="ph-scale-dot"></span>
+            </div>
+          }
+        </div>
+      </div>
+
+      <button
+        type="button"
+        class="ph-toggle"
+        [attr.aria-expanded]="lotOpen()"
+        aria-controls="ph-lot-list"
+        (click)="lotOpen.set(!lotOpen())"
+      >
+        {{ lotOpen() ? 'Masquer les idées de sorties' : 'Voir les ' + lotSpots.length + ' idées de sorties' }}
+        <svg [class.ph-toggle-icon--open]="lotOpen()" class="ph-toggle-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+          <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+
+      <div id="ph-lot-list" [hidden]="!lotOpen()">
+        <div class="public-lot-grid">
+          @for (spot of lotSpots; track spot.photo) {
+            <article class="public-lot-card">
+              <div class="public-lot-photo-wrap">
+                <img
+                  class="public-lot-photo"
+                  [src]="spot.photo"
+                  [alt]="spot.title"
+                  loading="lazy"
+                  (error)="hideBrokenPhoto($event)"
+                />
+              </div>
+              <div class="public-lot-card-body">
+                <h3>{{ spot.title }}</h3>
+                <p class="public-lot-drive">
+                  @if (spot.driveLabel === 'sur place') {
+                    Depuis l’église, sur place
+                  } @else {
+                    {{ spot.driveLabel }} en voiture depuis l’église
+                  }
+                </p>
+                <p>{{ spot.blurb }}</p>
+                <a [href]="spot.mapsUrl" target="_blank" rel="noopener">Voir sur la carte</a>
+              </div>
+            </article>
+          }
+        </div>
+        <p class="public-lot-credit">Photos : Wikimedia Commons</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="reponse" class="ph-section">
+    <div class="ph-rsvp">
+      <div>
+        <h2>Vous venez ? Dites-le-nous</h2>
+        <p>Chaque foyer a reçu un lien d’invitation personnel par message. Ouvrez-le pour répondre pour toute la famille, signaler un régime alimentaire et demander un couchage.</p>
+      </div>
+      <ul class="ph-rsvp-list">
+        <li>Présent ou absent, pour chaque personne</li>
+        <li>Allergies et régimes alimentaires</li>
+        <li>Besoin d’un couchage sur place</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer class="ph-footer">
+    <span>Vous pouvez modifier votre réponse tant que votre lien reste valable.</span>
+    <a routerLink="/connexion">Espace organisateurs</a>
+  </footer>
 </main>

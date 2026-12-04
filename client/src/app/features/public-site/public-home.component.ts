@@ -4,13 +4,30 @@ import { PublicApiService, PublicSiteInfo } from '../../data/public-api.service'
 import { PublicThemeService } from './public-theme.service';
 import { PublicThemeToggleComponent } from './public-theme-toggle.component';
 
-export interface PublicVenue {
+export interface WeekendItem {
   title: string;
-  time?: string;
-  place: string;
-  address: string;
-  mapsUrl: string;
+  detail: string;
+  mapsUrl?: string;
 }
+
+export interface WeekendDay {
+  offset: number;
+  title: string;
+  main?: boolean;
+  items: WeekendItem[];
+}
+
+export interface ScaleStop {
+  label: string;
+  drive: string;
+  minutes: number;
+  below: boolean;
+}
+
+const CHURCH_MAPS_URL =
+  'https://www.google.com/maps/search/?api=1&query=5+Pl.+de+la+Halle+aux+Grains,+46800+Montcuq-en-Quercy-Blanc';
+const CASTLE_MAPS_URL =
+  'https://www.google.com/maps/search/?api=1&query=250+Chem.+du+Ch%C3%A2teau+d%27Escayrac,+46800+Lendou-en-Quercy';
 
 export interface LotSpot {
   title: string;
@@ -32,22 +49,60 @@ export class PublicHomeComponent {
   readonly site = signal<PublicSiteInfo | null>(null);
   readonly error = signal('');
   readonly loading = signal(true);
+  readonly lotOpen = signal(false);
 
-  readonly venues: PublicVenue[] = [
+  private readonly weekendDays: WeekendDay[] = [
     {
-      title: 'Cérémonie',
-      time: '14h30',
-      place: 'Église',
-      address: '5 Pl. de la Halle aux Grains, 46800 Montcuq-en-Quercy-Blanc',
-      mapsUrl: 'https://www.google.com/maps/search/?api=1&query=5+Pl.+de+la+Halle+aux+Grains,+46800+Montcuq-en-Quercy-Blanc',
+      offset: -1,
+      title: 'Arrivées',
+      items: [
+        { title: 'Installation', detail: 'Dans les logements autour du château' },
+        { title: 'Petit marché d’été', detail: 'Place de Montcuq, le jeudi en été' },
+        { title: 'Répétition', detail: 'Pour les proches concernés' },
+      ],
     },
     {
-      title: 'Cocktail, dîner & soirée',
-      place: 'Château d’Escayrac',
-      address: '250 Chem. du Château d’Escayrac, 46800 Lendou-en-Quercy',
-      mapsUrl: 'https://www.google.com/maps/search/?api=1&query=250+Chem.+du+Ch%C3%A2teau+d%27Escayrac,+46800+Lendou-en-Quercy',
+      offset: 0,
+      title: 'Le mariage',
+      main: true,
+      items: [
+        { title: '14h30 · Cérémonie', detail: 'Église de Montcuq', mapsUrl: CHURCH_MAPS_URL },
+        { title: 'Cocktail', detail: 'Château d’Escayrac', mapsUrl: CASTLE_MAPS_URL },
+        { title: 'Dîner et soirée', detail: 'Château d’Escayrac' },
+      ],
+    },
+    {
+      offset: 1,
+      title: 'Lendemain',
+      items: [
+        { title: 'Baignade', detail: 'Lac de Montcuq, à 10 min' },
+        { title: 'Canoë sur le Lot', detail: 'Départs vers Bouziès, à 50 min' },
+        { title: 'Saint-Cirq-Lapopie', detail: 'Village perché, à 55 min' },
+      ],
+    },
+    {
+      offset: 2,
+      title: 'Départs',
+      items: [
+        { title: 'Marché de Montcuq', detail: 'Le dimanche matin, un des plus beaux du Lot' },
+        { title: 'Malbec à emporter', detail: 'Des vignerons vendent au marché' },
+      ],
     },
   ];
+
+  readonly scaleStops: ScaleStop[] = [
+    { label: 'Lac', drive: '10 min', minutes: 10, below: false },
+    { label: 'Golf', drive: '15 min', minutes: 15, below: true },
+    { label: 'Cahors', drive: '35 min', minutes: 35, below: false },
+    { label: 'Canoë', drive: '50 min', minutes: 50, below: true },
+    { label: 'Saint-Cirq', drive: '55 min', minutes: 55, below: false },
+    { label: 'Rocamadour', drive: '1 h 30', minutes: 90, below: true },
+    { label: 'Padirac', drive: '1 h 35', minutes: 95, below: false },
+  ];
+
+  readonly scaleLabel = `Temps en voiture depuis l’église : ${this.scaleStops
+    .map(stop => `${stop.label} ${stop.drive}`)
+    .join(', ')}`;
 
   readonly lotSpots: LotSpot[] = [
     {
@@ -157,6 +212,27 @@ export class PublicHomeComponent {
       .format(new Date(`${date}T12:00:00`));
   });
 
+  readonly weekend = computed(() => {
+    const date = this.site()?.weddingDate;
+    const format = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric' });
+    return this.weekendDays.map(day => {
+      if (!date) return { ...day, dateLabel: '' };
+      const label = format.format(this.shiftDate(date, day.offset));
+      return { ...day, dateLabel: label.charAt(0).toUpperCase() + label.slice(1) };
+    });
+  });
+
+  readonly weekendLabel = computed(() => {
+    const date = this.site()?.weddingDate;
+    if (!date) return '';
+    const start = this.shiftDate(date, -1);
+    const end = this.shiftDate(date, 2);
+    const endLabel = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).format(end);
+    if (start.getMonth() === end.getMonth()) return `${start.getDate()} — ${endLabel}`;
+    const startLabel = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' }).format(start);
+    return `${startLabel} — ${endLabel}`;
+  });
+
   constructor() {
     void this.load();
   }
@@ -164,6 +240,12 @@ export class PublicHomeComponent {
   hideBrokenPhoto(event: Event): void {
     const img = event.target as HTMLImageElement | null;
     if (img) img.hidden = true;
+  }
+
+  private shiftDate(isoDate: string, days: number): Date {
+    const date = new Date(`${isoDate}T12:00:00`);
+    date.setDate(date.getDate() + days);
+    return date;
   }
 
   private async load(): Promise<void> {
