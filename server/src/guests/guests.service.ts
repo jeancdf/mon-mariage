@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomBytes, randomUUID } from 'crypto';
 import { EntityManager, In, Repository } from 'typeorm';
@@ -70,8 +70,16 @@ const EVENT_VALUES: EventKey[] = ['rehearsal', 'ceremony', 'dinner'];
 const isRsvp = (value: unknown): value is Rsvp =>
   typeof value === 'string' && RSVP_VALUES.includes(value as Rsvp);
 
+/** Jean and Alice are always in the guest list, in the reserved « Les mariés » category. */
+export const COUPLE = [
+  { firstName: 'Jean', lastName: 'Cazals de Fabel' },
+  { firstName: 'Alice', lastName: 'Derennes' },
+] as const;
+const personKey = (person: { firstName: string; lastName: string }) =>
+  `${person.firstName} ${person.lastName}`.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
 @Injectable()
-export class GuestsService {
+export class GuestsService implements OnApplicationBootstrap {
   private transactionManager?: EntityManager;
   constructor(
     @InjectRepository(GuestEntity)
@@ -92,6 +100,30 @@ export class GuestsService {
       service.transactionManager = manager;
       return work(service);
     });
+  }
+
+  async onApplicationBootstrap(): Promise<void> {
+    await this.ensureCouple();
+  }
+
+  /** Creates Jean and Alice if missing; a guest already saved under their name is moved to « Les mariés ». */
+  async ensureCouple(): Promise<void> {
+    if (!this.transactionManager) return this.transaction(service => service.ensureCouple());
+    const guests = await this.guestsRepository.find();
+    for (const person of COUPLE) {
+      const existing = guests.find(guest => personKey(guest) === personKey(person));
+      if (existing) {
+        if (existing.category !== 'maries') await this.guestsRepository.save({ ...existing, category: 'maries' });
+        continue;
+      }
+      const guest = this.guestsRepository.create({
+        ...this.normalizeGuest({ ...person, rsvp: 'confirmed', invitedReligious: true, invitedCivil: true, civilRsvp: 'confirmed',
+          invitationSent: true, events: ['rehearsal', 'ceremony', 'dinner'] }),
+        category: 'maries',
+      });
+      guest.id = randomUUID();
+      await this.guestsRepository.save(guest);
+    }
   }
 
   async findAll(): Promise<GuestEntity[]> {
@@ -172,6 +204,7 @@ export class GuestsService {
     if (!existing) {
       throw new NotFoundException('Guest not found');
     }
+    if (existing.category === 'maries') throw new BadRequestException('Les mariés restent dans la liste des invités.');
 
     const result = await this.guestsRepository.delete(id);
     if (!result.affected) {
@@ -399,10 +432,13 @@ export class GuestsService {
     for (const value of [guest.rsvp, guest.plusOneRsvp, guest.civilRsvp, guest.civilPlusOneRsvp]) {
       if (value !== undefined && !isRsvp(value)) throw new BadRequestException('Réponse RSVP invalide.');
     }
-    if (guest.category !== undefined && !['famille-moi', 'famille-elle', 'amis', 'amis-moi', 'amis-elle', 'temoins', 'temoins-moi', 'temoins-elle', 'enfants'].includes(guest.category)) {
+    if (guest.category !== undefined && !['maries', 'famille-moi', 'famille-elle', 'amis', 'amis-moi', 'amis-elle', 'temoins', 'temoins-moi', 'temoins-elle', 'enfants'].includes(guest.category)) {
       throw new BadRequestException('Catégorie d’invité invalide.');
     }
-    if (guest.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(guest.email).trim())) throw new BadRequestException('Adresse e-mail invalide.');
+    if (previous?.category === 'maries' ? guest.category !== 'maries' : guest.category === 'maries') {
+      throw new BadRequestException('La catégorie « Les mariés » est réservée à Jean et Alice.');
+    }
+    if (guest.email &&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(guest.email).trim())) throw new BadRequestException('Adresse e-mail invalide.');
     const hasPlusOne = Boolean(guest.hasPlusOne);
     return {
       firstName: String(guest.firstName ?? '').trim(),

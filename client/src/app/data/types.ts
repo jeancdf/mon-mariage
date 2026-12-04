@@ -1,5 +1,5 @@
 export type Rsvp = 'confirmed' | 'pending' | 'declined';
-export type GuestCategory = 'famille-moi' | 'famille-elle' | 'amis' | 'amis-moi' | 'amis-elle' | 'temoins' | 'temoins-moi' | 'temoins-elle' | 'enfants';
+export type GuestCategory = 'maries' | 'famille-moi' | 'famille-elle' | 'amis' | 'amis-moi' | 'amis-elle' | 'temoins' | 'temoins-moi' | 'temoins-elle' | 'enfants';
 export type EventKey = 'rehearsal' | 'ceremony' | 'dinner';
 export type BedType = 'double' | 'single';
 export type AssigneeId = 'marie' | 'elle' | 'famille' | 'prestataire';

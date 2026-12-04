@@ -99,6 +99,7 @@ export const INITIAL_BUDGET: Budget = {
 
 /** In display order: the guest list is sorted by this order by default. */
 export const CATS: Record<string, { label: string; short: string }> = {
+  'maries': { label: 'Les mariés', short: 'Mariés' },
   'famille-elle': { label: 'Famille A', short: 'Famille A' },
   'temoins-elle': { label: 'Témoin A', short: 'Témoin A' },
   'famille-moi': { label: 'Famille J', short: 'Famille J' },

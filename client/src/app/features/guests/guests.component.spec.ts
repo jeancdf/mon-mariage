@@ -178,7 +178,7 @@ describe('Guest import rendering', () => {
     expect(household.rows[0].cells[0].textContent).not.toContain('Nina');
     expect(household.rows[1].cells[0].textContent).toContain('Nina Roy');
     expect(household.rows[1].cells[1].textContent).toContain('Ami A');
-    expect(household.rows[1].querySelector('select')?.value).toBe('declined');
+    expect(household.rows[1].querySelector<HTMLSelectElement>('td.guest-col-wedding select')?.value).toBe('declined');
 
     guestApi.updateGuest.mockResolvedValue({ ...guest, plusOneRsvp: 'confirmed' });
     await fixture.componentInstance.updateRsvp(guest, 'confirmed', undefined, 'religieux', true);
@@ -231,5 +231,48 @@ describe('Guest import rendering', () => {
     guestApi.updateGuest.mockResolvedValue({ ...guest, invitationSent: false });
     await page.updateRsvp({ ...guest, invitationSent: true }, 'unsent');
     expect(guestApi.updateGuest).toHaveBeenLastCalledWith({ id: 's', rsvp: 'pending', invitationSent: false });
+  });
+
+  it('changes the category from the table, with parents and siblings kept in their family', async () => {
+    const guest = { ...emptyGuest(), id: 'c', firstName: 'Claire', category: 'amis' as const, organizationRole: 'friend_cousin' as const };
+    const fixture = TestBed.createComponent(GuestsComponent);
+    const page = fixture.componentInstance;
+    page.store.replaceGuests([guest]);
+    fixture.detectChanges();
+    const labels = [...fixture.nativeElement.querySelectorAll('select.category-select option')].map(option => (option as HTMLOptionElement).textContent!.trim());
+    expect(labels.slice(0, 4)).toEqual(['Famille A · Parent', 'Famille A · Frère / sœur', 'Famille A', 'Témoin A']);
+    expect(labels).not.toContain('Mariés');
+
+    guestApi.updateGuest.mockResolvedValue({ ...guest, category: 'famille-elle', organizationRole: 'parent' });
+    await page.updateCategory(guest, 'famille-elle|parent');
+    expect(guestApi.updateGuest).toHaveBeenCalledWith({ id: 'c', category: 'famille-elle', organizationRole: 'parent' });
+    const parent = page.store.guests()[0];
+    expect(page.categoryLabel(parent)).toBe('Famille A · Parent');
+
+    guestApi.updateGuest.mockResolvedValue({ ...parent, category: 'amis-elle', organizationRole: 'other' });
+    await page.updateCategory(parent, 'amis-elle');
+    expect(guestApi.updateGuest).toHaveBeenLastCalledWith({ id: 'c', category: 'amis-elle', organizationRole: 'other' });
+  });
+
+  it('lists the couple first, then parents and siblings first inside each family', () => {
+    const person = (id: string, category: Guest['category'], organizationRole: Guest['organizationRole'] = 'other') =>
+      ({ ...emptyGuest(), id, firstName: id, lastName: 'A', category, organizationRole });
+    const fixture = TestBed.createComponent(GuestsComponent);
+    const page = fixture.componentInstance;
+    page.store.replaceGuests([
+      person('cousin', 'famille-elle'), person('frere', 'famille-elle', 'sibling'), person('mere', 'famille-elle', 'parent'),
+      person('pereJ', 'famille-moi', 'parent'), person('alice', 'maries'), person('oncleJ', 'famille-moi'),
+    ]);
+    expect(page.filteredGuests().map(guest => guest.id)).toEqual(['alice', 'mere', 'frere', 'cousin', 'pereJ', 'oncleJ']);
+  });
+
+  it('keeps the couple in the list: no delete button and no category dropdown', () => {
+    const fixture = TestBed.createComponent(GuestsComponent);
+    fixture.componentInstance.store.replaceGuests([{ ...emptyGuest(), id: 'j', firstName: 'Jean', category: 'maries' }]);
+    fixture.detectChanges();
+    const row = fixture.nativeElement.querySelector('tbody tr') as HTMLTableRowElement;
+    expect(row.querySelector('select.category-select')).toBeNull();
+    expect(row.cells[1].textContent).toContain('Mariés');
+    expect(row.querySelector('[aria-label="Supprimer"]')).toBeNull();
   });
 });

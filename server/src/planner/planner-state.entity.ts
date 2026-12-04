@@ -2,6 +2,7 @@ import { Column, Entity, PrimaryColumn, UpdateDateColumn } from 'typeorm';
 
 export type Rsvp = 'confirmed' | 'pending' | 'declined';
 export type GuestCategory =
+  | 'maries'
   | 'famille-moi'
   | 'famille-elle'
   | 'amis'

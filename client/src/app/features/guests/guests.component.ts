@@ -2,7 +2,7 @@ import { ChangeDetectorRef, Component, ElementRef, computed, inject, signal, vie
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Guest, GuestCategory, Rsvp } from '../../data/types';
+import { Guest, GuestCategory, OrganizationRole, Rsvp } from '../../data/types';
 import { WeddingStore } from '../../data/store';
 import { CATS, EVENT_LABELS, RSVP_LABELS, gid } from '../../data/seed';
 import { BadgeComponent } from '../../shared/badge.component';
@@ -23,6 +23,22 @@ export type Wedding = 'religieux' | 'civil';
 type WeddingView = Wedding | 'tous';
 /** Invitation not sent yet, then the person's answer once it is. */
 export type GuestStatus = 'unsent' | Rsvp;
+
+/** Parents and siblings stay in Famille A / J but come first in it. */
+type FamilyRole = 'parent' | 'sibling';
+const FAMILY_ROLE_LABELS: Record<FamilyRole, string> = { parent: 'Parent', sibling: 'Frère / sœur' };
+const familyRole = (guest: Guest): FamilyRole | null =>
+  guest.category.startsWith('famille') && (guest.organizationRole === 'parent' || guest.organizationRole === 'sibling')
+    ? guest.organizationRole : null;
+const FAMILY_ROLE_RANK = { parent: 0, sibling: 1 } as const;
+
+/** Category dropdown: each family is offered as Parent, Frère / sœur, then the rest of the family. */
+const CATEGORY_CHOICES = CATEGORY_OPTIONS.filter(option => option.value !== 'maries').flatMap(option => option.value.startsWith('famille')
+  ? [
+    ...(['parent', 'sibling'] as const).map(role => ({ value: `${option.value}|${role}`, label: `${option.short} · ${FAMILY_ROLE_LABELS[role]}` })),
+    { value: option.value as string, label: option.short },
+  ]
+  : [{ value: option.value as string, label: option.short }]);
 
 export const invitedTo = (guest: Guest, wedding: Wedding): boolean =>
   wedding === 'civil' ? Boolean(guest.invitedCivil) : guest.invitedReligious !== false;
@@ -53,6 +69,7 @@ export class GuestsComponent {
   readonly auth = inject(AuthService);
   readonly importInput = viewChild<ElementRef<HTMLInputElement>>('importInput');
   readonly categoryOptions = CATEGORY_OPTIONS;
+  readonly categoryChoices = CATEGORY_CHOICES;
   readonly rsvpOptions = RSVP_OPTIONS;
   readonly statusOptions: { value: GuestStatus; label: string }[] = [{ value: 'unsent', label: 'Non envoyée' }, ...RSVP_OPTIONS];
   readonly cats = CATS;
@@ -302,6 +319,40 @@ export class GuestsComponent {
     }
   }
 
+  /** Dropdown value: the category, plus the role for parents and siblings inside a family ("famille-elle|parent"). */
+  categoryValue(guest: Guest): string {
+    const role = familyRole(guest);
+    return role ? `${guest.category}|${role}` : guest.category;
+  }
+
+  categoryLabel(guest: Guest): string {
+    const role = familyRole(guest);
+    return this.cats[guest.category].short + (role ? ` · ${FAMILY_ROLE_LABELS[role]}` : '');
+  }
+
+  /** The category belongs to the household, so the +1 row changes it too. */
+  async updateCategory(guest: Guest, value: string, selectEl?: HTMLSelectElement): Promise<void> {
+    const current = this.categoryValue(guest);
+    if (!this.auth.can('guests', 'edit') || this.rsvpBusyId) {
+      if (selectEl) selectEl.value = current;
+      return;
+    }
+    if (value === current) return;
+    const [category, role] = value.split('|') as [GuestCategory, FamilyRole | undefined];
+    const wasFamilyRole = guest.organizationRole === 'parent' || guest.organizationRole === 'sibling';
+    const organizationRole: OrganizationRole = role ?? (wasFamilyRole ? 'other' : guest.organizationRole);
+    this.rsvpBusyId = guest.id;
+    try {
+      this.store.updateGuest(await this.guestApi.updateGuest({ id: guest.id, category, organizationRole }));
+    } catch (error) {
+      if (selectEl) selectEl.value = current;
+      this.toast.error(apiError(error, 'Impossible de modifier la catégorie.'));
+    } finally {
+      this.rsvpBusyId = null;
+      this.changeDetector?.markForCheck();
+    }
+  }
+
   /** Adds the household to the other wedding's list; its answers there start as pending. */
   async invite(guest: Guest, wedding: Wedding): Promise<void> {
     if (!this.auth.can('guests', 'edit') || this.rsvpBusyId) return;
@@ -484,8 +535,11 @@ export class GuestsComponent {
 
   private sortValue(guest: Guest, key: GuestSortKey): string {
     const name = `${guest.lastName} ${guest.firstName}`.trim();
-    // Side order of CATS (Famille A, Témoin A, Famille J, …), then by name.
-    if (key === 'category') return `${String(Object.keys(this.cats).indexOf(guest.category)).padStart(2, '0')} ${name}`;
+    // Side order of CATS (Famille A, Témoin A, Famille J, …), parents then siblings first in a family, then by name.
+    if (key === 'category') {
+      const role = familyRole(guest);
+      return `${String(Object.keys(this.cats).indexOf(guest.category)).padStart(2, '0')}${role ? FAMILY_ROLE_RANK[role] : 2} ${name}`;
+    }
     const statusLabel = (wedding: Wedding) => {
       const status = this.statusOf(guest, wedding);
       return status === 'unsent' ? 'Non envoyée' : this.rsvpLabels[status];

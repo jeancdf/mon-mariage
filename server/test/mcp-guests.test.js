@@ -384,3 +384,23 @@ describe('GuestsService additions', () => {
     assert.equal(countOf(f, RoomGuestEntity), 4);
   });
 });
+
+describe('The couple in the guest list', () => {
+  it('creates Jean and Alice once, keeps an existing guest with their name, and protects them', async () => {
+    const f = fixture();
+    f.rows(GuestEntity).push(guest('alice', { firstName: 'alice', lastName: 'Derennes', category: 'famille-elle' }));
+    await f.guests.ensureCouple();
+    await f.guests.ensureCouple();
+    const couple = f.rows(GuestEntity).filter(row => row.category === 'maries');
+    assert.deepEqual(couple.map(row => `${row.firstName} ${row.lastName}`).sort(), ['Jean Cazals de Fabel', 'alice Derennes']);
+    const jean = couple.find(row => row.firstName === 'Jean');
+    assert.equal(jean.rsvp, 'confirmed');
+    assert.equal(jean.invitedCivil, true);
+
+    await assert.rejects(() => f.guests.delete(jean.id), /restent dans la liste/);
+    await assert.rejects(() => f.guests.update(jean.id, { category: 'amis' }), /réservée/);
+    await assert.rejects(() => f.guests.update('g', { category: 'maries' }), /réservée/);
+    await assert.rejects(() => f.call('guests_create', { first_name: 'X', category: 'maries' }), /réservée/);
+    assert.equal((await f.guests.update(jean.id, { dietary: 'Végétarien' })).dietary, 'Végétarien');
+  });
+});

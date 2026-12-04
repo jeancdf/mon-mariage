@@ -31,9 +31,11 @@
       </label>
       <label class="field">
         <span>Catégorie</span>
-        <select [(ngModel)]="form.category">
+        <select [(ngModel)]="form.category" [disabled]="form.category === 'maries'">
           @for (option of categoryOptions; track option.value) {
-            <option [value]="option.value">{{ option.label }}</option>
+            @if (option.value !== 'maries' || form.category === 'maries') {
+              <option [value]="option.value">{{ option.label }}</option>
+            }
           }
         </select>
       </label>

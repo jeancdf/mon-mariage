@@ -627,31 +627,36 @@ input::placeholder {
 
 /* Guest category colors — applied via [data-cat] on .badge, .guest-row-cat, .guest-avatar */
 .badge[data-cat='famille-moi'],
-.guest-row-cat[data-cat='famille-moi'] {
+.guest-row-cat[data-cat='famille-moi'],
+.category-select[data-cat='famille-moi'] {
   background: rgba(37, 99, 235, 0.14);
   border-color: rgba(37, 99, 235, 0.18);
   color: #1d4ed8;
 }
 .badge[data-cat='famille-elle'],
-.guest-row-cat[data-cat='famille-elle'] {
+.guest-row-cat[data-cat='famille-elle'],
+.category-select[data-cat='famille-elle'] {
   background: rgba(236, 72, 153, 0.14);
   border-color: rgba(236, 72, 153, 0.18);
   color: #be185d;
 }
 .badge[data-cat^='amis'],
-.guest-row-cat[data-cat^='amis'] {
+.guest-row-cat[data-cat^='amis'],
+.category-select[data-cat^='amis'] {
   background: rgba(13, 148, 136, 0.14);
   border-color: rgba(13, 148, 136, 0.18);
   color: #0f766e;
 }
 .badge[data-cat^='temoins'],
-.guest-row-cat[data-cat^='temoins'] {
+.guest-row-cat[data-cat^='temoins'],
+.category-select[data-cat^='temoins'] {
   background: rgba(139, 92, 246, 0.16);
   border-color: rgba(139, 92, 246, 0.2);
   color: #6d28d9;
 }
 .badge[data-cat='enfants'],
-.guest-row-cat[data-cat='enfants'] {
+.guest-row-cat[data-cat='enfants'],
+.category-select[data-cat='enfants'] {
   background: rgba(249, 115, 22, 0.14);
   border-color: rgba(249, 115, 22, 0.18);
   color: #c2410c;

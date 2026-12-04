@@ -146,7 +146,19 @@
                 <small>{{ guest.dietary }}</small>
               }
             </td>
-            <td><app-badge [category]="guest.category">{{ cats[guest.category].short }}</app-badge></td>
+            <td>
+              @if (auth.can('guests', 'edit') && guest.category !== 'maries') {
+                <select #categorySelect class="rsvp-select category-select" [attr.data-cat]="guest.category" [ngModel]="categoryValue(guest)"
+                  [disabled]="!!rsvpBusyId" [attr.aria-label]="'Catégorie de ' + guest.firstName"
+                  (ngModelChange)="updateCategory(guest, $event, categorySelect)">
+                  @for (category of categoryChoices; track category.value) {
+                    <option [value]="category.value">{{ category.label }}</option>
+                  }
+                </select>
+              } @else {
+                <app-badge [category]="guest.category">{{ categoryLabel(guest) }}</app-badge>
+              }
+            </td>
             @for (w of shownWeddings(); track w.key) {
               <td class="guest-col-wedding" [attr.data-label]="w.short">
                 @if (invitedTo(guest, w.key)) {
@@ -221,9 +233,11 @@
                 <button class="icon-button" type="button" (click)="editingGuest = guest" aria-label="Modifier">
                   <app-icon name="edit" />
                 </button>
-                <button class="icon-button danger" type="button" (click)="requestDeleteGuest(guest)" aria-label="Supprimer">
-                  <app-icon name="trash" />
-                </button>
+                @if (guest.category !== 'maries') {
+                  <button class="icon-button danger" type="button" (click)="requestDeleteGuest(guest)" aria-label="Supprimer">
+                    <app-icon name="trash" />
+                  </button>
+                }
               </div>
               }
             </td>
@@ -231,7 +245,19 @@
           @if (guest.hasPlusOne) {
             <tr>
               <td><strong>{{ guest.plusOneName || 'Accompagnant de ' + guest.firstName }}</strong></td>
-              <td><app-badge [category]="guest.category">{{ cats[guest.category].short }}</app-badge></td>
+              <td>
+                @if (auth.can('guests', 'edit')) {
+                  <select #plusOneCategorySelect class="rsvp-select category-select" [attr.data-cat]="guest.category" [ngModel]="categoryValue(guest)"
+                    [disabled]="!!rsvpBusyId" [attr.aria-label]="'Catégorie de ' + guest.firstName"
+                    (ngModelChange)="updateCategory(guest, $event, plusOneCategorySelect)">
+                    @for (category of categoryChoices; track category.value) {
+                      <option [value]="category.value">{{ category.label }}</option>
+                    }
+                  </select>
+                } @else {
+                  <app-badge [category]="guest.category">{{ categoryLabel(guest) }}</app-badge>
+                }
+              </td>
               @for (w of shownWeddings(); track w.key) {
                 <td class="guest-col-wedding" [attr.data-label]="w.short">
                   @if (invitedTo(guest, w.key)) {
