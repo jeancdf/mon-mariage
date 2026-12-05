@@ -139,8 +139,8 @@ const buildHouses = (): House[] => [
     { id: 'dr8', name: 'Mezzanine', bedType: 'single', beds: 2, guestIds: ['dg9'] },
   ]},
   { id: 'dh3', name: 'Bergerie', ...lodging(-1, 2, {
-    landlord: 'M. et Mme Delmas', city: 'Escayrac', distance: '5 min en voiture', price: 400, announcedBeds: 4,
-    payments: [{ id: 'dp5', label: 'Paiement complet', amount: 400, paid: true }] }), rooms: [
+    status: 'owned', landlord: 'Parents de Jean', city: 'Escayrac', distance: 'Sur place', price: null, announcedBeds: 4,
+    payments: [], notes: 'Maison de famille : prévoir les draps.' }), rooms: [
     { id: 'dr9', name: 'Grande Chambre', bedType: 'double', beds: 2, guestIds: ['dg8', 'dg8__plus_one', 'dg12'] },
     { id: 'dr10', name: 'Chambre Atelier', bedType: 'double', beds: 1, guestIds: ['dg6'] },
     { id: 'dr11', name: 'Chambre Cour', bedType: 'single', beds: 2, guestIds: ['dg13'] },

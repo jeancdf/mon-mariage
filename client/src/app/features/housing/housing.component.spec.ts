@@ -50,6 +50,19 @@ describe('Housing calendar', () => {
     expect(component.roomForNight('guest', '2027-07-16')).toBe('Maison · Mariage');
   });
 
+  it('sums up owned, rented and considered logements, and only charges rented ones', () => {
+    const owned = { id: 'grange', name: 'La Grange', status: 'owned' as const, price: null, rooms: [] };
+    const rented = { id: 'mas', name: 'Mas', status: 'booked' as const, price: 1900, payments: [{ id: 'p', label: 'Acompte', amount: 1200, paid: true }], rooms: [] };
+    const option = { id: 'gite', name: 'Gîte', status: 'option' as const, price: 1500, rooms: [] };
+    component.calendar.set({ ...calendar, houses: [owned, rented, option] });
+    expect(component.houses().map(house => house.id)).toEqual(['grange', 'mas']);
+    expect(component.optionHouses().map(house => house.id)).toEqual(['gite']);
+    expect(component.lodgingStats()).toEqual({ summary: '1 à nous · 1 loué · 1 à l’étude', rentedPrice: 1900, rentedPaid: 1200 });
+    expect(component.costLabel(owned)).toBe('Gratuit');
+    expect(component.costLabel({ ...owned, price: 60 })).toBe('60\u00a0€ de frais');
+    expect(component.costLabel(rented)).toBe('1 900 €');
+  });
+
   it('does not count arrivals before their stay or on the checkout night as needing beds', () => {
     component.calendar.set({ ...calendar, assignments: [] });
     component.selectNight('2027-07-14');

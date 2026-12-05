@@ -37,14 +37,27 @@
             <button class="icon-button" type="button" aria-label="Nuit suivante" [disabled]="!nextNight() || assigning()" (click)="selectNight(nextNight()!)">›</button>
           </div>
         }
-        <p>{{ totals().occupied }} / {{ totals().totalBeds }} places occupées · {{ allUnassignedGuests().length }} sans lit</p>
       </div>
       @if (auth.can('housing', 'edit')) {
-        <button class="btn secondary" type="button" [attr.aria-pressed]="managing()" (click)="toggleManaging()">
-          {{ managing() ? 'Terminer' : 'Gérer les logements' }}
-        </button>
+        <div class="housing-actions">
+          <button class="btn secondary" type="button" [attr.aria-pressed]="managing()" (click)="toggleManaging()">
+            {{ managing() ? 'Terminer' : 'Gérer les chambres' }}
+          </button>
+          <button class="btn primary" type="button" (click)="showAddHouse = true"><app-icon name="plus" /> Ajouter un logement</button>
+        </div>
       }
     </header>
+
+    @if (calendar()) {
+      <dl class="housing-stats">
+        <div><dt>Places cette nuit</dt><dd>{{ totals().occupied }} / {{ totals().totalBeds }}</dd></div>
+        <div><dt>Sans lit</dt><dd>{{ allUnassignedGuests().length }}</dd></div>
+        <div><dt>Logements</dt><dd>{{ lodgingStats().summary }}</dd></div>
+        @if (lodgingStats().rentedPrice) {
+          <div><dt>Locations payées</dt><dd>{{ fmtMoney(lodgingStats().rentedPaid) }} / {{ fmtMoney(lodgingStats().rentedPrice) }}</dd></div>
+        }
+      </dl>
+    }
 
     @if (calendarError()) { <p class="form-error" role="alert">{{ calendarError() }} <button class="btn secondary small" type="button" (click)="reloadCalendar()">Réessayer</button></p> }
     @if (calendarLoading() && !calendar()) { <p class="muted">Chargement…</p> }
@@ -96,26 +109,45 @@
       </section>
     }
 
-    @if (managing() && showAddHouse) {
+    @if (showAddHouse && auth.can('housing', 'edit')) {
       <div class="inline-panel">
-        <input appAutofocus [(ngModel)]="houseName" placeholder="Nom de la maison…" [disabled]="addingHouse()" (keydown.enter)="addHouse()" />
+        <input appAutofocus [(ngModel)]="houseName" aria-label="Nom du logement" placeholder="Nom du logement (ex. La Grange)…" [disabled]="addingHouse()" (keydown.enter)="addHouse()" />
         <button class="btn primary" type="button" [disabled]="addingHouse()" (click)="addHouse()">{{ addingHouse() ? 'Ajout…' : 'Ajouter' }}</button>
         <button class="btn secondary" type="button" [disabled]="addingHouse()" (click)="showAddHouse = false">Annuler</button>
       </div>
-    } @else if (managing()) {
-      <button class="btn ghost add-house" type="button" (click)="showAddHouse = true"><app-icon name="plus" /> Ajouter une maison</button>
     }
 
     <div class="stack houses">
       @for (house of houses(); track house.id) {
         <section class="house" [attr.aria-labelledby]="'house-' + house.id">
           <header class="house-header">
-            <h2 [id]="'house-' + house.id">{{ house.name }}</h2>
-            <span class="muted">{{ houseOccupied(house) }} / {{ houseCapacity(house) }} places</span>
-            @if (managing()) {
-              <button class="btn ghost small danger" type="button" (click)="requestDeleteHouse(house)">Supprimer la maison</button>
-            }
+            <div class="house-title">
+              <div class="house-name">
+                <h2 [id]="'house-' + house.id">{{ house.name }}</h2>
+                <span class="house-kind" [attr.data-kind]="house.status">{{ statusLabels[house.status ?? 'booked'] }}</span>
+              </div>
+              @if (houseMeta(house)) { <span class="muted">{{ houseMeta(house) }}</span> }
+            </div>
+            <dl class="house-figures">
+              <div><dt>Cette nuit</dt><dd>{{ houseOccupied(house) }} / {{ houseCapacity(house) }}</dd></div>
+              <div><dt>Coût</dt><dd>{{ costLabel(house) }}</dd></div>
+              @if (house.price && house.status !== 'owned') {
+                <div><dt>Reste à payer</dt><dd>{{ fmtMoney(remainingAmount(house)) }}</dd></div>
+              }
+            </dl>
+            <div class="house-buttons">
+              <button class="btn secondary small" type="button" [attr.aria-expanded]="openSheetId() === house.id" (click)="toggleSheet(house.id)">
+                {{ openSheetId() === house.id ? 'Fermer la fiche' : 'Voir la fiche' }}
+              </button>
+              @if (managing()) {
+                <button class="btn ghost small danger" type="button" (click)="requestDeleteHouse(house)">Supprimer</button>
+              }
+            </div>
           </header>
+
+          @if (openSheetId() === house.id) {
+            <app-lodging-sheet [house]="house" (saved)="onSheetSaved($event)" />
+          }
 
           <div class="card-grid">
             @for (room of house.rooms; track room.id) {
@@ -222,10 +254,41 @@
         </section>
       } @empty {
         @if (calendar()) {
-          <p class="muted">Aucun logement pour l’instant.@if (auth.can('housing', 'edit')) { Utilisez « Gérer les logements » pour en ajouter un. }</p>
+          <p class="muted">Aucun logement loué ou à nous pour l’instant.@if (auth.can('housing', 'edit')) { Utilisez « Ajouter un logement ». }</p>
         }
       }
     </div>
+
+    @if (optionHouses().length) {
+      <section class="housing-options" aria-labelledby="housing-options-title">
+        <h2 id="housing-options-title">À l’étude</h2>
+        <p class="muted">Pas encore dans la répartition par nuit. Passez-les en « Loué » ou « À nous » pour y mettre des gens.</p>
+        @for (house of optionHouses(); track house.id) {
+          <article class="housing-option">
+            <header class="house-header">
+              <div class="house-title">
+                <strong>{{ house.name }}</strong>
+                @if (houseMeta(house)) { <span class="muted">{{ houseMeta(house) }}</span> }
+              </div>
+              <dl class="house-figures">
+                <div><dt>Prix</dt><dd>{{ costLabel(house) }}</dd></div>
+              </dl>
+              <div class="house-buttons">
+                <button class="btn secondary small" type="button" [attr.aria-expanded]="openSheetId() === house.id" (click)="toggleSheet(house.id)">
+                  {{ openSheetId() === house.id ? 'Fermer la fiche' : 'Voir la fiche' }}
+                </button>
+                @if (auth.can('housing', 'edit')) {
+                  <button class="btn primary small" type="button" (click)="setStatus(house, 'booked')">Passer en loué</button>
+                }
+              </div>
+            </header>
+            @if (openSheetId() === house.id) {
+              <app-lodging-sheet [house]="house" (saved)="onSheetSaved($event)" />
+            }
+          </article>
+        }
+      </section>
+    }
   </div>
 
   @if (housePendingDeletion; as house) {

@@ -154,7 +154,7 @@ export class HousingService implements OnApplicationBootstrap {
     text('landlord', 200); text('city', 200); text('distance', 200); text('notes', 4000); text('mapsUrl', 2000);
     if (out.mapsUrl && !/^https?:\/\//i.test(out.mapsUrl)) throw new BadRequestException('Le lien doit commencer par http:// ou https://.');
     if (input.status !== undefined) {
-      if (input.status !== 'booked' && input.status !== 'option') throw new BadRequestException('Statut du logement invalide.');
+      if (input.status !== 'booked' && input.status !== 'owned' && input.status !== 'option') throw new BadRequestException('Statut du logement invalide.');
       out.status = input.status;
     }
     for (const key of ['arrivalDate', 'departureDate'] as const) {
@@ -259,7 +259,7 @@ export class HousingService implements OnApplicationBootstrap {
     const room = await manager.getRepository(RoomEntity).findOne({ where: { id: roomId } });
     if (!room) throw new NotFoundException('Chambre introuvable.');
     const house = await manager.getRepository(HouseEntity).findOne({ where: { id: room.houseId } });
-    if (house?.status === 'option') throw new ConflictException('Ce logement n’est pas encore réservé : passez-le en « Réservé » pour y placer des invités.');
+    if (house?.status === 'option') throw new ConflictException('Ce logement n’est pas encore réservé : passez-le en « Loué » ou « À nous » pour y placer des invités.');
     if (house?.arrivalDate && house.departureDate && nights.some(night => night < house.arrivalDate! || night >= house.departureDate!)) {
       throw new ConflictException(`Ce logement n’est réservé que du ${house.arrivalDate} au ${house.departureDate} (jour du départ exclu).`);
     }

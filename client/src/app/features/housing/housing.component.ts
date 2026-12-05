@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { CdkDrag, CdkDragDrop, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { FormsModule } from '@angular/forms';
-import { BedType, House, Room } from '../../data/types';
+import { BedType, House, HouseStatus, Room } from '../../data/types';
 import { WeddingStore } from '../../data/store';
 import { IconComponent } from '../../shared/icon.component';
 import { GuestSidebarComponent } from '../../shared/guest-sidebar.component';
@@ -12,6 +12,8 @@ import { GuestPerson, plusOneGuestId } from '../../shared/wedding-utils';
 import { AutofocusDirective } from '../../shared/autofocus.directive';
 import { AuthService } from '../../auth/auth.service';
 import { apiError } from '../../shared/api-error';
+import { HOUSE_STATUS_LABELS, fmtMoney, fmtStay, houseNights, paidAmount, remainingAmount } from '../lodgings/lodging-utils';
+import { LodgingSheetComponent } from './lodging-sheet.component';
 
 interface RoomFormState {
   name: string;
@@ -28,7 +30,7 @@ interface PairSuggestion {
 @Component({
   selector: 'app-housing',
   standalone: true,
-  imports: [FormsModule, CdkDrag, CdkDropList, CdkDropListGroup, IconComponent, GuestSidebarComponent, ConfirmDialogComponent, AutofocusDirective],
+  imports: [FormsModule, CdkDrag, CdkDropList, CdkDropListGroup, IconComponent, GuestSidebarComponent, ConfirmDialogComponent, AutofocusDirective, LodgingSheetComponent],
   templateUrl: './housing.component.html',
   host: { class: 'split-pane-host' },
 })
@@ -53,6 +55,11 @@ export class HousingComponent {
   readonly housingFilter = signal<'requested' | 'all' | 'pending'>('all');
   /** Add, edit and delete controls stay hidden until the organiser asks for them. */
   readonly managing = signal(false);
+  /** The logement whose sheet is open under its header. */
+  readonly openSheetId = signal<string | null>(null);
+  readonly statusLabels = HOUSE_STATUS_LABELS;
+  readonly fmtMoney = fmtMoney;
+  readonly remainingAmount = remainingAmount;
   selectedPersonId = '';
   selectedRoomId = '';
   savingRoomId: string | null = null;
@@ -71,6 +78,20 @@ export class HousingComponent {
     return calendar.houses.filter(house => house.status !== 'option').map(house => ({ ...house, rooms: house.rooms.map(room => ({
       ...room, guestIds: assignments.filter(item => item.roomId === room.id).map(item => item.guestId),
     })) }));
+  });
+
+  /** Logements still being considered: listed apart, outside the night plan. */
+  readonly optionHouses = computed(() => (this.calendar()?.houses ?? []).filter(house => house.status === 'option'));
+  readonly lodgingStats = computed(() => {
+    const houses = this.calendar()?.houses ?? [];
+    const count = (status: HouseStatus) => houses.filter(house => house.status === status).length;
+    const rented = houses.filter(house => house.status === 'booked' && house.price);
+    return {
+      summary: [[count('owned'), 'à nous', 'à nous'], [count('booked'), 'loué', 'loués'], [count('option'), 'à l’étude', 'à l’étude']]
+        .filter(([n]) => n).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`).join(' · ') || 'Aucun',
+      rentedPrice: rented.reduce((sum, house) => sum + (house.price ?? 0), 0),
+      rentedPaid: rented.reduce((sum, house) => sum + paidAmount(house), 0),
+    };
   });
 
   readonly guests = computed(() => this.calendar()?.people ?? []);
@@ -167,6 +188,34 @@ export class HousingComponent {
   closePerson(): void {
     this.selectedPersonId = '';
     this.selectedRoomId = '';
+  }
+
+  toggleSheet(houseId: string): void {
+    this.openSheetId.update(id => id === houseId ? null : houseId);
+  }
+
+  /** "Saint-Rémy · 5 min en voiture · ven. 9 juil. → lun. 12 juil. · 3 nuits" */
+  houseMeta(house: House): string {
+    return [house.city, house.distance, houseNights(house).length ? fmtStay(house) : ''].filter(Boolean).join(' · ');
+  }
+
+  costLabel(house: House): string {
+    if (house.status === 'owned') return house.price ? `${fmtMoney(house.price)} de frais` : 'Gratuit';
+    return house.price ? fmtMoney(house.price) : '—';
+  }
+
+  async onSheetSaved(houses: House[]): Promise<void> {
+    await this.refreshHousing(houses);
+  }
+
+  async setStatus(house: House, status: HouseStatus): Promise<void> {
+    if (!this.auth.can('housing', 'edit')) return;
+    try {
+      await this.refreshHousing(await this.housingApi.updateHouse(house.id, { status }));
+      this.toast.success(`${house.name} : ${HOUSE_STATUS_LABELS[status].toLowerCase()}.`);
+    } catch (error) {
+      this.toast.error(apiError(error, 'Impossible de changer le type du logement.'));
+    }
   }
 
   toggleManaging(): void {
@@ -333,10 +382,12 @@ export class HousingComponent {
     if (!name) return;
     this.addingHouse.set(true);
     try {
+      const before = new Set(this.calendar()?.houses.map(house => house.id));
       const houses = await this.housingApi.createHouse(name);
       await this.refreshHousing(houses);
       this.houseName = '';
       this.showAddHouse = false;
+      this.openSheetId.set(houses.find(house => !before.has(house.id))?.id ?? null);
     } catch {
       this.toast.error("Impossible d'ajouter le logement.");
     } finally {

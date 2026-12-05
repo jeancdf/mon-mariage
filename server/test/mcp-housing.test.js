@@ -145,6 +145,10 @@ describe('mcp housing logement details', () => {
     assert.equal(out.result.house.status, 'booked');
     assert.equal(out.result.house.name, 'Gîte de Gamel');
     assert.match(out.result.effects[0], /répartition/);
+    out = await f.call('housing_update_house', { house_id: house.id, status: 'owned' });
+    assert.equal(out.result.house.status, 'owned');
+    assert.match(out.result.effects[0], /à nous/);
+    await f.call('housing_update_house', { house_id: house.id, status: 'booked' });
 
     out = await f.call('housing_set_payment', { house_id: house.id, label: 'Acompte', amount: 197.5 });
     const acompte = out.result.payment;

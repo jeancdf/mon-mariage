@@ -185,6 +185,10 @@ describe('night-by-night accommodation', () => {
     await assert.rejects(f.housing.assignGuest('other', 'prep', '2027-07-12', '2027-07-13'), /réservé que du 2027-07-10 au 2027-07-12/);
     await f.housing.updateHouse('house', { status: 'option' });
     await assert.rejects(f.housing.assignGuest('other', 'prep', '2027-07-10', '2027-07-11'), /pas encore réservé/);
+    await f.housing.updateHouse('house', { status: 'owned' });
+    // An owned house takes guests again: only the room being full stops this one.
+    await assert.rejects(f.housing.assignGuest('other', 'prep', '2027-07-10', '2027-07-11'), /complète/);
+    await assert.rejects(f.housing.updateHouse('house', { status: 'sold' }), /Statut du logement invalide/);
     await assert.rejects(f.housing.updateHouse('house', { departureDate: '2027-07-09' }), /départ doit être après/);
     await assert.rejects(f.housing.updateHouse('house', { mapsUrl: 'javascript:alert(1)' }), /http/);
     await assert.rejects(f.housing.updateHouse('house', { payments: [{ label: '', amount: 1, paid: false }] }), /Paiement invalide/);

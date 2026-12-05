@@ -321,7 +321,7 @@ export class DemoBackendService {
         if (stay && nights.some(night => night < stay.arrivalDate || night >= stay.departureDate)) throw new DemoHttpError(409, 'Ces nuits sont en dehors du séjour.');
         const destination = this.find(this.data.houses.flatMap(house => house.rooms), roomId, 'Chambre introuvable.');
         const lodging = this.data.houses.find(house => house.rooms.some(room => room.id === roomId));
-        if (lodging?.status === 'option') throw new DemoHttpError(409, 'Ce logement n’est pas encore réservé : passez-le en « Réservé » pour y placer des invités.');
+        if (lodging?.status === 'option') throw new DemoHttpError(409, 'Ce logement n’est pas encore réservé : passez-le en « Loué » ou « À nous » pour y placer des invités.');
         if (lodging?.arrivalDate && lodging.departureDate && nights.some(night => night < lodging.arrivalDate! || night >= lodging.departureDate!)) {
           throw new DemoHttpError(409, `Ce logement n’est réservé que du ${lodging.arrivalDate} au ${lodging.departureDate} (jour du départ exclu).`);
         }

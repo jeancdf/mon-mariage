@@ -10,7 +10,7 @@ export class HouseEntity {
   @Column({ type: 'text' })
   name!: string;
 
-  /** booked: rooms can receive guests; option: still being considered, out of the night plan. */
+  /** booked (rented) and owned: rooms can receive guests; option: still being considered, out of the night plan. */
   @Column({ type: 'text', default: 'booked' })
   status!: HouseStatus;
 

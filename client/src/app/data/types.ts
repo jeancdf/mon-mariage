@@ -54,7 +54,8 @@ export interface Room {
   guestIds: string[];
 }
 
-export type HouseStatus = 'booked' | 'option';
+/** booked: rented; owned: ours, nothing to pay; option: still being considered. */
+export type HouseStatus = 'booked' | 'owned' | 'option';
 
 export interface HousePayment {
   id: string;

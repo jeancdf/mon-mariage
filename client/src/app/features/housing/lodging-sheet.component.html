@@ -1,0 +1,118 @@
+<form class="lodging-sheet" [attr.aria-label]="'Fiche de ' + house().name" (ngSubmit)="save()">
+  <fieldset [disabled]="!canEdit || saving()">
+    <label class="field lodging-sheet-name">
+      <span>Nom du logement</span>
+      <input name="name" maxlength="200" [(ngModel)]="draft.name" />
+    </label>
+
+    <div class="lodging-sheet-grid">
+      <section class="lodging-sheet-section">
+        <h3>Type et dates</h3>
+        <div class="chip-row" role="radiogroup" aria-label="Type de logement">
+          @for (option of statusOptions; track option.value) {
+            <button class="chip" type="button" role="radio" [attr.aria-checked]="draft.status === option.value" [class.active]="draft.status === option.value" (click)="draft.status = option.value">{{ option.label }}</button>
+          }
+        </div>
+        <div class="form-grid">
+          <label class="field">
+            <span>Arrivée</span>
+            <input type="date" name="arrivalDate" [(ngModel)]="draft.arrivalDate" />
+          </label>
+          <label class="field">
+            <span>Départ</span>
+            <input type="date" name="departureDate" [(ngModel)]="draft.departureDate" />
+          </label>
+        </div>
+        @if (draftNights().length) {
+          <div class="lodgings-strip" aria-label="Nuits réservées">
+            @for (night of draftNights(); track night) { <span>{{ fmtDay(night) }}</span> }
+          </div>
+          <p class="muted">{{ draftNights().length }} nuit{{ draftNights().length > 1 ? 's' : '' }}, le jour du départ n’est pas compté.</p>
+        } @else if (draft.arrivalDate && draft.departureDate) {
+          <p class="field-error">Le départ doit être après l’arrivée.</p>
+        }
+        @if (draft.status === 'option') {
+          <p class="muted">À l’étude : le logement n’apparaît pas encore dans la répartition par nuit.</p>
+        }
+      </section>
+
+      <section class="lodging-sheet-section">
+        @if (draft.status === 'owned') {
+          <h3>Coût</h3>
+          <p class="muted">Logement à nous : rien à payer pour y dormir.</p>
+          <label class="field">
+            <span>Frais éventuels (€)</span>
+            <input type="number" min="0" step="0.01" name="price" placeholder="Ménage, linge…" [(ngModel)]="draft.price" />
+          </label>
+        } @else {
+          <h3>Prix et paiements</h3>
+          <div class="form-grid">
+            <label class="field">
+              <span>Prix total (€)</span>
+              <input type="number" min="0" step="0.01" name="price" [(ngModel)]="draft.price" />
+            </label>
+            <div class="field">
+              <span>€/pers/nuit</span>
+              <strong class="lodgings-computed">{{ draftPerPersonNight() !== null ? fmtMoney(draftPerPersonNight()!) : '—' }}</strong>
+            </div>
+          </div>
+        }
+        @if (showPayments()) {
+          <div class="lodgings-payments">
+            @for (payment of draft.payments; track $index; let i = $index) {
+              <div class="lodgings-payment-edit">
+                <input [name]="'label' + i" aria-label="Libellé du paiement" maxlength="100" [(ngModel)]="payment.label" />
+                <input type="number" min="0" step="0.01" [name]="'amount' + i" aria-label="Montant (€)" [(ngModel)]="payment.amount" />
+                <label class="lodgings-paid"><input type="checkbox" [name]="'paid' + i" [(ngModel)]="payment.paid" /> Payé</label>
+                <button type="button" class="icon-button" aria-label="Retirer ce paiement" (click)="removePayment(i)"><app-icon name="trash" /></button>
+              </div>
+            }
+            <button type="button" class="link-button" (click)="addPayment()"><app-icon name="plus" /> Ajouter un paiement</button>
+          </div>
+          @if (draft.price) {
+            <p class="muted">{{ fmtMoney(draftPaid()) }} payés, reste {{ fmtMoney((draft.price || 0) - draftPaid() > 0 ? (draft.price || 0) - draftPaid() : 0) }}.</p>
+          }
+        }
+      </section>
+
+      <section class="lodging-sheet-section">
+        <h3>Infos pratiques</h3>
+        <div class="form-grid">
+          <label class="field">
+            <span>{{ draft.status === 'owned' ? 'Contact (clés)' : 'Loueur' }}</span>
+            <input name="landlord" maxlength="200" [(ngModel)]="draft.landlord" />
+          </label>
+          <label class="field">
+            <span>Ville</span>
+            <input name="city" maxlength="200" [(ngModel)]="draft.city" />
+          </label>
+          <label class="field">
+            <span>Distance</span>
+            <input name="distance" maxlength="200" placeholder="ex. 5 min en voiture" [(ngModel)]="draft.distance" />
+          </label>
+          <label class="field">
+            <span>Couchages annoncés</span>
+            <input type="number" min="0" max="200" step="1" name="announcedBeds" [(ngModel)]="draft.announcedBeds" />
+            @if (house().rooms.length) { <small class="muted">{{ draftBeds() }} d’après les chambres saisies</small> }
+          </label>
+          <label class="field lodgings-wide">
+            <span>Lien Google Maps</span>
+            <input type="url" name="mapsUrl" maxlength="2000" placeholder="https://" [(ngModel)]="draft.mapsUrl" />
+            @if (house().mapsUrl) { <a class="link-button" [href]="house().mapsUrl" target="_blank" rel="noopener noreferrer">Ouvrir le plan</a> }
+          </label>
+          <label class="field lodgings-wide">
+            <span>Notes</span>
+            <textarea name="notes" rows="3" maxlength="4000" [(ngModel)]="draft.notes"></textarea>
+          </label>
+        </div>
+      </section>
+    </div>
+  </fieldset>
+
+  @if (canEdit) {
+    <footer class="lodging-sheet-foot">
+      @if (dirty()) { <button class="btn secondary small" type="button" (click)="cancel()">Annuler</button> }
+      <button class="btn primary small" type="submit" [disabled]="!dirty() || saving()">{{ saving() ? 'Enregistrement…' : 'Enregistrer' }}</button>
+    </footer>
+  }
+</form>

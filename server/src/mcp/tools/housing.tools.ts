@@ -15,7 +15,7 @@ const bedType = z.enum(['single', 'double']);
 
 /** Booking, price and practical info of a logement, as MCP arguments (snake_case). */
 const detailsShape = {
-  status: z.enum(['booked', 'option']).optional().describe("booked = réservé (on peut y placer des invités) ; option = à l'étude (hors répartition par nuit)"),
+  status: z.enum(['booked', 'owned', 'option']).optional().describe("booked = loué (on peut y placer des invités) ; owned = à nous, rien à payer (on peut y placer des invités) ; option = à l'étude (hors répartition par nuit)"),
   landlord: zText(200).optional().describe('Loueur ou propriétaire'),
   city: zText(200).optional(),
   distance: zText(200).optional().describe('Texte libre, ex. « 5 min en voiture »'),
@@ -150,7 +150,7 @@ export const housingTools = ({ housing }: McpToolDeps): McpToolDefinition[] => {
     {
       name: 'housing_list_houses',
       title: 'Maisons et chambres',
-      description: 'Liste les maisons (logements) avec leur fiche : statut (booked = réservé, option = à l’étude), loueur, ville, distance, lien Maps, dates de réservation [arrival_date, departure_date[, prix, paiements (payé / reste), couchages annoncés et notes ; leurs chambres (type de lit, nombre de lits) et leur capacité (un lit double compte pour 2 personnes). Fournit les identifiants pour housing_update_house, housing_set_payment, housing_create_room, housing_assign_guest, etc.',
+      description: 'Liste les maisons (logements) avec leur fiche : statut (booked = loué, owned = à nous, option = à l’étude), loueur, ville, distance, lien Maps, dates de réservation [arrival_date, departure_date[, prix, paiements (payé / reste), couchages annoncés et notes ; leurs chambres (type de lit, nombre de lits) et leur capacité (un lit double compte pour 2 personnes). Fournit les identifiants pour housing_update_house, housing_set_payment, housing_create_room, housing_assign_guest, etc.',
       toolset: 'housing', mode: 'R', access: [{ section: 'housing', level: 'view' }], idempotent: true,
       input: z.object({}).strict(),
       handler: async () => ({ houses: (await housesSnapshot()).map(compactHouse) }),
@@ -190,7 +190,7 @@ export const housingTools = ({ housing }: McpToolDeps): McpToolDefinition[] => {
         const effects: string[] = [];
         if (before.status !== after.status) effects.push(after.status === 'option'
           ? 'Logement passé à l’étude : il sort de la répartition par nuit et ne peut plus recevoir d’invités.'
-          : 'Logement réservé : il apparaît dans la répartition par nuit.');
+          : before.status === 'option' ? 'Logement réservé : il apparaît dans la répartition par nuit.' : after.status === 'owned' ? 'Logement passé « à nous » : rien à payer.' : 'Logement passé en location.');
         return { house: compactHouse(after), effects };
       },
     },
