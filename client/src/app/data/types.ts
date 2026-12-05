@@ -67,6 +67,8 @@ export interface HousePayment {
 /** Booking, price and practical info of a rented logement (all optional: older houses have none). */
 export interface HouseDetails {
   status?: HouseStatus;
+  /** Place shared by several logements, shown as a group on Hébergement. */
+  site?: string;
   landlord?: string;
   city?: string;
   distance?: string;

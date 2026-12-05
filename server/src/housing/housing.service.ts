@@ -146,12 +146,12 @@ export class HousingService implements OnApplicationBootstrap {
   /** Validates the details present in the input; absent ones keep their previous value. */
   private details(input: Partial<HouseDetails>, previous?: HouseEntity): Partial<HouseDetails> {
     const out: Partial<HouseDetails> = {};
-    const text = (key: 'landlord' | 'city' | 'distance' | 'mapsUrl' | 'notes', max: number) => {
+    const text = (key: 'site' | 'landlord' | 'city' | 'distance' | 'mapsUrl' | 'notes', max: number) => {
       if (input[key] === undefined) return;
       if (typeof input[key] !== 'string' || input[key].length > max) throw new BadRequestException('Détail du logement invalide.');
       out[key] = input[key].trim();
     };
-    text('landlord', 200); text('city', 200); text('distance', 200); text('notes', 4000); text('mapsUrl', 2000);
+    text('site', 100); text('landlord', 200); text('city', 200); text('distance', 200); text('notes', 4000); text('mapsUrl', 2000);
     if (out.mapsUrl && !/^https?:\/\//i.test(out.mapsUrl)) throw new BadRequestException('Le lien doit commencer par http:// ou https://.');
     if (input.status !== undefined) {
       if (input.status !== 'booked' && input.status !== 'owned' && input.status !== 'option') throw new BadRequestException('Statut du logement invalide.');
@@ -309,6 +309,7 @@ export class HousingService implements OnApplicationBootstrap {
       id: house.id,
       name: house.name,
       status: house.status ?? 'booked',
+      site: house.site ?? '',
       landlord: house.landlord ?? '',
       city: house.city ?? '',
       distance: house.distance ?? '',

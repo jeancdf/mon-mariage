@@ -27,6 +27,14 @@ interface PairSuggestion {
   roomId: string;
 }
 
+/** Our own houses, always shown first on Hébergement in this order. */
+const OWNED_ORDER = ['grande maison', 'poterne', 'grange', 'chenes'];
+const ownedRank = (name: string): number => {
+  const plain = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const rank = OWNED_ORDER.findIndex(word => plain.includes(word));
+  return rank < 0 ? OWNED_ORDER.length : rank;
+};
+
 @Component({
   selector: 'app-housing',
   standalone: true,
@@ -78,6 +86,23 @@ export class HousingComponent {
     return calendar.houses.filter(house => house.status !== 'option').map(house => ({ ...house, rooms: house.rooms.map(room => ({
       ...room, guestIds: assignments.filter(item => item.roomId === room.id).map(item => item.guestId),
     })) }));
+  });
+
+  /** Logements grouped by site: our own houses first in a fixed order, then each site, then logements without one. */
+  readonly houseGroups = computed(() => {
+    const houses = this.houses();
+    const owned = houses.filter(house => house.status === 'owned')
+      .sort((a, b) => ownedRank(a.name) - ownedRank(b.name));
+    const groups: { title: string; houses: typeof houses }[] = [];
+    if (owned.length) groups.push({ title: owned.find(house => house.site?.trim())?.site?.trim() || 'Nos maisons', houses: owned });
+    const bySite = new Map<string, typeof houses>();
+    for (const house of houses.filter(house => house.status !== 'owned')) {
+      const site = house.site?.trim() ?? '';
+      bySite.set(site, [...(bySite.get(site) ?? []), house]);
+    }
+    for (const [site, siteHouses] of bySite) if (site) groups.push({ title: site, houses: siteHouses });
+    if (bySite.has('')) groups.push({ title: groups.length ? 'Autres logements' : '', houses: bySite.get('')! });
+    return groups;
   });
 
   /** Logements still being considered: listed apart, outside the night plan. */

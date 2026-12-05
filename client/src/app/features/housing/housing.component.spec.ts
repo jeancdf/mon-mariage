@@ -63,6 +63,26 @@ describe('Housing calendar', () => {
     expect(component.costLabel(rented)).toBe('1 900 €');
   });
 
+  it('groups logements by site with our own houses first in a fixed order', () => {
+    const house = (id: string, name: string, status: 'owned' | 'booked', site = '') => ({ id, name, status, site, rooms: [] });
+    component.calendar.set({ ...calendar, houses: [
+      house('gamel-gite', 'Gîte de Gamel', 'booked', 'Gamel'),
+      house('chenes', 'Maison des Chênes', 'owned'),
+      house('couvent', 'Couvent – Gîte', 'booked', 'Couvent'),
+      house('grange', 'La Grange', 'owned'),
+      house('loose', 'Camping', 'booked'),
+      house('gamel-cabane', 'Cabane de Gamel', 'booked', 'Gamel'),
+      house('grande', 'Grande Maison', 'owned'),
+      house('poterne', 'La Poterne', 'owned'),
+    ] });
+    expect(component.houseGroups().map(group => [group.title, group.houses.map(item => item.id)])).toEqual([
+      ['Nos maisons', ['grande', 'poterne', 'grange', 'chenes']],
+      ['Gamel', ['gamel-gite', 'gamel-cabane']],
+      ['Couvent', ['couvent']],
+      ['Autres logements', ['loose']],
+    ]);
+  });
+
   it('does not count arrivals before their stay or on the checkout night as needing beds', () => {
     component.calendar.set({ ...calendar, assignments: [] });
     component.selectNight('2027-07-14');

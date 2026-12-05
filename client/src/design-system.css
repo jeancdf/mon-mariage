@@ -886,7 +886,8 @@ th,
 }
 
 .stay-panel h2,
-.house-header h2 {
+.house-header h2,
+.house-header h3 {
   margin: 0;
   color: var(--text);
   font-size: 16px;
@@ -967,6 +968,15 @@ th,
 
 .houses {
   gap: 32px;
+}
+
+.house-site-title {
+  margin: 8px 0 -16px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .house-header {

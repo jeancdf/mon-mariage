@@ -115,13 +115,13 @@ const buildGuests = (): Guest[] => [
 ];
 
 const lodging = (arrival: number, departure: number, details: Partial<House>): Partial<House> => ({
-  status: 'booked', landlord: '', city: '', distance: '', mapsUrl: '', notes: '', announcedBeds: null,
+  status: 'booked', site: '', landlord: '', city: '', distance: '', mapsUrl: '', notes: '', announcedBeds: null,
   arrivalDate: shiftDays(WEDDING_DATE, arrival), departureDate: shiftDays(WEDDING_DATE, departure), price: null, payments: [], ...details,
 });
 
 const buildHouses = (): House[] => [
   { id: 'dh1', name: 'Mas des Oliviers', ...lodging(-3, 2, {
-    landlord: 'Domaine des Oliviers', city: 'Lauzerte', distance: 'Sur le domaine', price: 1400, announcedBeds: 8,
+    site: 'Le Domaine', landlord: 'Domaine des Oliviers', city: 'Lauzerte', distance: 'Sur le domaine', price: 1400, announcedBeds: 8,
     payments: [{ id: 'dp1', label: 'Acompte', amount: 420, paid: true }, { id: 'dp2', label: 'Solde', amount: 980, paid: false }],
     notes: 'Ménage 60 € en fin de séjour. Draps fournis.' }), rooms: [
     { id: 'dr1', name: 'Suite des Mariés', bedType: 'double', beds: 1, guestIds: ['dg1', 'dg2'] },
@@ -146,7 +146,7 @@ const buildHouses = (): House[] => [
     { id: 'dr11', name: 'Chambre Cour', bedType: 'single', beds: 2, guestIds: ['dg13'] },
   ]},
   { id: 'dh4', name: 'Camping du Domaine', ...lodging(-1, 1, {
-    landlord: 'Camping du Domaine', city: 'Lauzerte', distance: '10 min à pied', price: 320, announcedBeds: 4 }), rooms: [
+    site: 'Le Domaine', landlord: 'Camping du Domaine', city: 'Lauzerte', distance: '10 min à pied', price: 320, announcedBeds: 4 }), rooms: [
     { id: 'dr12', name: 'Tente Lodge 1', bedType: 'double', beds: 2, guestIds: ['dg11', 'dg11__plus_one'] },
     { id: 'dr13', name: 'Tente Lodge 2', bedType: 'double', beds: 2, guestIds: [] },
   ]},

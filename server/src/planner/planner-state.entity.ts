@@ -62,6 +62,7 @@ export interface HousePayment {
 /** What the organisers note about a rented logement: booking, price, payments, practical info. */
 export interface HouseDetails {
   status: HouseStatus;
+  site: string;
   landlord: string;
   city: string;
   distance: string;

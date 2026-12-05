@@ -79,6 +79,10 @@
         <h3>Infos pratiques</h3>
         <div class="form-grid">
           <label class="field">
+            <span>Site</span>
+            <input name="site" maxlength="100" placeholder="ex. Gamel" [(ngModel)]="draft.site" />
+          </label>
+          <label class="field">
             <span>{{ draft.status === 'owned' ? 'Contact (clés)' : 'Loueur' }}</span>
             <input name="landlord" maxlength="200" [(ngModel)]="draft.landlord" />
           </label>

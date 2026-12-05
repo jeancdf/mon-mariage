@@ -14,6 +14,10 @@ export class HouseEntity {
   @Column({ type: 'text', default: 'booked' })
   status!: HouseStatus;
 
+  /** Place the logement belongs to (several logements can share one site), shown as a group on Hébergement. */
+  @Column({ type: 'text', default: '' })
+  site!: string;
+
   /** Who rents it (one landlord can rent several logements). */
   @Column({ type: 'text', default: '' })
   landlord!: string;

@@ -118,12 +118,14 @@
     }
 
     <div class="stack houses">
-      @for (house of houses(); track house.id) {
+      @for (group of houseGroups(); track group.title) {
+      @if (group.title) { <h2 class="house-site-title">{{ group.title }}</h2> }
+      @for (house of group.houses; track house.id) {
         <section class="house" [attr.aria-labelledby]="'house-' + house.id">
           <header class="house-header">
             <div class="house-title">
               <div class="house-name">
-                <h2 [id]="'house-' + house.id">{{ house.name }}</h2>
+                <h3 [id]="'house-' + house.id">{{ house.name }}</h3>
                 <span class="house-kind" [attr.data-kind]="house.status">{{ statusLabels[house.status ?? 'booked'] }}</span>
               </div>
               @if (houseMeta(house)) { <span class="muted">{{ houseMeta(house) }}</span> }
@@ -252,6 +254,7 @@
             }
           }
         </section>
+      }
       } @empty {
         @if (calendar()) {
           <p class="muted">Aucun logement loué ou à nous pour l’instant.@if (auth.can('housing', 'edit')) { Utilisez « Ajouter un logement ». }</p>

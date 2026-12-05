@@ -11,6 +11,7 @@ import { HOUSE_STATUS_LABELS, fmtDay, fmtMoney, houseBeds, pricePerPersonNight, 
 interface Draft {
   name: string;
   status: HouseStatus;
+  site: string;
   landlord: string;
   city: string;
   distance: string;
@@ -26,6 +27,7 @@ interface Draft {
 const toDraft = (house: House): Draft => ({
   name: house.name,
   status: house.status ?? 'booked',
+  site: house.site ?? '',
   landlord: house.landlord ?? '',
   city: house.city ?? '',
   distance: house.distance ?? '',
@@ -119,6 +121,7 @@ export class LodgingSheetComponent implements OnInit {
     return {
       name: draft.name.trim(),
       status: draft.status,
+      site: draft.site.trim(),
       landlord: draft.landlord,
       city: draft.city,
       distance: draft.distance,
