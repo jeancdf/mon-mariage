@@ -170,11 +170,11 @@
                   </span>
                 </span>
               </div>
-              <span role="cell" class="num"><b>{{ fmtCurrency(group.engaged) }}</b></span>
+              <span role="cell" class="num col-engaged"><b>{{ fmtCurrency(group.engaged) }}</b></span>
               <span role="cell" class="num budget-muted col-paid">{{ fmtCurrency(group.paid) }}</span>
-              <span role="cell" class="num"><b>{{ group.rest ? fmtCurrency(group.rest) : '—' }}</b></span>
+              <span role="cell" class="num col-rest"><b>{{ group.rest ? fmtCurrency(group.rest) : '—' }}</b></span>
               <span role="cell" class="budget-actions">
-                @if (auth.can('budget', 'edit')) {
+                @if (auth.can('budget', 'edit') && editingCategoryNameFor !== category.id) {
                   <button class="icon-button" type="button" (click)="startRenamingCategory(category)" aria-label="Renommer le poste">
                     <app-icon name="edit" />
                   </button>
@@ -210,9 +210,9 @@
                         <small>{{ hint }}</small>
                       }
                     </span>
-                    <span role="cell" class="num">{{ fmtCurrency(item.amount) }}</span>
+                    <span role="cell" class="num col-amount">{{ fmtCurrency(item.amount) }}</span>
                     <span role="cell" class="num budget-muted col-paid">{{ fmtCurrency(entry.paid) }}</span>
-                    <span role="cell" class="num"><b>{{ entry.rest ? fmtCurrency(entry.rest) : '—' }}</b></span>
+                    <span role="cell" class="num col-rest" [class.same-as-amount]="!entry.rest || entry.rest === item.amount"><b>{{ entry.rest ? fmtCurrency(entry.rest) : '—' }}</b></span>
                     <span role="cell" class="budget-actions">
                       @if (auth.can('budget', 'edit')) {
                         @if (entry.rest > 0) {

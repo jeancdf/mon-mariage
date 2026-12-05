@@ -5292,33 +5292,93 @@ textarea {
 
 /* Narrow content area (phones, or a tablet next to the sidebar). */
 @container budget (max-width: 640px) {
+  /* Each row becomes two lines: name and actions (or amount), then the figures, labelled inline. */
   .budget-line,
   .budget-group-row {
-    grid-template-columns: minmax(0, 1fr) 76px 76px;
     gap: 4px 8px;
     padding-right: 10px;
     padding-left: 12px;
   }
-  .budget-head > :last-child {
+  .budget-head {
     display: none;
   }
-  .budget-table .budget-actions {
-    grid-column: 1 / -1;
-    margin-top: -4px;
+  .budget-table .col-paid {
+    display: none;
   }
   .budget-table .budget-edit-row {
     grid-template-columns: minmax(0, 1fr);
   }
-  .budget-item-row,
-  .budget-edit-row {
+  .budget-group-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  /* The name and its figures use the full width; the actions sit beside the name line. */
+  .budget-group-row .budget-group-name {
+    grid-area: 1 / 1 / 2 / 3;
+  }
+  .budget-group-row .budget-group-toggle {
+    max-width: calc(100% - 76px);
+  }
+  .budget-group-row .budget-group-meta {
+    width: 100%;
+  }
+  .budget-group-row .budget-mini-bar {
+    order: 1;
+    width: 100%;
+  }
+  .budget-group-row .budget-actions {
+    grid-area: 1 / 2;
+    align-self: start;
+  }
+  .budget-group-row .col-engaged {
+    grid-area: 2 / 1;
+    text-align: left;
+  }
+  .budget-group-row .col-rest {
+    grid-area: 2 / 2;
+  }
+  .budget-group-row .col-engaged::before,
+  .budget-group-row .col-rest::before,
+  .budget-item-row .col-rest::before {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .budget-group-row .col-engaged::before {
+    content: 'Engagé ';
+  }
+  .budget-group-row .col-rest::before {
+    content: 'Reste ';
+  }
+  .budget-item-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
     padding-left: 20px;
   }
-  .budget-head.budget-item-row {
-    padding-left: 12px;
+  .budget-item-row .budget-item-label {
+    grid-area: 1 / 1 / 2 / 3;
   }
-  .budget-table .col-due,
-  .budget-table .col-paid {
+  .budget-item-row .col-amount {
+    grid-area: 1 / 3;
+  }
+  .budget-item-row .col-due {
+    grid-area: 2 / 1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0 6px;
+  }
+  .budget-item-row .col-rest {
+    grid-area: 2 / 2;
+  }
+  /* Nothing paid yet or all paid: the amount and the status already say it. */
+  .budget-item-row .col-rest.same-as-amount {
     display: none;
+  }
+  .budget-item-row .col-rest::before {
+    content: 'reste ';
+  }
+  .budget-item-row .budget-actions {
+    grid-area: 2 / 3;
+  }
+  .budget-edit-row {
+    padding-left: 20px;
   }
   .budget-add-row {
     padding-left: 16px;
