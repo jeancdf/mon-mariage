@@ -219,6 +219,23 @@ describe('Guest import rendering', () => {
     expect(guestApi.updateGuest).toHaveBeenCalledWith({ id: 'p', plusOneRsvp: 'confirmed', invitationSent: true });
   });
 
+  it('switches the household’s bed request from the table in one click', async () => {
+    const guest = { ...emptyGuest(), id: 'h', firstName: 'Marc', lastName: 'Lenoir' };
+    const fixture = TestBed.createComponent(GuestsComponent);
+    fixture.componentInstance.store.replaceGuests([guest]);
+    fixture.detectChanges();
+    const toggle = () => fixture.nativeElement.querySelector('.housing-toggle') as HTMLButtonElement;
+    expect(toggle().getAttribute('aria-pressed')).toBe('false');
+
+    guestApi.updateGuest.mockResolvedValue({ ...guest, needsHousing: true });
+    toggle().click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(guestApi.updateGuest).toHaveBeenCalledWith({ id: 'h', needsHousing: true });
+    expect(toggle().getAttribute('aria-pressed')).toBe('true');
+    expect(toggle().textContent).toContain('Oui');
+  });
+
   it('shows one status column for the list shown and only civil columns on the civil list', () => {
     const fixture = TestBed.createComponent(GuestsComponent);
     fixture.componentInstance.store.replaceGuests([{ ...emptyGuest(), id: 'c', firstName: 'Jeanne', invitedCivil: true }]);

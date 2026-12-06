@@ -130,6 +130,7 @@
           }
           <th>Enfants</th>
           @if (!civilOnly()) {
+          <th class="guest-col-housing">Couchage</th>
           <th class="guest-col-events">Événements</th>
           <th class="guest-col-transport">Transport</th>
           <th class="guest-col-transport">Arrivée</th>
@@ -199,6 +200,16 @@
               }
             </td>
             @if (!civilOnly()) {
+            <td class="guest-col-housing">
+              @if (guest.category !== 'maries') {
+                <button class="housing-toggle" type="button" [class.active]="guest.needsHousing"
+                  [attr.aria-pressed]="!!guest.needsHousing" [disabled]="!auth.can('guests', 'edit') || !!rsvpBusyId"
+                  [attr.aria-label]="'Besoin de couchage pour ' + guest.firstName + ' ' + guest.lastName"
+                  (click)="toggleHousing(guest)">
+                  <app-icon name="bed" /> {{ guest.needsHousing ? 'Oui' : 'Non' }}
+                </button>
+              }
+            </td>
             <td class="guest-col-events">
               <div class="mini-list">
                 @for (eventKey of guest.events; track eventKey) {
@@ -289,6 +300,7 @@
               }
               <td class="guest-col-kids"><span class="empty">-</span></td>
               @if (!civilOnly()) {
+              <td class="guest-col-housing"></td>
               <td class="guest-col-events"></td>
               <td class="muted guest-col-transport">-</td>
               <td class="muted guest-col-transport">-</td>

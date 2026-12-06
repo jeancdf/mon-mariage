@@ -434,6 +434,20 @@ export class GuestsComponent {
     }
   }
 
+  /** The household asks (or no longer asks) for a bed; Hébergement lists it under « Couchage demandé ». */
+  async toggleHousing(guest: Guest): Promise<void> {
+    if (!this.auth.can('guests', 'edit') || this.rsvpBusyId) return;
+    this.rsvpBusyId = guest.id;
+    try {
+      this.store.updateGuest(await this.guestApi.updateGuest({ id: guest.id, needsHousing: !guest.needsHousing }));
+    } catch (error) {
+      this.toast.error(apiError(error, 'Impossible de modifier le besoin de couchage.'));
+    } finally {
+      this.rsvpBusyId = null;
+      this.changeDetector?.markForCheck();
+    }
+  }
+
   async onImportGuests(event: Event): Promise<void> {
     if (!this.auth.can('guests', 'edit') || this.isImporting) return;
     const input = event.target as HTMLInputElement;
