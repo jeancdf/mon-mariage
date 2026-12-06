@@ -362,16 +362,7 @@ button {
 
 .page {
   width: 100%;
-  max-width: 880px;
   padding: 36px 40px;
-}
-
-.page-wide {
-  max-width: 1080px;
-}
-
-.page-dashboard {
-  max-width: 1040px;
 }
 
 .page-header {
@@ -1211,10 +1202,6 @@ td small {
 .status-badge[data-tone='muted'] {
   background: var(--surface-alt);
   color: var(--muted);
-}
-
-.vendors-page {
-  max-width: 1180px;
 }
 
 .vendor-payments-panel {
@@ -3819,10 +3806,6 @@ textarea {
 }
 
 /* Dedicated final-weeks pages */
-.final-weeks-gantt-page {
-  max-width: none;
-}
-
 .final-weeks-subnav {
   display: flex;
   gap: 5px;
@@ -3849,10 +3832,6 @@ textarea {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-fg);
-}
-
-.gantt-summary {
-  max-width: 1080px;
 }
 
 .full-gantt-panel {
@@ -3945,7 +3924,6 @@ textarea {
   grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 16px;
   align-items: center;
-  max-width: 1080px;
   padding: 14px 18px;
 }
 

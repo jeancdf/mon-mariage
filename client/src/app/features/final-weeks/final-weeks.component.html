@@ -1,4 +1,4 @@
-<section class="page page-wide final-weeks-page" [class.final-weeks-gantt-page]="page === 'gantt'">
+<section class="page final-weeks-page">
   <header class="page-header split final-weeks-header">
     <div>
       @switch (page) {
@@ -37,7 +37,7 @@
   } @else if (hub(); as data) {
     @switch (page) {
       @case ('gantt') {
-        <div class="command-summary gantt-summary" aria-label="Résumé opérationnel">
+        <div class="command-summary" aria-label="Résumé opérationnel">
           <div><strong>{{ data.summary.currentlyPresent }}</strong><span>présents maintenant</span></div>
           <div><strong>{{ data.summary.unfinished }}</strong><span>tâches restantes</span></div>
           <div [class.alert-summary]="data.summary.unassigned"><strong>{{ data.summary.unassigned }}</strong><span>sans responsable</span></div>
