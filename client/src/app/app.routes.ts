@@ -47,6 +47,12 @@ export const routes: Routes = [
       { path: 'budget', component: BudgetComponent, canActivate: [permissionGuard], data: { section: 'budget' } },
       { path: 'a-faire', component: TodosComponent, canActivate: [permissionGuard], data: { section: 'todos' } },
       {
+        path: 'idees',
+        loadComponent: () => import('./features/ideas/ideas.component').then(module => module.IdeasComponent),
+        canActivate: [permissionGuard],
+        data: { section: 'ideas' },
+      },
+      {
         path: 'dernieres-semaines',
         canActivate: [permissionGuard],
         data: { section: 'final_weeks' },

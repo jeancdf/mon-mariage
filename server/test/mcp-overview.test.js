@@ -241,6 +241,6 @@ describe('admin tools', () => {
     assert.equal(profile.key, 'organizer');
     assert.deepEqual(profile.permissions.find(item => item.section === 'guests'), { section: 'guests', can_view: true, can_edit: true });
     assert.deepEqual(profile.permissions.find(item => item.section === 'budget'), { section: 'budget', can_view: false, can_edit: false });
-    assert.equal(profile.permissions.length, 8);
+    assert.equal(profile.permissions.length, 9);
   });
 });

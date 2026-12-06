@@ -40,6 +40,10 @@ import { IconName } from './wedding-utils';
           <path d="M5.5 4.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5" stroke="currentColor" stroke-width="1.2" />
           <path d="M1.5 8.5h12" stroke="currentColor" stroke-width="1.2" />
         }
+        @case ('idea') {
+          <path d="M5.5 11.5h4M6 13.5h3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+          <path d="M7.5 1.5a4 4 0 0 0-2.3 7.3c.4.3.7.8.7 1.3v.4h3.2v-.4c0-.5.3-1 .7-1.3a4 4 0 0 0-2.3-7.3z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+        }
         @case ('plus') {
           <path d="M7.5 2.5v10M2.5 7.5h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
         }

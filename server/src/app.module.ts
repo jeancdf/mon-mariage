@@ -16,6 +16,7 @@ import { AuthModule } from './auth/auth.module';
 import { EventConfigModule } from './event-config/event-config.module';
 import { FinalWeeksModule } from './final-weeks/final-weeks.module';
 import { PublicModule } from './public/public.module';
+import { IdeasModule } from './ideas/ideas.module';
 
 @Module({
   imports: [
@@ -50,6 +51,7 @@ import { PublicModule } from './public/public.module';
     BudgetModule,
     TodosModule,
     VendorsModule,
+    IdeasModule,
     DashboardModule,
     PlannerModule,
     // forFeature registers entities as soon as the module is evaluated.

@@ -5,6 +5,7 @@ import { FinalWeeksMeal, FinalWeeksTask, MealKind } from '../data/final-weeks-ap
 import { Budget, BudgetSharing, Guest, House, Table, TodoGroup, Vendor, VendorCategoryKey, VendorDetails } from '../data/types';
 import { defaultDetailsFor } from '../data/vendor-categories';
 import { CivilState } from '../data/civil-api.service';
+import { Idea, IdeaPhoto } from '../data/ideas-api.service';
 
 /** Presence record keyed by guest person id, mirroring the server `presences` table. */
 export interface DemoPresence {
@@ -20,6 +21,7 @@ export interface DemoDataset {
   houses: House[];
   /** Civil wedding venue, rooms and stays; people are derived from the guests. */
   civil: Omit<CivilState, 'people'>;
+  ideas: Idea[];
   tables: Table[];
   budget: Budget;
   budgetSharing: BudgetSharing;
@@ -33,7 +35,7 @@ export interface DemoDataset {
 }
 
 const DEMO_SECTIONS: SectionKey[] = [
-  'dashboard', 'guests', 'vendors', 'housing', 'seating', 'budget', 'todos', 'final_weeks',
+  'dashboard', 'guests', 'vendors', 'housing', 'seating', 'budget', 'todos', 'final_weeks', 'ideas',
 ];
 
 const localDate = (date: Date): string => {
@@ -157,6 +159,51 @@ const buildHouses = (): House[] => [
 
 /** A fictional venue: the civil wedding takes place a few weeks before the main day. */
 const CIVIL_DAY = shiftDays(WEDDING_DATE, -28);
+/**
+ * A soft illustrated stand-in for a photo, drawn as a JPEG data URL like the photos uploaded in demo mode
+ * (Angular refuses SVG data URLs in img src). Empty where there is no canvas, as in unit tests.
+ */
+const demoPicture = (background: string, shapes: { color: string; rect?: number[]; circle?: number[] }[]): IdeaPhoto[] => {
+  const context = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
+  if (!context) return [];
+  context.canvas.width = 400;
+  context.canvas.height = 300;
+  context.fillStyle = background;
+  context.fillRect(0, 0, 400, 300);
+  for (const shape of shapes) {
+    context.fillStyle = shape.color;
+    context.beginPath();
+    if (shape.circle) context.arc(shape.circle[0], shape.circle[1], shape.circle[2], 0, Math.PI * 2);
+    if (shape.rect) context.roundRect(shape.rect[0], shape.rect[1], shape.rect[2], shape.rect[3], 12);
+    context.fill();
+  }
+  return [{ id: `dip-${background.slice(1)}`, url: context.canvas.toDataURL('image/jpeg', 0.85) }];
+};
+
+const buildIdeas = (): Idea[] => {
+  const idea = (id: string, category: Idea['category'], title: string, note: string, extra: Partial<Idea> = {}): Idea =>
+    ({ id, category, title, note, link: '', colors: [], photos: [], ...extra });
+  return [
+    idea('di1', 'univers', 'Pivoines', 'Notre fleur, en bouquets et sur les tables.', {
+      photos: demoPicture('#f3e3e6', [{ color: '#e7b3bf', circle: [200, 150, 70] }, { color: '#d98a9c', circle: [200, 150, 38] }]),
+    }),
+    idea('di2', 'univers', 'Vert sauge et ivoire', 'Nos couleurs.', { colors: ['#a3b18a', '#f1ebe0', '#c9a96e'] }),
+    idea('di3', 'accueil', 'Panneau de bienvenue', 'Un grand miroir peint à l’entrée du domaine, avec le plan de table à côté.', {
+      link: 'https://www.pinterest.fr/',
+      photos: demoPicture('#ece6da', [{ color: '#c9a96e', rect: [114, 34, 172, 232] }, { color: '#fbf8f2', rect: [124, 44, 152, 212] }]),
+    }),
+    idea('di4', 'soiree', 'Bar à limonades', 'Trois parfums maison pendant le vin d’honneur.', {
+      photos: demoPicture('#f5efd9', [
+        { color: '#e9c46a', rect: [90, 90, 60, 150] }, { color: '#f4a261', rect: [170, 70, 60, 170] }, { color: '#a3b18a', rect: [250, 100, 60, 140] },
+      ]),
+    }),
+    idea('di5', 'cadeaux', 'Petits pots de miel', 'Du miel du domaine, avec une étiquette à nos prénoms.'),
+    idea('di6', 'soiree', 'Ouverture de bal surprise', 'Commencer par une valse, puis enchaîner sur un morceau rock.'),
+    idea('di7', 'cadeaux', 'Livre d’or en photos', 'Un appareil instantané à disposition et un album à remplir.'),
+    idea('di8', 'pense', 'Kit de secours', 'Épingles, pansements, mouchoirs et ballerines pour la soirée.'),
+  ];
+};
+
 const buildCivil = (): Omit<CivilState, 'people'> => ({
   venue: {
     name: 'Moulin de la Sablière',
@@ -587,6 +634,7 @@ export const createDemoDataset = (): DemoDataset => ({
   guests: buildGuests(),
   houses: buildHouses(),
   civil: buildCivil(),
+  ideas: buildIdeas(),
   tables: buildTables(),
   budget: buildBudget(),
   budgetSharing: buildBudgetSharing(),

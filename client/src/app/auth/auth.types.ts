@@ -1,4 +1,4 @@
-export type SectionKey = 'dashboard' | 'guests' | 'vendors' | 'housing' | 'seating' | 'budget' | 'todos' | 'final_weeks';
+export type SectionKey = 'dashboard' | 'guests' | 'vendors' | 'housing' | 'seating' | 'budget' | 'todos' | 'final_weeks' | 'ideas';
 export type AccessProfileKey = 'organizer' | 'parent' | 'sibling' | 'witness' | 'friend_cousin' | 'other';
 
 export interface SectionPermission {

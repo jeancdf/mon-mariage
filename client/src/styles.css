@@ -6324,3 +6324,382 @@ textarea {
     padding: 40px 16px 0;
   }
 }
+
+/* ── Idées ─────────────────────────────────────────────────────── */
+.ideas-page .page-header .script-note {
+  margin-top: 4px;
+  font-size: 17px;
+}
+
+.ideas-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  margin-bottom: 10px;
+}
+
+.ideas-section-head .link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.ideas-section-title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ideas-univers {
+  margin-bottom: 22px;
+}
+
+.ideas-univers-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.ideas-filters {
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.ideas-filters .chip {
+  min-height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ideas-board {
+  columns: 270px;
+  column-gap: 14px;
+}
+
+.ideas-board > .empty-state {
+  column-span: all;
+}
+
+.idea-card {
+  position: relative;
+  break-inside: avoid;
+  margin: 0 0 14px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.idea-univers-card {
+  margin: 0;
+}
+
+.idea-cover {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: var(--surface-alt);
+  cursor: zoom-in;
+}
+
+.idea-cover img {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  object-fit: cover;
+}
+
+.idea-univers-card .idea-cover img {
+  height: 150px;
+}
+
+.idea-cover span {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-size: 11px;
+}
+
+.idea-swatches {
+  display: flex;
+  height: 110px;
+}
+
+.idea-swatches span {
+  flex: 1;
+}
+
+.idea-swatches.small {
+  gap: 6px;
+  height: 18px;
+  margin-top: 4px;
+}
+
+.idea-swatches.small span {
+  flex: 0 0 28px;
+  border-radius: 4px;
+}
+
+.idea-body {
+  display: grid;
+  gap: 5px;
+  padding: 14px 16px 16px;
+}
+
+.idea-body h3 {
+  margin: 0;
+  padding-right: 28px;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.15;
+}
+
+.idea-body p {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-line;
+  opacity: 0.85;
+}
+
+.idea-category {
+  color: var(--highlight);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.idea-link {
+  justify-self: start;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.idea-link:hover {
+  color: var(--text);
+}
+
+.idea-add-photo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.idea-add-photo {
+  justify-self: start;
+  min-height: 32px;
+  margin-top: 4px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.idea-add-photo:hover {
+  border-color: var(--muted);
+  color: var(--text);
+}
+
+.idea-edit {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--surface);
+}
+
+.idea-cover + .idea-body + .idea-edit,
+.idea-swatches + .idea-body + .idea-edit {
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+
+.idea-editor-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.idea-color-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.idea-color {
+  position: relative;
+}
+
+.idea-color input {
+  width: 44px;
+  height: 36px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.idea-color button,
+.idea-photo-thumb button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.idea-color button:hover,
+.idea-photo-thumb button:hover {
+  color: var(--negative);
+}
+
+.idea-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.idea-photo-thumb {
+  position: relative;
+  height: 96px;
+}
+
+.idea-photo-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.idea-photo-cover {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.66);
+  color: #fff;
+  font-size: 10px;
+}
+
+.idea-dropzone {
+  position: relative;
+  grid-column: span 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 96px;
+  padding: 8px;
+  border: 1.5px dashed var(--border);
+  border-radius: 8px;
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.idea-dropzone strong {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.idea-dropzone:hover,
+.idea-dropzone.over {
+  border-color: var(--muted);
+}
+
+.idea-dropzone:focus-within {
+  outline: 2px solid var(--highlight);
+  outline-offset: 2px;
+}
+
+.idea-dropzone.busy {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.idea-dropzone input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.idea-editor-actions .btn.danger {
+  margin-right: auto;
+}
+
+@media (max-width: 640px) {
+  .ideas-univers-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .idea-univers-card .idea-cover img,
+  .idea-univers-card .idea-swatches {
+    height: 96px;
+  }
+
+  .idea-univers-card .idea-body {
+    padding: 10px 12px 12px;
+  }
+
+  .idea-univers-card .idea-body h3 {
+    font-size: 18px;
+  }
+
+  .idea-univers-card .idea-body p {
+    font-size: 12px;
+  }
+
+  .idea-editor-row {
+    grid-template-columns: 1fr;
+  }
+
+  .idea-photo-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .idea-dropzone {
+    grid-column: 1 / -1;
+  }
+
+  .ideas-filters {
+    flex-wrap: nowrap;
+    margin-inline: -16px;
+    padding-inline: 16px;
+    overflow-x: auto;
+  }
+
+  .ideas-filters .chip {
+    flex: 0 0 auto;
+  }
+}

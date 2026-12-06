@@ -10,6 +10,7 @@ export const SECTION_KEYS = [
   'budget',
   'todos',
   'final_weeks',
+  'ideas',
 ] as const;
 
 export type SectionKey = typeof SECTION_KEYS[number];

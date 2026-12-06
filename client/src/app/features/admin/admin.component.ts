@@ -69,6 +69,7 @@ export class AdminComponent {
     { key: 'vendors', label: 'Prestataires' }, { key: 'housing', label: 'Hébergement' },
     { key: 'seating', label: 'Plan de table' }, { key: 'budget', label: 'Budget' },
     { key: 'todos', label: 'À faire' }, { key: 'final_weeks', label: 'Dernières semaines' },
+    { key: 'ideas', label: 'Idées' },
   ] as const;
 
   constructor() {

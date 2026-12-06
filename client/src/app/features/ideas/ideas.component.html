@@ -1,0 +1,227 @@
+<section class="page ideas-page">
+  <header class="page-header split">
+    <div>
+      <h1>Idées</h1>
+      <p class="script-note">Tout ce qui nous inspire pour le grand jour</p>
+    </div>
+    @if (canEdit()) {
+      <button class="btn primary" type="button" (click)="openNew()">
+        <app-icon name="plus" /> Ajouter une idée
+      </button>
+    }
+  </header>
+
+  @if (loading()) {
+    <p class="empty-state">Chargement des idées…</p>
+  } @else if (loadError()) {
+    <div class="notice">
+      <p>{{ loadError() }}</p>
+      <button class="btn secondary" type="button" (click)="reload()">Réessayer</button>
+    </div>
+  } @else {
+    @if (univers().length || canEdit()) {
+      <section class="ideas-univers" aria-labelledby="ideas-univers-title">
+        <div class="ideas-section-head">
+          <h2 id="ideas-univers-title" class="ideas-section-title">Notre univers</h2>
+          @if (canEdit()) {
+            <button class="link-button" type="button" (click)="openNew('univers')">
+              <app-icon name="plus" [size]="12" /> Fleur, couleur, ambiance…
+            </button>
+          }
+        </div>
+        <div class="ideas-univers-grid">
+          @for (idea of univers(); track idea.id) {
+            <article class="idea-card idea-univers-card">
+              @if (idea.photos.length) {
+                <button class="idea-cover" type="button" (click)="openPhotos(idea)"
+                  [attr.aria-label]="'Voir les photos de ' + idea.title + ' (' + idea.photos.length + ')'">
+                  <img [src]="idea.photos[0].url" alt="" loading="lazy" draggable="false" />
+                </button>
+              } @else if (idea.colors.length) {
+                <div class="idea-swatches" role="img" [attr.aria-label]="'Couleurs : ' + idea.colors.join(', ')">
+                  @for (color of idea.colors; track $index) { <span [style.background]="color"></span> }
+                </div>
+              }
+              <div class="idea-body">
+                <h3>{{ idea.title }}</h3>
+                @if (idea.note) { <p>{{ idea.note }}</p> }
+                @if (idea.photos.length && idea.colors.length) {
+                  <div class="idea-swatches small" role="img" [attr.aria-label]="'Couleurs : ' + idea.colors.join(', ')">
+                    @for (color of idea.colors; track $index) { <span [style.background]="color"></span> }
+                  </div>
+                }
+              </div>
+              @if (canEdit()) {
+                <button class="icon-button idea-edit" type="button" (click)="openEdit(idea)" [attr.aria-label]="'Modifier ' + idea.title">
+                  <app-icon name="edit" />
+                </button>
+              }
+            </article>
+          }
+        </div>
+      </section>
+    }
+
+    <div class="chip-row ideas-filters" role="group" aria-label="Filtrer par thème">
+      @for (chip of chips(); track chip.value) {
+        <button class="chip" type="button" [class.active]="filter() === chip.value" [attr.aria-pressed]="filter() === chip.value"
+          (click)="filter.set(chip.value)">{{ chip.label }} · {{ chip.count }}</button>
+      }
+    </div>
+
+    <div class="ideas-board">
+      @for (idea of board(); track idea.id) {
+        <article class="idea-card">
+          @if (idea.photos.length) {
+            <button class="idea-cover" type="button" (click)="openPhotos(idea)"
+              [attr.aria-label]="'Voir les photos de ' + idea.title + ' (' + idea.photos.length + ')'">
+              <img [src]="idea.photos[0].url" alt="" loading="lazy" draggable="false" />
+              @if (idea.photos.length > 1) { <span>{{ idea.photos.length }} photos</span> }
+            </button>
+          }
+          <div class="idea-body">
+            <span class="idea-category">{{ label(idea.category) }}</span>
+            <h3>{{ idea.title }}</h3>
+            @if (idea.note) { <p>{{ idea.note }}</p> }
+            @if (idea.link) {
+              <a class="idea-link" [href]="idea.link" target="_blank" rel="noopener noreferrer">Voir l’inspiration ↗</a>
+            }
+            @if (!idea.photos.length && canEdit()) {
+              <button class="idea-add-photo" type="button" (click)="openEdit(idea)">
+                <app-icon name="plus" /> Ajouter une photo
+              </button>
+            }
+          </div>
+          @if (canEdit()) {
+            <button class="icon-button idea-edit" type="button" (click)="openEdit(idea)" [attr.aria-label]="'Modifier ' + idea.title">
+              <app-icon name="edit" />
+            </button>
+          }
+        </article>
+      } @empty {
+        <p class="empty-state">
+          {{ filter() === 'all' ? 'Aucune idée pour l’instant.' : 'Aucune idée dans ce thème.' }}
+        </p>
+      }
+    </div>
+  }
+
+  @if (editor(); as current) {
+    <div class="modal-backdrop" (click)="closeEditor()">
+      <div class="modal wide idea-editor" role="dialog" aria-modal="true" aria-labelledby="idea-editor-title"
+        (click)="$event.stopPropagation()" (paste)="onPaste($event)">
+        <header class="modal-header">
+          <h2 id="idea-editor-title">{{ current.id ? 'Modifier l’idée' : 'Nouvelle idée' }}</h2>
+          <button class="icon-button" type="button" (click)="closeEditor()" aria-label="Fermer"><app-icon name="x" /></button>
+        </header>
+
+        <div class="idea-editor-row">
+          <label class="field">
+            <span>Titre</span>
+            <input appAutofocus [(ngModel)]="form.title" maxlength="200" (keydown.enter)="save()" />
+          </label>
+          <label class="field">
+            <span>Thème</span>
+            <select [(ngModel)]="form.category">
+              @for (category of categories; track category.value) { <option [value]="category.value">{{ category.label }}</option> }
+            </select>
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Note</span>
+          <textarea rows="3" [(ngModel)]="form.note" maxlength="2000"></textarea>
+        </label>
+
+        @if (form.category === 'univers') {
+          <div class="field">
+            <span>Couleurs</span>
+            <div class="idea-color-row">
+              @for (color of form.colors; track $index; let index = $index) {
+                <span class="idea-color">
+                  <input type="color" [ngModel]="color" (ngModelChange)="form.colors[index] = $event" [attr.aria-label]="'Couleur ' + (index + 1)" />
+                  <button type="button" (click)="removeColor(index)" [attr.aria-label]="'Retirer la couleur ' + (index + 1)"><app-icon name="x" [size]="10" /></button>
+                </span>
+              }
+              @if (form.colors.length < maxColors) {
+                <button class="btn secondary small" type="button" (click)="addColor()"><app-icon name="plus" /> Couleur</button>
+              }
+            </div>
+          </div>
+        }
+
+        <div class="field">
+          <span>Photos · {{ photoCount() }}/{{ maxPhotos }}@if (current.id) { · enregistrées dès l’ajout }</span>
+          <div class="idea-photo-grid">
+            @for (photo of edited()?.photos ?? []; track photo.id; let index = $index) {
+              <div class="idea-photo-thumb">
+                <img [src]="photo.url" alt="" draggable="false" />
+                @if (index === 0) { <span class="idea-photo-cover">Couverture</span> }
+                <button type="button" [disabled]="saving() || uploading()" (click)="removePhoto(edited()!, photo.id)" [attr.aria-label]="'Retirer la photo ' + (index + 1)">
+                  <app-icon name="x" [size]="10" />
+                </button>
+              </div>
+            }
+            @for (photo of pending; track photo.key; let index = $index) {
+              <div class="idea-photo-thumb">
+                <img [src]="pendingUrl(photo)" alt="" draggable="false" />
+                @if (index === 0) { <span class="idea-photo-cover">Couverture</span> }
+                <button type="button" (click)="removePending(photo.key)" [attr.aria-label]="'Retirer la photo ' + (index + 1)">
+                  <app-icon name="x" [size]="10" />
+                </button>
+              </div>
+            }
+            @if (photoCount() < maxPhotos) {
+              <label class="idea-dropzone" [class.over]="dragOver()" [class.busy]="saving() || uploading()"
+                (dragover)="onDragOver($event)" (dragleave)="dragOver.set(false)" (drop)="onDrop($event)">
+                <input type="file" accept="image/jpeg,image/png,image/webp" multiple [disabled]="saving() || uploading()" (change)="onFileInput($event)" />
+                <strong>{{ uploading() ? 'Envoi…' : 'Glisse tes photos ici' }}</strong>
+                <span>ou clique pour choisir · Ctrl+V pour coller</span>
+              </label>
+            }
+          </div>
+        </div>
+
+        <label class="field">
+          <span>Lien d’inspiration (Pinterest, Instagram…)</span>
+          <input type="url" [(ngModel)]="form.link" placeholder="https://" maxlength="500" />
+        </label>
+
+        <div class="modal-actions idea-editor-actions">
+          @if (edited(); as idea) {
+            <button class="btn danger" type="button" [disabled]="saving() || uploading()" (click)="ideaPendingDeletion = idea">Supprimer</button>
+          }
+          <button class="btn secondary" type="button" [disabled]="saving() || uploading()" (click)="closeEditor()">Annuler</button>
+          <button class="btn primary" type="button" [disabled]="saving() || uploading() || !form.title.trim()" (click)="save()">Enregistrer</button>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (viewed(); as view) {
+    <div class="modal-backdrop civil-photo-viewer" (click)="viewer.set(null)">
+      <figure role="dialog" aria-modal="true" aria-labelledby="idea-photo-title" (click)="$event.stopPropagation()">
+        <img [src]="view.photo.url" [alt]="'Photo ' + (view.index + 1) + ' de ' + view.idea.title" />
+        <figcaption>
+          <strong id="idea-photo-title">{{ view.idea.title }}</strong>
+          @if (view.idea.photos.length > 1) {
+            <span class="muted">{{ view.index + 1 }} / {{ view.idea.photos.length }}</span>
+            <button class="btn secondary small" type="button" (click)="stepPhoto(-1)" aria-label="Photo précédente">‹</button>
+            <button class="btn secondary small" type="button" (click)="stepPhoto(1)" aria-label="Photo suivante">›</button>
+          }
+          <button class="icon-button" type="button" appAutofocus aria-label="Fermer" (click)="viewer.set(null)"><app-icon name="x" /></button>
+        </figcaption>
+      </figure>
+    </div>
+  }
+
+  @if (ideaPendingDeletion; as idea) {
+    <app-confirm-dialog
+      title="Supprimer cette idée ?"
+      [message]="'Supprimer « ' + idea.title + ' » ?'"
+      details="Ses photos seront supprimées aussi."
+      titleId="confirm-delete-idea-title"
+      (cancel)="ideaPendingDeletion = null"
+      (confirm)="confirmDelete()" />
+  }
+</section>

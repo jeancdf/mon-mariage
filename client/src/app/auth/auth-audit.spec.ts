@@ -17,7 +17,7 @@ import { AuthAccount, AuthResponse, SectionKey } from './auth.types';
 
 const makeAccount = (overrides: Partial<AuthAccount> = {}): AuthAccount => {
   const sections: SectionKey[] = [
-    'dashboard', 'guests', 'vendors', 'housing', 'seating', 'budget', 'todos', 'final_weeks',
+    'dashboard', 'guests', 'vendors', 'housing', 'seating', 'budget', 'todos', 'final_weeks', 'ideas',
   ];
   const permissions = Object.fromEntries(
     sections.map(section => [section, { canView: true, canEdit: true }]),

@@ -59,9 +59,9 @@ export const THEMES: Record<ThemeKey, ThemeDef> = {
   },
 };
 
-export type PageId = 'dashboard' | 'guests' | 'housing' | 'civil' | 'seating' | 'budget' | 'todos' | 'vendors' | 'final_weeks';
-export type IconName = 'dashboard' | 'guests' | 'housing' | 'seating' | 'budget' | 'todo' | 'vendors' | 'plus' | 'x' | 'edit' | 'trash' | 'bed' | 'chevron' | 'check' | 'menu' | 'calendar' | 'logout' | 'shield' | 'link' | 'heart' | 'search' | 'more';
-export type PagePath = '/dashboard' | '/invites' | '/prestataires' | '/hebergement' | '/mariage-civil' | '/plan-de-table' | '/budget' | '/a-faire' | '/dernieres-semaines';
+export type PageId = 'dashboard' | 'guests' | 'housing' | 'civil' | 'seating' | 'budget' | 'todos' | 'vendors' | 'final_weeks' | 'ideas';
+export type IconName = 'dashboard' | 'guests' | 'housing' | 'seating' | 'budget' | 'todo' | 'vendors' | 'plus' | 'x' | 'edit' | 'trash' | 'bed' | 'chevron' | 'check' | 'menu' | 'calendar' | 'logout' | 'shield' | 'link' | 'heart' | 'search' | 'more' | 'idea';
+export type PagePath = '/dashboard' | '/invites' | '/prestataires' | '/hebergement' | '/mariage-civil' | '/plan-de-table' | '/budget' | '/a-faire' | '/dernieres-semaines' | '/idees';
 
 export const NAV_ITEMS: { id: PageId; label: string; icon: IconName; path: PagePath; section: SectionKey }[] = [
   { id: 'dashboard', label: "Vue d'ensemble", icon: 'dashboard', path: '/dashboard', section: 'dashboard' },
@@ -72,6 +72,7 @@ export const NAV_ITEMS: { id: PageId; label: string; icon: IconName; path: PageP
   { id: 'seating', label: 'Plan de table', icon: 'seating', path: '/plan-de-table', section: 'seating' },
   { id: 'budget', label: 'Budget', icon: 'budget', path: '/budget', section: 'budget' },
   { id: 'todos', label: 'À faire', icon: 'todo', path: '/a-faire', section: 'todos' },
+  { id: 'ideas', label: 'Idées', icon: 'idea', path: '/idees', section: 'ideas' },
   { id: 'final_weeks', label: 'Dernières semaines', icon: 'calendar', path: '/dernieres-semaines', section: 'final_weeks' },
 ];
 

@@ -11,6 +11,7 @@ import { allGuestPeople, civilPeople, emptyGuest, guestPeople } from '../shared/
 import { DemoDataset, DemoPresence, createDemoDataset } from './demo-data';
 import { HousingCalendar } from '../data/housing-api.service';
 import { CivilAmbiance, CivilRoom, CivilState, CivilStay, MAX_ROOM_PHOTOS } from '../data/civil-api.service';
+import { IDEA_CATEGORIES, Idea, MAX_IDEA_PHOTOS } from '../data/ideas-api.service';
 
 const MEAL_KINDS: MealKind[] = ['breakfast', 'lunch', 'dinner'];
 /** Tasks without an explicit end are drawn as one hour, matching the final-weeks gantt. */
@@ -89,6 +90,7 @@ export class DemoBackendService {
       case 'guests': return this.guests(method, rest, body);
       case 'housing': return this.housing(method, rest, body);
       case 'civil': return this.civil(method, rest, body);
+      case 'ideas': return this.ideasRoutes(method, rest, body);
       case 'seating': return this.seating(method, rest, body);
       case 'budget': return this.budgetRoutes(method, rest, body);
       case 'todos': return this.todosRoutes(method, rest, body);
@@ -1299,6 +1301,55 @@ export class DemoBackendService {
       arrivalDate: guest.arrivalDate ?? '',
     };
   }
+  // ── Ideas ─────────────────────────────────────────────────────────
+  private ideaValues(input: Partial<Idea>, current?: Idea): Omit<Idea, 'id' | 'photos'> {
+    const category = input.category ?? current?.category;
+    if (!IDEA_CATEGORIES.some(item => item.value === category)) throw new DemoHttpError(400, 'Thème invalide.');
+    const title = `${input.title ?? current?.title ?? ''}`.trim();
+    if (!title) throw new DemoHttpError(400, 'Le titre est obligatoire.');
+    const link = `${input.link ?? current?.link ?? ''}`.trim();
+    if (link && !/^https?:\/\//i.test(link)) throw new DemoHttpError(400, 'Lien invalide : il doit commencer par http:// ou https://.');
+    return {
+      category: category!, title, link, note: `${input.note ?? current?.note ?? ''}`.trim(),
+      colors: Array.isArray(input.colors) ? input.colors.map(color => `${color}`.toLowerCase()) : current?.colors ?? [],
+    };
+  }
+
+  private ideasRoutes(method: string, rest: string[], body: unknown): Idea[] {
+    const list = () => structuredClone(this.data.ideas);
+    if (method === 'GET' && rest.length === 0) return list();
+    if (method === 'POST' && rest.length === 0) {
+      this.data.ideas = [...this.data.ideas, { id: newId(), ...this.ideaValues(body as Partial<Idea>), photos: [] }];
+      return list();
+    }
+    const idea = this.find(this.data.ideas, rest[0], 'Idée introuvable.');
+    // Photos stay in memory as data URLs: <img> requests do not go through the HTTP interceptor.
+    if (rest[1] === 'photos') {
+      if (method === 'POST' && rest.length === 2) {
+        const data = (body as { data?: unknown } | null)?.data;
+        if (typeof data !== 'string' || !data) throw new DemoHttpError(400, 'Photo invalide.');
+        if (idea.photos.length >= MAX_IDEA_PHOTOS) throw new DemoHttpError(409, `${MAX_IDEA_PHOTOS} photos au maximum par idée.`);
+        idea.photos = [...idea.photos, { id: newId(), url: `data:image/jpeg;base64,${data}` }];
+        return list();
+      }
+      if (method === 'DELETE' && rest.length === 3) {
+        this.find(idea.photos, rest[2], 'Photo introuvable.');
+        idea.photos = idea.photos.filter(photo => photo.id !== rest[2]);
+        return list();
+      }
+    }
+    if (method === 'PATCH' && rest.length === 1) {
+      this.data.ideas = this.data.ideas.map(item => item.id === idea.id
+        ? { ...item, ...this.ideaValues(body as Partial<Idea>, item) } : item);
+      return list();
+    }
+    if (method === 'DELETE' && rest.length === 1) {
+      this.data.ideas = this.data.ideas.filter(item => item.id !== idea.id);
+      return list();
+    }
+    throw new DemoHttpError(404, `Route idées inconnue : ${method} ${rest.join('/')}`);
+  }
+
   private find<T extends { id: string }>(items: T[], id: string, message: string): T {
     const found = items.find(item => item.id === id);
     if (!found) throw new DemoHttpError(404, message);
