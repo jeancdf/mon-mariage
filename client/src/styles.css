@@ -6701,3 +6701,109 @@ textarea {
     flex: 0 0 auto;
   }
 }
+
+/* ── Statistiques ──────────────────────────────────────────────── */
+/* Jean and Alice take the two family colours of the budget split; « côté à choisir » is hatched. */
+.page-stats [data-side='moi'] { background: var(--accent); }
+.page-stats [data-side='elle'] { background: color-mix(in srgb, var(--accent) 40%, var(--surface)); }
+.page-stats [data-side='none'] { background: repeating-linear-gradient(135deg, var(--muted) 0 2px, transparent 2px 5px); }
+.page-stats > .panel,
+.page-stats > .two-column,
+.page-stats > .stat-grid {
+  margin-bottom: 14px;
+}
+.page-stats .stats-verdict {
+  margin: 0 0 14px;
+  color: var(--text);
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 24px;
+  line-height: 1.2;
+}
+.stats-split {
+  display: flex;
+  gap: 2px;
+  height: 30px;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.stats-split i {
+  flex: 1 1 0;
+  min-width: 2px;
+}
+.stats-split-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+.stats-split-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.stats-dot {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+}
+.stats-split-legend .stats-dot { margin-right: 0; }
+.stats-side .panel-title {
+  display: flex;
+  align-items: center;
+}
+.stats-side-total {
+  display: block;
+  margin-bottom: 16px;
+  color: var(--text);
+  font-size: 38px;
+  font-weight: 400;
+  line-height: 1;
+}
+.stats-side-total small,
+.stats-side-answers dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.stats-side-answers {
+  display: grid;
+  gap: 6px;
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.stats-side-answers div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.stats-side-answers dd { margin: 0; color: var(--text); }
+.stats-sides .progress-row,
+.stats-categories .progress-row {
+  grid-template-columns: minmax(80px, 150px) 1fr 32px;
+  font-size: 13px;
+}
+.stats-families ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: family;
+}
+.stats-families li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  counter-increment: family;
+}
+.stats-families li span::before {
+  content: counter(family) ". ";
+  color: var(--muted);
+}
+.stats-families p { margin: 0; font-size: 13px; }

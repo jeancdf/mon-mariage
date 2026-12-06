@@ -1,0 +1,92 @@
+<section class="page page-stats">
+  <header class="page-header">
+    <h1>Statistiques</h1>
+    <p>Qui invite qui, d’après la liste des invités. Les mariés ne sont pas comptés ; un +1 compte du côté de sa propre étiquette.</p>
+  </header>
+
+  @if (!people().length) {
+    <p class="panel stats-empty">Aucun invité pour l’instant.</p>
+  } @else {
+    @let sideList = sides();
+    <article class="panel stats-duel">
+      <h2 class="panel-title">Alice ou Jean : qui invite le plus ?</h2>
+      <p class="stats-verdict">{{ verdict() }}</p>
+      <div class="stats-split" role="img"
+        [attr.aria-label]="sideList[0].name + ' ' + sideList[0].share + ' %, ' + sideList[1].name + ' ' + sideList[1].share + ' %'">
+        @for (side of sideList; track side.key) {
+          @if (side.total) {
+            <i [attr.data-side]="side.key" [style.flex-grow]="side.total"></i>
+          }
+        }
+        @if (unsided()) {
+          <i data-side="none" [style.flex-grow]="unsided()"></i>
+        }
+      </div>
+      <p class="stats-split-legend">
+        @for (side of sideList; track side.key) {
+          <span><i class="stats-dot" [attr.data-side]="side.key"></i>{{ side.name }} · {{ side.total }} ({{ side.share }} %)</span>
+        }
+        @if (unsided()) {
+          <span><i class="stats-dot" data-side="none"></i>Côté à choisir · {{ unsided() }}</span>
+        }
+      </p>
+    </article>
+
+    <div class="two-column stats-sides">
+      @for (side of sideList; track side.key) {
+        <article class="panel stats-side">
+          <h2 class="panel-title"><i class="stats-dot" [attr.data-side]="side.key"></i>Côté {{ side.name }}</h2>
+          <strong class="stats-side-total">{{ side.total }}<small> personnes</small></strong>
+          @for (group of side.groups; track group.key) {
+            <div class="progress-row">
+              <span>{{ group.label }}</span>
+              <div class="progress-track"><i [attr.data-side]="side.key" [style.width.%]="percent(group.count, side.total)"></i></div>
+              <strong>{{ group.count }}</strong>
+            </div>
+          }
+          <dl class="stats-side-answers">
+            <div><dt>Religieux</dt><dd>{{ side.religiousConfirmed }} confirmés sur {{ side.religiousTotal }}</dd></div>
+            <div><dt>Civil</dt><dd>{{ side.civilConfirmed }} confirmés sur {{ side.civilTotal }}</dd></div>
+            <div><dt>Ont répondu</dt><dd>{{ side.answered }} % (religieux)</dd></div>
+          </dl>
+        </article>
+      }
+    </div>
+
+    <div class="stat-grid stats-figures">
+      @for (figure of figures(); track figure.label) {
+        <div class="stat-card">
+          <span class="stat-card-label">{{ figure.label }}</span>
+          <strong>{{ figure.value }}</strong>
+          <span>{{ figure.note }}</span>
+        </div>
+      }
+    </div>
+
+    <div class="two-column">
+      <article class="panel stats-categories">
+        <h2 class="panel-title">Par étiquette</h2>
+        @for (row of byCategory(); track row.category) {
+          <div class="progress-row">
+            <span>{{ row.label }}</span>
+            <div class="progress-track"><i [attr.data-side]="row.side" [style.width.%]="row.width"></i></div>
+            <strong>{{ row.count }}</strong>
+          </div>
+        }
+      </article>
+
+      <article class="panel stats-families">
+        <h2 class="panel-title">Les familles les plus nombreuses</h2>
+        @if (bigFamilies().length) {
+          <ol>
+            @for (family of bigFamilies(); track family.name) {
+              <li><span>{{ family.name }}</span><strong>{{ family.count }}</strong></li>
+            }
+          </ol>
+        } @else {
+          <p class="muted">Aucun nom de famille ne revient trois fois ou plus.</p>
+        }
+      </article>
+    </div>
+  }
+</section>

@@ -32,6 +32,12 @@ export const routes: Routes = [
       { path: 'aucun-acces', component: AccessDeniedComponent },
       { path: 'dashboard', component: DashboardComponent, canActivate: [permissionGuard], data: { section: 'dashboard' } },
       { path: 'invites', component: GuestsComponent, canActivate: [permissionGuard], data: { section: 'guests' } },
+      {
+        path: 'statistiques',
+        loadComponent: () => import('./features/stats/stats.component').then(module => module.StatsComponent),
+        canActivate: [permissionGuard],
+        data: { section: 'guests' },
+      },
       { path: 'prestataires', component: VendorsComponent, canActivate: [permissionGuard], data: { section: 'vendors' } },
       { path: 'hebergement', component: HousingComponent, canActivate: [permissionGuard], data: { section: 'housing' } },
       // Logements now live on Hébergement (one sheet per house): keep the old links working.
