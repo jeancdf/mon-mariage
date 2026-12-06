@@ -190,7 +190,7 @@ describe('civil rooms and stays', () => {
   it('records arrival and departure, rejecting departure before arrival and bad values', async () => {
     const { service, rows } = fixture();
     const state = await service.saveStay('g2', { arrivalAt: '2027-06-12T15:00', departureAt: '2027-06-14T11:00' });
-    assert.deepEqual(state.stays, [{ personId: 'g2', roomId: null, arrivalAt: '2027-06-12T15:00', departureAt: '2027-06-14T11:00' }]);
+    assert.deepEqual(state.stays, [{ personId: 'g2', roomId: null, arrivalAt: '2027-06-12T15:00', departureAt: '2027-06-14T11:00', offsite: false }]);
     await assert.rejects(service.saveStay('g2', { departureAt: '2027-06-12T10:00' }), /après/);
     await assert.rejects(service.saveStay('g2', { arrivalAt: '2027-02-30T10:00' }), /invalides/);
     await assert.rejects(service.saveStay('g2', { arrivalAt: '12/06/2027' }), /invalides/);
@@ -243,7 +243,7 @@ describe('civil rooms and stays', () => {
     await service.saveStay('g1', { roomId, arrivalAt: '2027-06-12T15:00' });
     const state = await service.deleteRoom(roomId);
     assert.equal(state.rooms.length, 0);
-    assert.deepEqual(state.stays, [{ personId: 'g1', roomId: null, arrivalAt: '2027-06-12T15:00', departureAt: null }]);
+    assert.deepEqual(state.stays, [{ personId: 'g1', roomId: null, arrivalAt: '2027-06-12T15:00', departureAt: null, offsite: false }]);
   });
 });
 
@@ -318,7 +318,7 @@ describe('MCP civil wedding tools', () => {
     await call('civil_delete_room', { room_id: room.id, confirmation_token: deletion.confirmation_token });
     const clear = { person_id: 'g1', room_id: null, arrival_at: null, departure_at: null };
     const preview = await call('civil_set_stay', clear);
-    assert.deepEqual(preview.impact.stay, { ...clear, arrival_at: '2027-06-12T19:00' });
+    assert.deepEqual(preview.impact.stay, { ...clear, arrival_at: '2027-06-12T19:00', sleeps_offsite: false });
     assert.equal((await call('civil_get_state')).stays.length, 1);
     assert.equal((await call('civil_set_stay', { ...clear, confirmation_token: preview.confirmation_token })).stay, null);
     assert.deepEqual((await call('civil_get_state')).stays, []);

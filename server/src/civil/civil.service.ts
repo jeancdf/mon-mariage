@@ -16,7 +16,7 @@ export interface CivilRoom {
   id: string; building: string; name: string; floor: string; bedType: BedType; beds: number; bedding: string;
   ambiance: CivilAmbiance; photos: CivilRoomPhoto[];
 }
-export interface CivilStay { personId: string; roomId: string | null; arrivalAt: string | null; departureAt: string | null }
+export interface CivilStay { personId: string; roomId: string | null; arrivalAt: string | null; departureAt: string | null; offsite: boolean }
 export interface CivilState {
   venue: CivilVenue;
   rooms: CivilRoom[];
@@ -24,7 +24,7 @@ export interface CivilState {
   people: ReturnType<typeof civilPeople>;
 }
 type RoomInput = { building?: unknown; name?: unknown; floor?: unknown; bedType?: unknown; beds?: unknown; bedding?: unknown; ambiance?: unknown };
-type StayInput = { roomId?: unknown; arrivalAt?: unknown; departureAt?: unknown };
+type StayInput = { roomId?: unknown; arrivalAt?: unknown; departureAt?: unknown; offsite?: unknown };
 
 const capacity = (room: Pick<CivilRoom, 'beds' | 'bedType'>) => room.beds * (room.bedType === 'double' ? 2 : 1);
 const byName = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' });
@@ -124,7 +124,7 @@ export class CivilService implements OnApplicationBootstrap {
       rooms: rooms
         .map(room => toRoom(room, photos.filter(photo => photo.roomId === room.id).map(photo => photo.id)))
         .sort((a, b) => byName.compare(a.building, b.building) || byName.compare(a.name, b.name)),
-      stays: stays.map(({ personId, roomId, arrivalAt, departureAt }) => ({ personId, roomId, arrivalAt, departureAt })),
+      stays: stays.map(({ personId, roomId, arrivalAt, departureAt, offsite }) => ({ personId, roomId, arrivalAt, departureAt, offsite: offsite ?? false })),
       // Placement projection only: no email, notes or invitation tokens.
       people: guests.flatMap(civilPeople),
     };
@@ -226,7 +226,7 @@ export class CivilService implements OnApplicationBootstrap {
       // Occupants keep their arrival and departure; stays with neither room nor dates are removed.
       const stays = manager.getRepository(CivilStayEntity);
       for (const stay of await stays.find({ where: { roomId } })) {
-        if (stay.arrivalAt || stay.departureAt) {
+        if (stay.arrivalAt || stay.departureAt || stay.offsite) {
           await stays.update({ personId: stay.personId }, { roomId: null });
         } else {
           await stays.delete(stay.personId);
@@ -279,7 +279,10 @@ export class CivilService implements OnApplicationBootstrap {
     return { contentType: photo.contentType, data: photo.data };
   }
 
-  /** Updates only the fields present in the body. A person left with no room and no dates is removed. */
+  /**
+   * Updates only the fields present in the body. Sleeping off site and having a room exclude each other:
+   * the last one sent wins. A person left with no room, no dates and not off site is removed.
+   */
   async saveStay(personId: string, input: StayInput): Promise<CivilState> {
     const body = input ?? {};
     return this.transaction(async manager => {
@@ -287,7 +290,12 @@ export class CivilService implements OnApplicationBootstrap {
       if (!person) throw new NotFoundException('Personne introuvable.');
       const stays = manager.getRepository(CivilStayEntity);
       const stay = await stays.findOne({ where: { personId } })
-        ?? stays.create({ personId, roomId: null, arrivalAt: null, departureAt: null });
+        ?? stays.create({ personId, roomId: null, arrivalAt: null, departureAt: null, offsite: false });
+      if ('offsite' in body) {
+        if (typeof body.offsite !== 'boolean') throw new BadRequestException('« Ne dort pas sur place » invalide.');
+        stay.offsite = body.offsite;
+        if (body.offsite) stay.roomId = null;
+      }
       if ('arrivalAt' in body) stay.arrivalAt = this.dateTime(body.arrivalAt, 'Arrivée');
       if ('departureAt' in body) stay.departureAt = this.dateTime(body.departureAt, 'Départ');
       if (stay.arrivalAt && stay.departureAt && stay.departureAt <= stay.arrivalAt) {
@@ -302,10 +310,12 @@ export class CivilService implements OnApplicationBootstrap {
           if (!room) throw new NotFoundException('Chambre introuvable.');
           if (await stays.count({ where: { roomId } }) >= capacity(room)) throw new ConflictException('Cette chambre est complète.');
         }
+        if (roomId && body.offsite === true) throw new BadRequestException('Une personne qui ne dort pas sur place n’a pas de chambre.');
         stay.roomId = roomId as string | null;
+        if (roomId) stay.offsite = false;
       }
-      if (!stay.roomId && !stay.arrivalAt && !stay.departureAt) await stays.delete({ personId });
-      else await stays.save({ personId, roomId: stay.roomId, arrivalAt: stay.arrivalAt, departureAt: stay.departureAt });
+      if (!stay.roomId && !stay.arrivalAt && !stay.departureAt && !stay.offsite) await stays.delete({ personId });
+      else await stays.save({ personId, roomId: stay.roomId, arrivalAt: stay.arrivalAt, departureAt: stay.departureAt, offsite: stay.offsite ?? false });
       return this.read(manager);
     });
   }

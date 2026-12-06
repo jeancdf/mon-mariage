@@ -18,8 +18,8 @@ const roomOutput = ({ id, building, name, floor, bedType, beds, bedding, ambianc
   id, building, name, floor, bed_type: bedType, beds, bedding, ambiance, capacity: beds * (bedType === 'double' ? 2 : 1),
   photo_count: photos.length,
 });
-const stayOutput = ({ personId, roomId, arrivalAt, departureAt }: CivilStay) => ({
-  person_id: personId, room_id: roomId, arrival_at: arrivalAt, departure_at: departureAt,
+const stayOutput = ({ personId, roomId, arrivalAt, departureAt, offsite }: CivilStay) => ({
+  person_id: personId, room_id: roomId, arrival_at: arrivalAt, departure_at: departureAt, sleeps_offsite: offsite,
 });
 const roomInput = ({ bed_type, ...fields }: Partial<z.infer<typeof roomFields>>) =>
   bed_type === undefined ? fields : { ...fields, bedType: bed_type };
@@ -123,19 +123,21 @@ export const civilTools = ({ civil }: McpToolDeps): McpToolDefinition[] => [
   },
   {
     name: 'civil_set_stay', title: 'Modifier un séjour au mariage civil',
-    description: 'Affecte ou déplace une personne pour tout son séjour et précise son arrivée ou son départ (heure locale AAAA-MM-JJTHH:mm). Un champ omis est conservé, null l’efface. Passer les trois champs à null retire le séjour après confirmation.',
+    description: 'Affecte ou déplace une personne pour tout son séjour et précise son arrivée ou son départ (heure locale AAAA-MM-JJTHH:mm). sleeps_offsite: true pour une personne invitée qui dort chez elle (elle perd sa chambre). Un champ omis est conservé, null l’efface. Tout retirer supprime le séjour après confirmation.',
     toolset: 'civil', mode: 'D', access: edit, idempotent: true,
     input: z.object({
       person_id: zId, room_id: roomId.nullable().optional(), arrival_at: localTime.nullable().optional(), departure_at: localTime.nullable().optional(),
+      sleeps_offsite: z.boolean().optional(),
     }),
-    needsConfirmation: async ({ person_id, room_id, arrival_at, departure_at }) => {
+    needsConfirmation: async ({ person_id, room_id, arrival_at, departure_at, sleeps_offsite }) => {
       const { stays } = await civil.state();
       const current = stays.find(item => item.personId === person_id);
       if (!current) return false;
       const nextRoomId = room_id !== undefined ? room_id : current.roomId;
       const nextArrivalAt = arrival_at !== undefined ? arrival_at : current.arrivalAt;
       const nextDepartureAt = departure_at !== undefined ? departure_at : current.departureAt;
-      return nextRoomId === null && nextArrivalAt === null && nextDepartureAt === null;
+      const nextOffsite = sleeps_offsite !== undefined ? sleeps_offsite : room_id ? false : current.offsite;
+      return nextRoomId === null && nextArrivalAt === null && nextDepartureAt === null && !nextOffsite;
     },
     preview: async ({ person_id }) => {
       const { people, stays } = await civil.state();
@@ -143,11 +145,12 @@ export const civilTools = ({ civil }: McpToolDeps): McpToolDefinition[] => [
       const stay = stays.find(item => item.personId === person_id);
       return { summary: 'Retirer la chambre, l’arrivée et le départ de cette personne.', impact: { stay: stay ? stayOutput(stay) : null } };
     },
-    handler: async ({ person_id, room_id, arrival_at, departure_at }, ctx) => {
+    handler: async ({ person_id, room_id, arrival_at, departure_at, sleeps_offsite }, ctx) => {
       const patch = {
         ...(room_id !== undefined && { roomId: room_id }),
         ...(arrival_at !== undefined && { arrivalAt: arrival_at }),
         ...(departure_at !== undefined && { departureAt: departure_at }),
+        ...(sleeps_offsite !== undefined && { offsite: sleeps_offsite }),
       };
       if (!Object.keys(patch).length) throw new McpToolError('Indiquez la chambre, l’arrivée ou le départ à modifier.');
       const { stays } = await civil.saveStay(person_id, patch);

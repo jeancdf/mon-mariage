@@ -61,6 +61,7 @@ export class CivilComponent {
   stayRoomId = '';
   stayArrival = '';
   stayDeparture = '';
+  stayOffsite = false;
 
   readonly people = computed(() => this.state()?.people ?? []);
   readonly personMap = computed(() => new Map(this.people().map(person => [person.id, person])));
@@ -79,7 +80,12 @@ export class CivilComponent {
     return [...groups].map(([name, rooms]) => ({ name, rooms }));
   });
   readonly buildingNames = computed(() => this.buildings().map(building => building.name));
-  readonly withoutRoom = computed(() => this.people().filter(person => !this.stayMap().get(person.id)?.roomId));
+  /** Waiting for a room: locals who sleep at home are not. */
+  readonly withoutRoom = computed(() => this.people().filter(person => {
+    const stay = this.stayMap().get(person.id);
+    return !stay?.roomId && !stay?.offsite;
+  }));
+  readonly offsitePeople = computed(() => this.people().filter(person => this.stayMap().get(person.id)?.offsite));
   readonly totals = computed(() => {
     const rooms = this.state()?.rooms ?? [];
     return {
@@ -188,6 +194,7 @@ export class CivilComponent {
   }
 
   roomLabel(stay: CivilStay | undefined): string {
+    if (stay?.offsite) return 'Ne dort pas sur place';
     const room = stay?.roomId ? this.roomMap().get(stay.roomId) : undefined;
     return room ? `${room.building} · ${room.name}` : 'Sans chambre';
   }
@@ -237,6 +244,7 @@ export class CivilComponent {
     this.stayRoomId = stay?.roomId ?? '';
     this.stayArrival = stay?.arrivalAt ?? '';
     this.stayDeparture = stay?.departureAt ?? '';
+    this.stayOffsite = stay?.offsite ?? false;
   }
 
   selectedPerson(): GuestPerson | undefined {
@@ -254,14 +262,15 @@ export class CivilComponent {
   async saveStay(): Promise<void> {
     if (this.uploading() || !this.selectedPersonId || this.stayInvalid()) return;
     const saved = await this.write(() => this.api.saveStay(this.selectedPersonId, {
-      roomId: this.stayRoomId || null, arrivalAt: this.stayArrival || null, departureAt: this.stayDeparture || null,
+      roomId: this.stayOffsite ? null : this.stayRoomId || null, offsite: this.stayOffsite,
+      arrivalAt: this.stayArrival || null, departureAt: this.stayDeparture || null,
     }), 'Impossible d’enregistrer le séjour.', 'Séjour enregistré.');
     if (saved) this.closePerson();
   }
 
   async clearStay(): Promise<void> {
     if (this.uploading() || !this.selectedPersonId) return;
-    const saved = await this.write(() => this.api.saveStay(this.selectedPersonId, { roomId: null, arrivalAt: null, departureAt: null }),
+    const saved = await this.write(() => this.api.saveStay(this.selectedPersonId, { roomId: null, arrivalAt: null, departureAt: null, offsite: false }),
       'Impossible de retirer cette personne.', 'Chambre et horaires retirés.');
     if (saved) this.closePerson();
   }

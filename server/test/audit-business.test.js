@@ -613,8 +613,30 @@ describe('M20: CivilService', () => {
     await assert.rejects(() => service.saveStay('g1', { roomId: 'not-a-uuid' }), NotFoundException);
     const state = await service.deleteRoom(roomId);
     assert.deepEqual(state.stays, [
-      { personId: 'g2', roomId: null, arrivalAt: '2027-06-12T15:00', departureAt: null },
+      { personId: 'g2', roomId: null, arrivalAt: '2027-06-12T15:00', departureAt: null, offsite: false },
     ]);
+  });
+
+  it('keeps a person who sleeps off site out of every room, until a room is given again', async () => {
+    const roomId = randomUUID();
+    const db = makeRelationalDb({
+      [GuestEntity.name]: [guest('g1', { invitedCivil: true })],
+      [CivilVenueEntity.name]: [{ id: 1, name: 'Mairie', address: '', notes: '' }],
+      [CivilRoomEntity.name]: [{ id: roomId, building: 'A', name: 'Bleue', floor: '', bedType: 'double', beds: 1, bedding: '', ambiance: '' }],
+      [CivilStayEntity.name]: [{ personId: 'g1', roomId, arrivalAt: null, departureAt: null, offsite: false }],
+    });
+    const service = new CivilService(db.manager.getRepository(CivilVenueEntity));
+
+    let state = await service.saveStay('g1', { offsite: true });
+    assert.deepEqual(state.stays, [{ personId: 'g1', roomId: null, arrivalAt: null, departureAt: null, offsite: true }]);
+    await assert.rejects(() => service.saveStay('g1', { offsite: 'oui' }), BadRequestException);
+    await assert.rejects(() => service.saveStay('g1', { roomId, offsite: true }), BadRequestException);
+
+    state = await service.saveStay('g1', { roomId });
+    assert.deepEqual(state.stays, [{ personId: 'g1', roomId, arrivalAt: null, departureAt: null, offsite: false }]);
+    state = await service.saveStay('g1', { offsite: true });
+    state = await service.saveStay('g1', { offsite: false });
+    assert.deepEqual(state.stays, []);
   });
 });
 

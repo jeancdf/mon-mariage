@@ -222,14 +222,14 @@ const buildCivil = (): Omit<CivilState, 'people'> => ({
     { id: 'dcr7', building: 'Roulottes', name: 'Roulotte 2', floor: '', bedType: 'double', beds: 1, bedding: '', ambiance: '', photos: [] },
   ],
   stays: [
-    { personId: 'dg1', roomId: 'dcr1', arrivalAt: `${shiftDays(CIVIL_DAY, -1)}T16:00`, departureAt: `${shiftDays(CIVIL_DAY, 1)}T11:00` },
-    { personId: 'dg2', roomId: 'dcr1', arrivalAt: `${shiftDays(CIVIL_DAY, -1)}T16:00`, departureAt: `${shiftDays(CIVIL_DAY, 1)}T11:00` },
-    { personId: 'dg3', roomId: 'dcr2', arrivalAt: `${shiftDays(CIVIL_DAY, -1)}T18:30`, departureAt: `${shiftDays(CIVIL_DAY, 1)}T10:00` },
-    { personId: 'dg3__plus_one', roomId: 'dcr2', arrivalAt: `${shiftDays(CIVIL_DAY, -1)}T18:30`, departureAt: `${shiftDays(CIVIL_DAY, 1)}T10:00` },
-    { personId: 'dg4', roomId: 'dcr4', arrivalAt: `${CIVIL_DAY}T09:30`, departureAt: `${shiftDays(CIVIL_DAY, 1)}T11:00` },
-    { personId: 'dg4__plus_one', roomId: 'dcr4', arrivalAt: `${CIVIL_DAY}T09:30`, departureAt: `${shiftDays(CIVIL_DAY, 1)}T11:00` },
-    { personId: 'dg7', roomId: 'dcr6', arrivalAt: `${CIVIL_DAY}T10:00`, departureAt: null },
-    { personId: 'dg8', roomId: null, arrivalAt: `${CIVIL_DAY}T12:15`, departureAt: `${CIVIL_DAY}T22:00` },
+    { personId: 'dg1', roomId: 'dcr1', arrivalAt: `${shiftDays(CIVIL_DAY, -1)}T16:00`, departureAt: `${shiftDays(CIVIL_DAY, 1)}T11:00`, offsite: false },
+    { personId: 'dg2', roomId: 'dcr1', arrivalAt: `${shiftDays(CIVIL_DAY, -1)}T16:00`, departureAt: `${shiftDays(CIVIL_DAY, 1)}T11:00`, offsite: false },
+    { personId: 'dg3', roomId: 'dcr2', arrivalAt: `${shiftDays(CIVIL_DAY, -1)}T18:30`, departureAt: `${shiftDays(CIVIL_DAY, 1)}T10:00`, offsite: false },
+    { personId: 'dg3__plus_one', roomId: 'dcr2', arrivalAt: `${shiftDays(CIVIL_DAY, -1)}T18:30`, departureAt: `${shiftDays(CIVIL_DAY, 1)}T10:00`, offsite: false },
+    { personId: 'dg4', roomId: 'dcr4', arrivalAt: `${CIVIL_DAY}T09:30`, departureAt: `${shiftDays(CIVIL_DAY, 1)}T11:00`, offsite: false },
+    { personId: 'dg4__plus_one', roomId: 'dcr4', arrivalAt: `${CIVIL_DAY}T09:30`, departureAt: `${shiftDays(CIVIL_DAY, 1)}T11:00`, offsite: false },
+    { personId: 'dg7', roomId: 'dcr6', arrivalAt: `${CIVIL_DAY}T10:00`, departureAt: null, offsite: false },
+    { personId: 'dg8', roomId: null, arrivalAt: `${CIVIL_DAY}T12:15`, departureAt: `${CIVIL_DAY}T22:00`, offsite: true },
   ],
 });
 

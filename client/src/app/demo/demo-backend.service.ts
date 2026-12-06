@@ -415,7 +415,7 @@ export class DemoBackendService {
       const personId = rest[1];
       this.find(this.data.guests.flatMap(civilPeople), personId, 'Personne introuvable.');
       const patch = (body ?? {}) as Partial<CivilStay>;
-      const stay: CivilStay = { ...(civil.stays.find(item => item.personId === personId) ?? { personId, roomId: null, arrivalAt: null, departureAt: null }) };
+      const stay: CivilStay = { ...(civil.stays.find(item => item.personId === personId) ?? { personId, roomId: null, arrivalAt: null, departureAt: null, offsite: false }) };
       const time = (value: unknown): string | null => {
         if (value === null || value === '') return null;
         if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw new DemoHttpError(400, 'Date et heure invalides.');
@@ -424,15 +424,21 @@ export class DemoBackendService {
       if ('arrivalAt' in patch) stay.arrivalAt = time(patch.arrivalAt);
       if ('departureAt' in patch) stay.departureAt = time(patch.departureAt);
       if (stay.arrivalAt && stay.departureAt && stay.departureAt <= stay.arrivalAt) throw new DemoHttpError(400, 'Le départ doit être après l’arrivée.');
+      if ('offsite' in patch) {
+        stay.offsite = patch.offsite === true;
+        if (stay.offsite) stay.roomId = null;
+      }
       if ('roomId' in patch) {
+        if (patch.roomId && patch.offsite === true) throw new DemoHttpError(400, 'Une personne qui ne dort pas sur place n’a pas de chambre.');
         if (patch.roomId && patch.roomId !== stay.roomId) {
           const room = this.find(civil.rooms, patch.roomId, 'Chambre introuvable.');
           if (occupants(room.id) >= capacity(room)) throw new DemoHttpError(409, 'Cette chambre est complète.');
         }
         stay.roomId = patch.roomId ?? null;
+        if (stay.roomId) stay.offsite = false;
       }
       const others = civil.stays.filter(item => item.personId !== personId);
-      civil.stays = stay.roomId || stay.arrivalAt || stay.departureAt ? [...others, stay] : others;
+      civil.stays = stay.roomId || stay.arrivalAt || stay.departureAt || stay.offsite ? [...others, stay] : others;
       return this.civilState();
     }
     throw new DemoHttpError(404, `Route mariage civil inconnue : ${method} ${rest.join('/')}`);

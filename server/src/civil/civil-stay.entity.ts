@@ -20,4 +20,8 @@ export class CivilStayEntity {
 
   @Column({ type: 'text', nullable: true })
   departureAt!: string | null;
+
+  /** Invited but sleeps at home (a local): never in a room, and not counted as waiting for one. */
+  @Column({ type: 'boolean', default: false })
+  offsite!: boolean;
 }

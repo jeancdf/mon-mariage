@@ -18,8 +18,8 @@ describe('Civil wedding page', () => {
       { id: 'r2', building: 'Chalets', name: 'Chalet 1', floor: '', bedType: 'single', beds: 1, bedding: 'Canapé-lit', ambiance: '', photos: [] },
     ],
     stays: [
-      { personId: 'a', roomId: 'r1', arrivalAt: '2027-06-12T16:00', departureAt: '2027-06-14T11:00' },
-      { personId: 'b', roomId: 'r2', arrivalAt: '2027-06-13T09:30', departureAt: null },
+      { personId: 'a', roomId: 'r1', arrivalAt: '2027-06-12T16:00', departureAt: '2027-06-14T11:00', offsite: false },
+      { personId: 'b', roomId: 'r2', arrivalAt: '2027-06-13T09:30', departureAt: null, offsite: false },
     ],
     people: [person('a', 'Anna'), person('b', 'Basile'), person('c', 'Chloé')],
   };
@@ -59,6 +59,20 @@ describe('Civil wedding page', () => {
     expect(component.bedLabel(state.rooms[1])).toBe('Canapé-lit');
   });
 
+  it('takes locals who sleep at home out of « Sans chambre » and saves them without a room', async () => {
+    const withLocal: CivilState = { ...structuredClone(state), stays: [...structuredClone(state.stays),
+      { personId: 'c', roomId: null, arrivalAt: null, departureAt: null, offsite: true }] };
+    component.state.set(withLocal);
+    expect(component.withoutRoom()).toEqual([]);
+    expect(component.offsitePeople().map(item => item.id)).toEqual(['c']);
+    expect(component.roomLabel(withLocal.stays[2])).toBe('Ne dort pas sur place');
+
+    component.selectPerson('b');
+    component.stayOffsite = true;
+    await component.saveStay();
+    expect(saveStay).toHaveBeenCalledWith('b', { roomId: null, offsite: true, arrivalAt: '2027-06-13T09:30', departureAt: null });
+  });
+
   it('lists arrivals and departures in time order, day by day', () => {
     const schedule = component.schedule();
     expect(schedule.map(group => group.day)).toEqual(['2027-06-12', '2027-06-13', '2027-06-14']);
@@ -92,7 +106,7 @@ describe('Civil wedding page', () => {
     expect(component.stayInvalid()).toBe(true);
     component.stayDeparture = '2027-06-14T10:00';
     await component.saveStay();
-    expect(saveStay).toHaveBeenCalledWith('c', { roomId: 'r1', arrivalAt: '2027-06-13T10:00', departureAt: '2027-06-14T10:00' });
+    expect(saveStay).toHaveBeenCalledWith('c', { roomId: 'r1', offsite: false, arrivalAt: '2027-06-13T10:00', departureAt: '2027-06-14T10:00' });
     expect(component.selectedPersonId).toBe('');
   });
 

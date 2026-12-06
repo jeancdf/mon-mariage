@@ -4374,6 +4374,31 @@ textarea {
 
 /* ── Mariage civil ─────────────────────────────────────────────── */
 
+.civil-offsite-toggle {
+  display: inline-flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 14px;
+  cursor: pointer;
+}
+.civil-offsite-toggle input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.civil-offsite-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .civil-venue {
   margin-bottom: 20px;
 }
@@ -4387,6 +4412,7 @@ textarea {
 }
 
 .civil-venue h2,
+.civil-offsite h2,
 .civil-schedule h2 {
   margin: 0;
   color: var(--text);
@@ -4626,10 +4652,12 @@ textarea {
   font-size: 13px;
 }
 
+.civil-offsite,
 .civil-schedule {
   margin-top: 28px;
 }
 
+.civil-offsite > header,
 .civil-schedule > header {
   margin-bottom: 8px;
 }

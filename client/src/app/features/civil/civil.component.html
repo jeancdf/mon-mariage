@@ -15,7 +15,10 @@
     <header class="page-header split">
       <div>
         <h1>Mariage civil</h1>
-        <p>{{ totals().occupied }} / {{ totals().capacity }} places occupées · {{ totals().expected }} personne{{ totals().expected > 1 ? 's' : '' }} avec un séjour</p>
+        <p>
+          {{ totals().occupied }} / {{ totals().capacity }} places occupées · {{ totals().expected }} personne{{ totals().expected > 1 ? 's' : '' }} avec un séjour
+          @if (offsitePeople().length) { · {{ offsitePeople().length }} ne dor{{ offsitePeople().length > 1 ? 'ment' : 't' }} pas sur place }
+        </p>
       </div>
       @if (auth.can('housing', 'edit')) {
         <button class="btn secondary" type="button" [disabled]="saving() || uploading()" [attr.aria-pressed]="managing()" (click)="toggleManaging()">
@@ -67,8 +70,12 @@
           </header>
           @if (auth.can('housing', 'edit')) {
             <div class="stay-form">
+              <label class="civil-offsite-toggle">
+                <input type="checkbox" [(ngModel)]="stayOffsite" [disabled]="saving()" />
+                <span>Ne dort pas sur place <span class="muted">· rentre dormir chez soi</span></span>
+              </label>
               <label class="field"><span>Chambre</span>
-                <select [(ngModel)]="stayRoomId" [disabled]="saving()">
+                <select [(ngModel)]="stayRoomId" [disabled]="saving() || stayOffsite">
                   <option value="">Sans chambre</option>
                   @for (room of current.rooms; track room.id) {
                     <option [value]="room.id" [disabled]="isRoomFull(room) && !roomGuests(room).includes(person.id)">
@@ -245,6 +252,17 @@
           <p class="muted">Aucune chambre pour l’instant.@if (auth.can('housing', 'edit')) { Utilisez « Gérer le lieu et les chambres » pour en ajouter. }</p>
         }
       </div>
+
+      @if (offsitePeople().length) {
+        <section class="panel civil-offsite" aria-labelledby="civil-offsite-title">
+          <header><h2 id="civil-offsite-title">Ne dorment pas sur place · {{ offsitePeople().length }}</h2></header>
+          <ul class="civil-offsite-list">
+            @for (person of offsitePeople(); track person.id) {
+              <li><button class="link-button" type="button" (click)="selectPerson(person.id)">{{ personLabel(person.id) }}</button></li>
+            }
+          </ul>
+        </section>
+      }
 
       <section class="panel civil-schedule" aria-labelledby="civil-schedule-title">
         <header><h2 id="civil-schedule-title">Arrivées et départs</h2></header>

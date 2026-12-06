@@ -19,7 +19,8 @@ export type CivilRoomInput = Omit<CivilRoom, 'id' | 'photos'>;
 /** Same limit as the server. */
 export const MAX_ROOM_PHOTOS = 6;
 /** Times are local wall-clock values at the venue: "YYYY-MM-DDTHH:mm". */
-export interface CivilStay { personId: string; roomId: string | null; arrivalAt: string | null; departureAt: string | null }
+/** offsite: invited but sleeps at home (a local), so never in a room. */
+export interface CivilStay { personId: string; roomId: string | null; arrivalAt: string | null; departureAt: string | null; offsite: boolean }
 export interface CivilState { venue: CivilVenue; rooms: CivilRoom[]; stays: CivilStay[]; people: GuestPerson[] }
 
 @Injectable({ providedIn: 'root' })
