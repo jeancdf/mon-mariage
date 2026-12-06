@@ -73,6 +73,30 @@ describe('Civil wedding page', () => {
     expect(saveStay).toHaveBeenCalledWith('b', { roomId: null, offsite: true, arrivalAt: '2027-06-13T09:30', departureAt: null });
   });
 
+  it('offers the same room to the linked partner, unless they sleep at home', async () => {
+    const stay = (personId: string, roomId: string | null, offsite = false) => ({ personId, roomId, arrivalAt: null, departureAt: null, offsite });
+    const linked: CivilState = { ...structuredClone(state),
+      rooms: [...structuredClone(state.rooms), { id: 'r3', building: 'Maison', name: 'Chambre 3', floor: '', bedType: 'double', beds: 1, bedding: '', ambiance: '', photos: [] }],
+      people: [person('a', 'Anna'), person('b', 'Basile'), { ...person('c', 'Chloé'), partnerId: 'd' }, { ...person('d', 'Denis'), partnerId: 'c' }],
+    };
+    component.state.set(linked);
+    const withChloe = { ...structuredClone(linked), stays: [...linked.stays, stay('c', 'r3')] };
+    saveStay.mockResolvedValueOnce(withChloe);
+    await component.moveTo('c', component.roomMap().get('r3')!);
+    expect(component.pairSuggestion()).toEqual({ partnerId: 'd', partnerName: 'Denis Martin', roomId: 'r3' });
+
+    saveStay.mockResolvedValueOnce({ ...withChloe, stays: [...withChloe.stays, stay('d', 'r3')] });
+    await component.acceptPairSuggestion();
+    expect(saveStay).toHaveBeenLastCalledWith('d', { roomId: 'r3' });
+    expect(component.pairSuggestion()).toBeNull();
+
+    const denisHome = { ...structuredClone(linked), stays: [...linked.stays, stay('d', null, true)] };
+    component.state.set(denisHome);
+    saveStay.mockResolvedValueOnce({ ...denisHome, stays: [...denisHome.stays, stay('c', 'r3')] });
+    await component.moveTo('c', component.roomMap().get('r3')!);
+    expect(component.pairSuggestion()).toBeNull();
+  });
+
   it('lists arrivals and departures in time order, day by day', () => {
     const schedule = component.schedule();
     expect(schedule.map(group => group.day)).toEqual(['2027-06-12', '2027-06-13', '2027-06-14']);

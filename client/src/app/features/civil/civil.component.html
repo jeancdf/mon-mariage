@@ -243,6 +243,16 @@
                     <div class="room-empty">Libre</div>
                   }
 
+                  @if (pairSuggestion(); as suggestion) {
+                    @if (suggestion.roomId === room.id) {
+                      <div class="pair-suggestion">
+                        <span>Placer aussi <strong>{{ suggestion.partnerName }}</strong> ici ?</span>
+                        <button class="btn primary small" type="button" [disabled]="saving()" (click)="acceptPairSuggestion()">Oui</button>
+                        <button class="btn secondary small" type="button" (click)="pairSuggestion.set(null)">Non</button>
+                      </div>
+                    }
+                  }
+
                   @if (dragging() && !full) { <div class="drop-hint">Déposer ici</div> }
                 </article>
               }

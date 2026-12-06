@@ -182,6 +182,9 @@ describe('guest identity and safe imports', () => {
     assert.deepEqual([claire.partnerId, claire.category, claire.hasPlusOne], ['victor', 'temoins-elle', false]);
     assert.deepEqual([victor.partnerId, victor.category, victor.email], ['claire', 'temoins-moi', 'victor@example.fr']);
     assert.equal(f.rows(TableGuestEntity)[0].guestId, 'victor');
+    // Placement pages read the partner from the people lists, the civil one included.
+    assert.equal(guestPeople(claire)[0].partnerId, 'victor');
+    assert.equal(civilPeople({ ...victor, invitedCivil: true })[0].partnerId, 'claire');
 
     // Neither can be paired again, nor given a +1, while linked; a patch never changes the link.
     await assert.rejects(f.guests.formCouple('victor', 'g'), /déjà en couple/);

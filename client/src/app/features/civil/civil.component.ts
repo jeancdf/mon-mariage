@@ -11,10 +11,11 @@ import { ConfirmDialogComponent } from '../../shared/confirm-dialog.component';
 import { GuestSidebarComponent } from '../../shared/guest-sidebar.component';
 import { IconComponent } from '../../shared/icon.component';
 import { ToastService } from '../../shared/toast.service';
-import { GuestPerson, stayDatesLabel } from '../../shared/wedding-utils';
+import { GuestPerson, plusOneGuestId, stayDatesLabel } from '../../shared/wedding-utils';
 import { shrinkPhoto } from './shrink-photo';
 
 interface Movement { at: string; person: GuestPerson; kind: 'arrival' | 'departure'; room: string }
+interface PairSuggestion { partnerId: string; partnerName: string; roomId: string }
 
 const emptyRoom = (building = ''): CivilRoomInput => ({ building, name: '', floor: '', bedType: 'double', beds: 1, bedding: '', ambiance: '' });
 export const AMBIANCES: { value: Exclude<CivilAmbiance, ''>; label: string }[] = [
@@ -46,6 +47,8 @@ export class CivilComponent {
   readonly uploading = signal(false);
   /** Photo shown full size: which room and which of its photos. */
   readonly viewer = signal<{ roomId: string; index: number } | null>(null);
+  /** After someone gets a room: offer it to their partner too, as on Hébergement. */
+  readonly pairSuggestion = signal<PairSuggestion | null>(null);
   readonly ambiances = AMBIANCES;
   readonly maxPhotos = MAX_ROOM_PHOTOS;
 
@@ -261,11 +264,17 @@ export class CivilComponent {
 
   async saveStay(): Promise<void> {
     if (this.uploading() || !this.selectedPersonId || this.stayInvalid()) return;
-    const saved = await this.write(() => this.api.saveStay(this.selectedPersonId, {
-      roomId: this.stayOffsite ? null : this.stayRoomId || null, offsite: this.stayOffsite,
+    const personId = this.selectedPersonId;
+    const roomId = this.stayOffsite ? null : this.stayRoomId || null;
+    this.pairSuggestion.set(null);
+    const saved = await this.write(() => this.api.saveStay(personId, {
+      roomId, offsite: this.stayOffsite,
       arrivalAt: this.stayArrival || null, departureAt: this.stayDeparture || null,
     }), 'Impossible d’enregistrer le séjour.', 'Séjour enregistré.');
-    if (saved) this.closePerson();
+    if (saved) {
+      this.closePerson();
+      if (roomId) this.suggestPartner(personId, roomId);
+    }
   }
 
   async clearStay(): Promise<void> {
@@ -290,10 +299,31 @@ export class CivilComponent {
       this.toast.error('Cette chambre est complète. Choisissez une autre chambre.');
       return;
     }
+    this.pairSuggestion.set(null);
     const saved = await this.write(() => this.api.saveStay(personId, { roomId: room?.id ?? null }), 'Impossible d’enregistrer la chambre.');
     if (saved && this.selectedPersonId === personId) {
       this.stayRoomId = this.stayMap().get(personId)?.roomId ?? '';
     }
+    if (saved && room) this.suggestPartner(personId, room.id);
+  }
+
+  async acceptPairSuggestion(): Promise<void> {
+    const suggestion = this.pairSuggestion();
+    const room = suggestion ? this.roomMap().get(suggestion.roomId) : undefined;
+    this.pairSuggestion.set(null);
+    if (suggestion && room) await this.moveTo(suggestion.partnerId, room);
+  }
+
+  /** The partner (+1, inviting guest or linked partner) is offered the same room, unless they have one, sleep at home or declined. */
+  private suggestPartner(personId: string, roomId: string): void {
+    const person = this.personMap().get(personId);
+    if (!person || person.isKid) return;
+    const partnerId = person.isPlusOne ? person.parentGuestId : person.partnerId ?? plusOneGuestId(person.id);
+    const partner = this.personMap().get(partnerId);
+    const stay = this.stayMap().get(partnerId);
+    const room = this.roomMap().get(roomId);
+    if (!partner || partner.rsvp === 'declined' || stay?.roomId || stay?.offsite || !room || this.isRoomFull(room)) return;
+    this.pairSuggestion.set({ partnerId, partnerName: this.fullName(partner), roomId });
   }
 
   // ── Rooms ─────────────────────────────────────────────────────────

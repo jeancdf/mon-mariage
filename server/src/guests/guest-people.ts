@@ -1,7 +1,7 @@
 import { GuestEntity, Kid, Rsvp } from './guest.entity';
 
 type Household = Pick<GuestEntity, 'id' | 'firstName' | 'lastName' | 'category' | 'rsvp' | 'hasPlusOne' | 'plusOneName' | 'plusOneRsvp' | 'kids' | 'needsHousing'>
-  & Partial<Pick<GuestEntity, 'invitedReligious' | 'invitedCivil' | 'civilRsvp' | 'civilPlusOneRsvp' | 'plusOneCategory'>>;
+  & Partial<Pick<GuestEntity, 'invitedReligious' | 'invitedCivil' | 'civilRsvp' | 'civilPlusOneRsvp' | 'plusOneCategory' | 'partnerId'>>;
 
 function people(guest: Household, rsvp: Rsvp, plusOneRsvp: Rsvp, kidRsvp: (kid: Kid) => Rsvp) {
   const person = (id: string, firstName: string, lastName: string, rsvp: Rsvp, isPlusOne = false, isKid = false) => ({
@@ -10,7 +10,8 @@ function people(guest: Household, rsvp: Rsvp, plusOneRsvp: Rsvp, kidRsvp: (kid: 
     needsHousing: Boolean(guest.needsHousing),
   });
   return [
-    person(guest.id, guest.firstName, guest.lastName, rsvp),
+    // A linked partner (two witnesses or family members on their own lines) rides on the guest's own person.
+    { ...person(guest.id, guest.firstName, guest.lastName, rsvp), ...(guest.partnerId ? { partnerId: guest.partnerId } : {}) },
     ...(guest.hasPlusOne ? [person(`${guest.id}__plus_one`, guest.plusOneName || `+1 ${guest.firstName}`, '', plusOneRsvp, true)] : []),
     ...(guest.kids ?? []).filter(kid => kid.name.trim()).map(kid => person(kid.id, kid.name, guest.lastName, kidRsvp(kid), false, true)),
   ];
