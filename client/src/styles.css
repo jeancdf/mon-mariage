@@ -4206,7 +4206,6 @@ textarea {
 }
 
 .public-lot {
-  max-width: 960px;
   margin: 28px auto 0;
 }
 
@@ -5613,9 +5612,8 @@ textarea {
   align-items: flex-end;
   gap: 32px;
   width: 100%;
-  max-width: 1120px;
   margin: 0 auto;
-  padding: 96px 24px 56px;
+  padding: 96px clamp(24px, 5vw, 72px) 56px;
 }
 
 .ph-hero-text {
@@ -5700,9 +5698,8 @@ textarea {
 }
 
 .ph-section {
-  max-width: 1120px;
   margin: 0 auto;
-  padding: 88px 24px;
+  padding: 88px clamp(24px, 5vw, 72px);
 }
 
 .ph-section-head {
@@ -5804,9 +5801,8 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  max-width: 1120px;
   margin: 0 auto;
-  padding: 72px 24px;
+  padding: 72px clamp(24px, 5vw, 72px);
 }
 
 .ph-lead {
@@ -5969,9 +5965,8 @@ textarea {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 16px;
-  max-width: 1120px;
   margin: 0 auto;
-  padding: 0 24px;
+  padding: 0 clamp(24px, 5vw, 72px);
   color: var(--muted);
   font-size: 14px;
 }
@@ -6037,9 +6032,8 @@ textarea {
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 48px;
-  max-width: 1120px;
   margin: 0 auto;
-  padding: 96px 24px 72px;
+  padding: 96px clamp(24px, 5vw, 72px) 72px;
 }
 
 .pc-hero-text {
@@ -6129,9 +6123,8 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 32px;
-  max-width: 1120px;
   margin: 0 auto;
-  padding: 80px 24px;
+  padding: 80px clamp(24px, 5vw, 72px);
 }
 
 .pc-section h2 {
@@ -6264,9 +6257,8 @@ textarea {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 16px;
-  max-width: 1120px;
   margin: 0 auto;
-  padding: 56px 24px 0;
+  padding: 56px clamp(24px, 5vw, 72px) 0;
   font-size: 14px;
 }
 
