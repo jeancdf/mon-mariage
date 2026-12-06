@@ -4,6 +4,7 @@ import { GuestsComponent, defaultWeddingView } from './guests.component';
 import { GuestApiService } from '../../data/guest-api.service';
 import { HousingApiService } from '../../data/housing-api.service';
 import { SeatingApiService } from '../../data/seating-api.service';
+import { CivilApiService } from '../../data/civil-api.service';
 import { AuthService } from '../../auth/auth.service';
 import { ToastService } from '../../shared/toast.service';
 import { emptyGuest } from '../../shared/wedding-utils';
@@ -19,6 +20,7 @@ describe('Guest import rendering', () => {
     formCouple: ReturnType<typeof vi.fn>;
   };
   let toast: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
+  let civilApi: { load: ReturnType<typeof vi.fn>; saveStay: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     // These tests look at the religious list, the default view after the civil weekend.
@@ -32,11 +34,13 @@ describe('Guest import rendering', () => {
       formCouple: vi.fn(),
     };
     toast = { success: vi.fn(), error: vi.fn() };
+    civilApi = { load: vi.fn().mockResolvedValue({ stays: [] }), saveStay: vi.fn() };
     TestBed.configureTestingModule({ providers: [
       provideRouter([]),
       { provide: GuestApiService, useValue: guestApi },
       { provide: HousingApiService, useValue: { loadHousing: vi.fn().mockResolvedValue([]) } },
       { provide: SeatingApiService, useValue: { loadTables: vi.fn().mockResolvedValue([]) } },
+      { provide: CivilApiService, useValue: civilApi },
       { provide: AuthService, useValue: { can: () => true } },
       { provide: ToastService, useValue: toast },
     ] });
@@ -234,6 +238,33 @@ describe('Guest import rendering', () => {
     expect(guestApi.updateGuest).toHaveBeenCalledWith({ id: 'h', needsHousing: true });
     expect(toggle().getAttribute('aria-pressed')).toBe('true');
     expect(toggle().textContent).toContain('Oui');
+  });
+
+  it('switches who sleeps on site at the civil wedding, the +1 included, and frees the room of someone going home', async () => {
+    const guest = { ...emptyGuest(), id: 'c', firstName: 'Jean', lastName: 'Coudry', invitedCivil: true, hasPlusOne: true, plusOneName: 'Séverine Coudry' };
+    civilApi.load.mockResolvedValue({ stays: [{ personId: 'c', roomId: 'r1', arrivalAt: null, departureAt: null, offsite: false }] });
+    const fixture = TestBed.createComponent(GuestsComponent);
+    fixture.componentInstance.store.replaceGuests([guest]);
+    fixture.componentInstance.showWedding('civil');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const toggles = () => [...fixture.nativeElement.querySelectorAll('.housing-toggle')] as HTMLButtonElement[];
+    expect(toggles().map(button => button.getAttribute('aria-pressed'))).toEqual(['true', 'true']);
+
+    civilApi.saveStay.mockResolvedValue({ stays: [
+      { personId: 'c', roomId: 'r1', arrivalAt: null, departureAt: null, offsite: false },
+      { personId: 'c__plus_one', roomId: null, arrivalAt: null, departureAt: null, offsite: true },
+    ] });
+    toggles()[1].click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(civilApi.saveStay).toHaveBeenCalledWith('c__plus_one', { offsite: true });
+    expect(toggles().map(button => button.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    expect(toast.success).not.toHaveBeenCalled();
+
+    civilApi.saveStay.mockResolvedValue({ stays: [{ personId: 'c', roomId: null, arrivalAt: null, departureAt: null, offsite: true }] });
+    await fixture.componentInstance.toggleCivilSleep('c', 'Jean Coudry');
+    expect(toast.success).toHaveBeenCalledWith('Jean Coudry ne dort pas sur place ; sa chambre au civil est libérée.');
   });
 
   it('shows one status column for the list shown and only civil columns on the civil list', () => {

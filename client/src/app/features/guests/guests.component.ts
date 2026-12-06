@@ -7,7 +7,7 @@ import { WeddingStore } from '../../data/store';
 import { CATS, EVENT_LABELS, RSVP_LABELS, gid } from '../../data/seed';
 import { BadgeComponent } from '../../shared/badge.component';
 import { IconComponent } from '../../shared/icon.component';
-import { CATEGORY_OPTIONS, RSVP_OPTIONS, civilPeople, guestPeople } from '../../shared/wedding-utils';
+import { CATEGORY_OPTIONS, RSVP_OPTIONS, civilPeople, guestPeople, plusOneGuestId } from '../../shared/wedding-utils';
 import { GuestModalComponent } from './guest-modal.component';
 import { exportGuestRows, importPayload, ImportPreviewRow, parseGuestWorkbook, previewGuestImport } from './guest-import';
 import { apiError } from '../../shared/api-error';
@@ -17,6 +17,7 @@ import { ToastService } from '../../shared/toast.service';
 import { AuthService } from '../../auth/auth.service';
 import { HousingApiService } from '../../data/housing-api.service';
 import { SeatingApiService } from '../../data/seating-api.service';
+import { CivilApiService, CivilStay } from '../../data/civil-api.service';
 
 type GuestSortKey = 'name' | 'category' | 'rsvp' | 'civilRsvp';
 type SortDir = 'asc' | 'desc';
@@ -73,6 +74,7 @@ export class GuestsComponent {
   private readonly guestApi = inject(GuestApiService);
   private readonly housingApi = inject(HousingApiService);
   private readonly seatingApi = inject(SeatingApiService);
+  private readonly civilApi = inject(CivilApiService);
   private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
   private readonly changeDetector = inject(ChangeDetectorRef, { optional: true });
@@ -86,6 +88,7 @@ export class GuestsComponent {
   readonly rsvpLabels = RSVP_LABELS;
   readonly eventLabels = EVENT_LABELS;
   readonly invitedTo = invitedTo;
+  readonly plusOneId = plusOneGuestId;
   readonly weddings = [
     { key: 'civil' as const, name: 'mariage civil', short: 'Civil', sortKey: 'civilRsvp' as const },
     { key: 'religieux' as const, name: 'mariage religieux', short: 'Religieux', sortKey: 'rsvp' as const },
@@ -188,6 +191,44 @@ export class GuestsComponent {
       const recherche = params.get('recherche');
       if (recherche) this.search.set(recherche);
     });
+    void this.loadCivilStays();
+  }
+
+  /** Civil stays by person id: who sleeps at home (offsite) and who already has a room. */
+  readonly civilStays = signal(new Map<string, CivilStay>());
+
+  private async loadCivilStays(): Promise<void> {
+    if (!this.auth.can('housing')) return;
+    try {
+      this.setCivilStays((await this.civilApi.load()).stays);
+    } catch {
+      // The toggle then reads « Oui » for everyone; the civil page shows the real state.
+    }
+  }
+
+  private setCivilStays(stays: CivilStay[]): void {
+    this.civilStays.set(new Map(stays.map(stay => [stay.personId, stay])));
+  }
+
+  sleepsOnSiteCivil(personId: string): boolean {
+    return !this.civilStays().get(personId)?.offsite;
+  }
+
+  /** Same switch as « Ne dort pas sur place » on the civil page; marking someone as sleeping at home frees their room. */
+  async toggleCivilSleep(personId: string, name: string): Promise<void> {
+    if (!this.auth.can('housing', 'edit') || this.rsvpBusyId) return;
+    const stay = this.civilStays().get(personId);
+    const offsite = !stay?.offsite;
+    this.rsvpBusyId = personId;
+    try {
+      this.setCivilStays((await this.civilApi.saveStay(personId, { offsite })).stays);
+      if (offsite && stay?.roomId) this.toast.success(`${name} ne dort pas sur place ; sa chambre au civil est libérée.`);
+    } catch (error) {
+      this.toast.error(apiError(error, 'Impossible de modifier le couchage au civil.'));
+    } finally {
+      this.rsvpBusyId = null;
+      this.changeDetector?.markForCheck();
+    }
   }
 
   openAdd(): void {
@@ -294,6 +335,7 @@ export class GuestsComponent {
       await Promise.all([
         this.auth.can('housing') ? this.housingApi.loadHousing().then(houses => this.store.replaceHouses(houses)) : null,
         this.auth.can('seating') ? this.seatingApi.loadTables().then(tables => this.store.replaceTables(tables)) : null,
+        this.loadCivilStays(),
       ]);
       this.coupleFor = null;
       this.toast.success(`${partner.firstName} est maintenant le +1 de ${guest.firstName}.`);

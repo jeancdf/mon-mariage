@@ -827,6 +827,7 @@ textarea::placeholder {
   .guests-table tbody td.guest-col-actions { grid-area: actions; }
   .guests-table tbody td.guest-col-housing { grid-area: housing; justify-self: end; }
   .guests-table tbody td.guest-col-housing:empty { display: none; }
+  .guests-table tbody .category-select { max-width: 100%; }
 
   /* The column headers are hidden: each list cell names its wedding. */
   .guests-table tbody td.guest-col-wedding::before {

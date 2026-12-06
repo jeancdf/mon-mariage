@@ -129,8 +129,8 @@
             </th>
           }
           <th>Enfants</th>
-          @if (!civilOnly()) {
           <th class="guest-col-housing">Couchage</th>
+          @if (!civilOnly()) {
           <th class="guest-col-events">Événements</th>
           <th class="guest-col-transport">Transport</th>
           <th class="guest-col-transport">Arrivée</th>
@@ -199,9 +199,17 @@
                 <span class="empty">-</span>
               }
             </td>
-            @if (!civilOnly()) {
             <td class="guest-col-housing">
-              @if (guest.category !== 'maries') {
+              @if (civilOnly()) {
+                @if (auth.can('housing')) {
+                  <button class="housing-toggle" type="button" [class.active]="sleepsOnSiteCivil(guest.id)"
+                    [attr.aria-pressed]="sleepsOnSiteCivil(guest.id)" [disabled]="!auth.can('housing', 'edit') || !!rsvpBusyId"
+                    [attr.aria-label]="'Dort sur place au civil : ' + guest.firstName + ' ' + guest.lastName"
+                    (click)="toggleCivilSleep(guest.id, guest.firstName + ' ' + guest.lastName)">
+                    <app-icon name="bed" /> {{ sleepsOnSiteCivil(guest.id) ? 'Oui' : 'Non' }}
+                  </button>
+                }
+              } @else if (guest.category !== 'maries') {
                 <button class="housing-toggle" type="button" [class.active]="guest.needsHousing"
                   [attr.aria-pressed]="!!guest.needsHousing" [disabled]="!auth.can('guests', 'edit') || !!rsvpBusyId"
                   [attr.aria-label]="'Besoin de couchage pour ' + guest.firstName + ' ' + guest.lastName"
@@ -210,6 +218,7 @@
                 </button>
               }
             </td>
+            @if (!civilOnly()) {
             <td class="guest-col-events">
               <div class="mini-list">
                 @for (eventKey of guest.events; track eventKey) {
@@ -299,8 +308,17 @@
                 </td>
               }
               <td class="guest-col-kids"><span class="empty">-</span></td>
+              <td class="guest-col-housing">
+                @if (civilOnly() && auth.can('housing')) {
+                  <button class="housing-toggle" type="button" [class.active]="sleepsOnSiteCivil(plusOneId(guest.id))"
+                    [attr.aria-pressed]="sleepsOnSiteCivil(plusOneId(guest.id))" [disabled]="!auth.can('housing', 'edit') || !!rsvpBusyId"
+                    [attr.aria-label]="'Dort sur place au civil : ' + (guest.plusOneName || 'accompagnant de ' + guest.firstName)"
+                    (click)="toggleCivilSleep(plusOneId(guest.id), guest.plusOneName || 'L’accompagnant de ' + guest.firstName)">
+                    <app-icon name="bed" /> {{ sleepsOnSiteCivil(plusOneId(guest.id)) ? 'Oui' : 'Non' }}
+                  </button>
+                }
+              </td>
               @if (!civilOnly()) {
-              <td class="guest-col-housing"></td>
               <td class="guest-col-events"></td>
               <td class="muted guest-col-transport">-</td>
               <td class="muted guest-col-transport">-</td>
