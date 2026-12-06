@@ -140,6 +140,30 @@ describe('guest identity and safe imports', () => {
     assert.equal(f.rows(TableGuestEntity)[0].guestId, 'g__plus_one');
   });
 
+  it('splits a couple back into two entries, the +1 taking their answers and placements along', async () => {
+    const f = fixture();
+    f.rows(GuestEntity).push(guest('anna', { firstName: 'Anna', lastName: 'Martin', rsvp: 'confirmed', invitedCivil: true, civilRsvp: 'pending' }));
+    f.rows(RoomGuestEntity).push({ id: 'r', guestId: 'anna', roomId: 'prep', night: '2027-07-10' });
+    f.rows(TableGuestEntity).push({ id: 't', guestId: 'anna' });
+    f.rows(CivilStayEntity).push({ personId: 'anna', roomId: null, arrivalAt: null, departureAt: null, offsite: true });
+    await f.guests.formCouple('g', 'anna');
+
+    const list = await f.guests.splitCouple('g');
+    assert.equal(list.length, 3);
+    const main = f.rows(GuestEntity).find(item => item.id === 'g');
+    assert.equal(main.hasPlusOne, false);
+    assert.equal(main.plusOneName, '');
+    const back = f.rows(GuestEntity).find(item => item.firstName === 'Anna');
+    assert.equal(back.lastName, 'Martin');
+    assert.equal(back.rsvp, 'confirmed');
+    assert.equal(back.invitedCivil, true);
+    assert.equal(f.rows(RoomGuestEntity)[0].guestId, back.id);
+    assert.equal(f.rows(TableGuestEntity)[0].guestId, back.id);
+    assert.deepEqual(f.rows(CivilStayEntity).map(stay => [stay.personId, stay.offsite]), [[back.id, true]]);
+
+    await assert.rejects(f.guests.splitCouple('g'), /pas de \+1/);
+  });
+
   it('keeps a civil-only household out of the religious lists and frees its placements', async () => {
     const f = fixture();
     f.rows(RoomGuestEntity).push({ id: 'r', guestId: 'g', roomId: 'prep', night: '2027-07-10' });

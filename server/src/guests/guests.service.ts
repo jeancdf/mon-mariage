@@ -260,6 +260,46 @@ export class GuestsService implements OnApplicationBootstrap {
     return this.findAll();
   }
 
+  /**
+   * Undoes a couple: the +1 gets their own entry back (name split on the first space, the household's
+   * category and invitations, their own answers), and their rooms, tables, stays and presences follow.
+   */
+  async splitCouple(id: string): Promise<GuestEntity[]> {
+    if (!this.transactionManager) return this.transaction(service => service.splitCouple(id));
+    const guest = await this.guestsRepository.findOne({ where: { id } });
+    if (!guest) throw new NotFoundException('Guest not found');
+    if (guest.category === 'maries') throw new BadRequestException('Les mariés ne forment pas un couple d’invités.');
+    if (!guest.hasPlusOne) throw new ConflictException('Cette personne n’a pas de +1.');
+
+    const [firstName, ...lastName] = (guest.plusOneName.trim() || `Accompagnant de ${guest.firstName}`).split(/\s+/);
+    const partner = await this.create({
+      firstName,
+      lastName: lastName.join(' ') || guest.lastName,
+      category: guest.category,
+      organizationRole: guest.organizationRole === 'parent' ? 'parent' : 'other',
+      rsvp: guest.plusOneRsvp,
+      civilRsvp: guest.civilPlusOneRsvp,
+      invitedReligious: guest.invitedReligious,
+      invitedCivil: guest.invitedCivil,
+      invitationSent: guest.invitationSent,
+      needsHousing: guest.needsHousing,
+      events: guest.events,
+      transport: guest.transport,
+      arrivalDate: guest.arrivalDate,
+    });
+
+    const manager = this.transactionManager!;
+    const plusOneId = this.plusOneGuestId(guest.id);
+    await this.roomAssignmentsRepository.update({ guestId: plusOneId }, { guestId: partner.id });
+    await this.tableAssignmentsRepository.update({ guestId: plusOneId }, { guestId: partner.id });
+    await manager.getRepository(HousingStayEntity).update({ guestId: plusOneId }, { guestId: partner.id });
+    await manager.getRepository(PresenceEntity).update({ guestPersonId: plusOneId }, { guestPersonId: partner.id });
+    await manager.getRepository(CivilStayEntity).update({ personId: plusOneId }, { personId: partner.id });
+    await this.update(guest.id, { hasPlusOne: false, plusOneName: '' });
+    await this.accountsService.reconcileGuestAccounts(await this.guestsRepository.find());
+    return this.findAll();
+  }
+
   async importGuests(rawGuests: GuestInput[]): Promise<GuestEntity[]> {
     if (!Array.isArray(rawGuests) || !rawGuests.length || rawGuests.length > 2000) {
       throw new BadRequestException('Importez entre 1 et 2 000 foyers.');

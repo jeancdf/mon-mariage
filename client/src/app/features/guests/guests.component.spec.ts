@@ -18,6 +18,7 @@ describe('Guest import rendering', () => {
     issueInviteLink: ReturnType<typeof vi.fn>;
     regenerateInviteLink: ReturnType<typeof vi.fn>;
     formCouple: ReturnType<typeof vi.fn>;
+    splitCouple: ReturnType<typeof vi.fn>;
   };
   let toast: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
   let civilApi: { load: ReturnType<typeof vi.fn>; saveStay: ReturnType<typeof vi.fn> };
@@ -32,6 +33,7 @@ describe('Guest import rendering', () => {
       issueInviteLink: vi.fn().mockResolvedValue({ token: 'tok', path: '/invitation/tok' }),
       regenerateInviteLink: vi.fn().mockResolvedValue({ token: 'tok2', path: '/invitation/tok2' }),
       formCouple: vi.fn(),
+      splitCouple: vi.fn(),
     };
     toast = { success: vi.fn(), error: vi.fn() };
     civilApi = { load: vi.fn().mockResolvedValue({ stays: [] }), saveStay: vi.fn() };
@@ -74,28 +76,40 @@ describe('Guest import rendering', () => {
     expect(fixture.componentInstance.isImporting).toBe(false);
   });
 
-  it('pairs a single guest with another single guest as their +1', async () => {
+  it('pairs two single guests in couples mode by clicking one then the other, and splits them back', async () => {
     const single = (id: string, firstName: string, patch: Partial<Guest> = {}): Guest =>
       ({ ...emptyGuest(), id, firstName, lastName: 'Martin', ...patch });
     const paul = single('paul', 'Paul');
     const anna = single('anna', 'Anna');
-    const taken = single('taken', 'Léo', { hasPlusOne: true, plusOneName: 'Zoé' });
-    const parent = single('parent', 'Iris', { kids: [{ id: 'k', name: 'Tom', age: 4, rsvp: 'pending' }] });
+    const taken = single('taken', 'Léo', { lastName: 'Roy', hasPlusOne: true, plusOneName: 'Zoé Roy' });
     const fixture = TestBed.createComponent(GuestsComponent);
     const component = fixture.componentInstance;
-    component.store.replaceGuests([paul, anna, taken, parent]);
+    component.store.replaceGuests([paul, anna, taken]);
     expect(component.isSingle(taken)).toBe(false);
-    expect(component.isSingle(parent)).toBe(false);
+    component.toggleCoupleMode();
+    fixture.detectChanges();
+    expect(component.coupleSuggestions().map(([a, b]) => [a.id, b.id])).toEqual([['paul', 'anna']]);
 
-    component.openCouple(paul);
-    expect(component.couplePartners().map(guest => guest.id)).toEqual(['anna']);
-    component.couplePartnerId = 'anna';
-    guestApi.formCouple.mockResolvedValue([{ ...paul, hasPlusOne: true, plusOneName: 'Anna Martin' }, taken, parent]);
-    await component.formCouple();
+    const pickButton = (name: string) => [...fixture.nativeElement.querySelectorAll('tbody')]
+      .find(tbody => (tbody as HTMLElement).textContent!.includes(name))!.querySelector('.couple-pick') as HTMLButtonElement;
+    pickButton('Paul').click();
+    fixture.detectChanges();
+    expect(component.coupleFirst()?.id).toBe('paul');
+    expect(pickButton('Anna').textContent).toContain('Avec Paul');
+
+    guestApi.formCouple.mockResolvedValue([{ ...paul, hasPlusOne: true, plusOneName: 'Anna Martin' }, taken]);
+    pickButton('Anna').click();
+    await fixture.whenStable();
     expect(guestApi.formCouple).toHaveBeenCalledWith('paul', 'anna');
-    expect(component.store.guests().map(guest => guest.id)).toEqual(['paul', 'taken', 'parent']);
-    expect(component.coupleFor).toBeNull();
-    expect(toast.success).toHaveBeenCalledWith('Anna est maintenant le +1 de Paul.');
+    expect(component.store.guests().map(guest => guest.id)).toEqual(['paul', 'taken']);
+    expect(component.coupleFirst()).toBeNull();
+    expect(toast.success).toHaveBeenCalledWith('Paul et Anna forment un couple.');
+
+    guestApi.splitCouple.mockResolvedValue([{ ...taken, hasPlusOne: false, plusOneName: '' }, single('zoe', 'Zoé', { lastName: 'Roy' })]);
+    await component.splitCouple(taken);
+    expect(guestApi.splitCouple).toHaveBeenCalledWith('taken');
+    expect(component.store.guests().map(guest => guest.id)).toEqual(['taken', 'zoe']);
+    expect(toast.success).toHaveBeenLastCalledWith('Zoé Roy a de nouveau sa propre ligne.');
   });
 
   it('resets the RSVP select value when updateRsvp fails', async () => {

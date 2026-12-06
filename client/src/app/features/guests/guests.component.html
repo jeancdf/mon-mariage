@@ -112,10 +112,39 @@
       <span class="filter-results">{{ filteredGuests().length }} résultat{{ filteredGuests().length > 1 ? 's' : '' }}</span>
       <button class="btn ghost small" type="button" (click)="clearFilters()">Tout afficher</button>
     }
+    @if (auth.can('guests', 'edit')) {
+      <button class="btn push couple-mode-toggle" type="button" [class.primary]="coupleMode()" [class.secondary]="!coupleMode()"
+        [attr.aria-pressed]="coupleMode()" (click)="toggleCoupleMode()">
+        <app-icon name="heart" /> {{ coupleMode() ? 'Terminer les couples' : 'Former des couples' }}
+      </button>
+    }
   </div>
 
+  @if (coupleMode()) {
+    <section class="couple-panel" aria-live="polite">
+      @if (coupleFirst(); as first) {
+        <p><strong>{{ first.firstName }} {{ first.lastName }}</strong> est sélectionné·e. Clique maintenant sur son ou sa partenaire.</p>
+        <button class="btn ghost small" type="button" (click)="coupleFirstId.set(null)">Annuler la sélection</button>
+      } @else {
+        <p>Clique sur un invité seul, puis sur son ou sa partenaire : les deux lignes n’en font plus qu’une.
+          <span class="muted">Le premier garde sa ligne et son lien d’invitation ; le second devient son +1, avec ses réponses, ses chambres et sa table.</span></p>
+      }
+      @if (coupleSuggestions().length) {
+        <div class="couple-suggestions">
+          <span>Même nom de famille :</span>
+          @for (pair of coupleSuggestions(); track pair[0].id) {
+            <button class="chip" type="button" [disabled]="coupleSaving" (click)="formCouple(pair[0], pair[1])"
+              [attr.aria-label]="'Former le couple ' + pair[0].firstName + ' et ' + pair[1].firstName + ' ' + pair[1].lastName">
+              <app-icon name="heart" /> {{ pair[0].firstName }} &amp; {{ pair[1].firstName }} {{ pair[1].lastName }}
+            </button>
+          }
+        </div>
+      }
+    </section>
+  }
+
   <div class="table-card">
-    <table class="guests-table">
+    <table class="guests-table" [class.couple-mode]="coupleMode()">
       <thead>
         <tr>
           <th>
@@ -145,8 +174,8 @@
         </tr>
       </thead>
       @for (guest of filteredGuests(); track guest.id) {
-        <tbody [class.household-pair]="guest.hasPlusOne">
-          <tr>
+        <tbody [class.household-pair]="guest.hasPlusOne" [class.couple-picked]="coupleFirstId() === guest.id">
+          <tr [class.pairable]="coupleMode() && isSingle(guest)" (click)="coupleMode() && onCoupleRowClick(guest, $event)">
             <td>
               <strong>{{ guest.firstName }} {{ guest.lastName }}</strong>
               @if (guest.dietary) {
@@ -222,18 +251,25 @@
             <td class="muted guest-col-transport">{{ arrivalLabel(guest) }}</td>
             }
             <td class="guest-col-actions">
-              @if (auth.can('guests', 'edit')) {
+              @if (coupleMode()) {
+                @if (isSingle(guest)) {
+                  <button class="btn small couple-pick" type="button" [disabled]="coupleSaving"
+                    [class.primary]="coupleFirst() && coupleFirstId() !== guest.id" [class.secondary]="!coupleFirst() || coupleFirstId() === guest.id"
+                    [attr.aria-pressed]="coupleFirstId() === guest.id" (click)="pickForCouple(guest)">
+                    @if (coupleFirstId() === guest.id) { <app-icon name="x" /> Sélectionné·e }
+                    @else if (coupleFirst(); as first) { <app-icon name="heart" /> Avec {{ first.firstName }} }
+                    @else { <app-icon name="heart" /> Choisir }
+                  </button>
+                } @else if (guest.hasPlusOne && guest.category !== 'maries') {
+                  <button class="btn ghost small" type="button" [disabled]="coupleSaving" (click)="splitCouple(guest)"
+                    [attr.aria-label]="'Séparer ' + guest.firstName + ' et ' + (guest.plusOneName || 'son +1')">Séparer</button>
+                }
+              } @else if (auth.can('guests', 'edit')) {
               <div class="row-actions">
                 @if (guest.category !== 'maries') {
                   <button class="icon-button" type="button" [disabled]="isInviteBusy(guest.id)" (click)="copyInviteLink(guest)"
                     [attr.aria-label]="'Copier le lien d’invitation de ' + guest.firstName" title="Copier le lien d’invitation">
                     <app-icon name="link" />
-                  </button>
-                }
-                @if (isSingle(guest)) {
-                  <button class="icon-button" type="button" (click)="openCouple(guest)"
-                    [attr.aria-label]="'Former un couple avec ' + guest.firstName" title="Former un couple">
-                    <app-icon name="heart" />
                   </button>
                 }
                 <button class="icon-button" type="button" (click)="editingGuest = guest" [attr.aria-label]="'Modifier ' + guest.firstName" title="Modifier">
@@ -303,7 +339,7 @@
               <td class="muted guest-col-transport">-</td>
               }
               <td class="guest-col-actions">
-                @if (auth.can('guests', 'edit')) {
+                @if (auth.can('guests', 'edit') && !coupleMode()) {
                 <div class="row-actions">
                   <button class="icon-button" type="button" (click)="editingGuest = guest" aria-label="Modifier le foyer">
                     <app-icon name="edit" />
@@ -336,37 +372,6 @@
       titleId="confirm-delete-guest-title"
       (cancel)="cancelDeleteGuest()"
       (confirm)="confirmDeleteGuest()" />
-  }
-  @if (coupleFor; as guest) {
-    <div class="modal-backdrop" (click)="closeCouple()">
-      <section class="modal confirm-modal" role="dialog" aria-modal="true" aria-labelledby="couple-title" (click)="$event.stopPropagation()">
-        <header class="modal-header">
-          <h2 id="couple-title">Former un couple avec {{ guest.firstName }} {{ guest.lastName }}</h2>
-          <button class="icon-button" type="button" aria-label="Fermer" (click)="closeCouple()"><app-icon name="x" /></button>
-        </header>
-        <label class="field">
-          <span>Son ou sa partenaire</span>
-          <select [(ngModel)]="couplePartnerId" [disabled]="coupleSaving">
-            <option value="">Choisir dans la liste…</option>
-            @for (partner of couplePartners(); track partner.id) {
-              <option [value]="partner.id">{{ partner.firstName }} {{ partner.lastName }}</option>
-            }
-          </select>
-        </label>
-        @if (couplePartner(); as partner) {
-          <p class="muted">
-            {{ partner.firstName }} devient le +1 de {{ guest.firstName }} : ses réponses, ses chambres, sa place à table et son séjour au civil
-            suivent. Sa ligne à part disparaît, avec son e-mail et son lien d’invitation.
-          </p>
-        }
-        <footer class="modal-actions">
-          <button class="btn secondary" type="button" [disabled]="coupleSaving" (click)="closeCouple()">Annuler</button>
-          <button class="btn primary" type="button" [disabled]="coupleSaving || !couplePartner()" (click)="formCouple()">
-            {{ coupleSaving ? 'Enregistrement…' : 'Former le couple' }}
-          </button>
-        </footer>
-      </section>
-    </div>
   }
   @if (guestPendingInvite; as guest) {
     <app-confirm-dialog

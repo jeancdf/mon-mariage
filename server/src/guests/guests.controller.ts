@@ -58,6 +58,13 @@ export class GuestsController {
     return (await this.guestsService.formCouple(id, body?.partnerId)).map(guestResponse);
   }
 
+  /** The +1 gets their own entry again; returns the whole list, since an entry is added. */
+  @Post(':id/split')
+  @RequirePermission('guests', 'edit')
+  async splitCouple(@Param('id') id: string) {
+    return (await this.guestsService.splitCouple(id)).map(guestResponse);
+  }
+
   @Delete(':id')
   @RequirePermission('guests', 'edit')
   async delete(@Param('id') id: string): Promise<{ success: true }> {

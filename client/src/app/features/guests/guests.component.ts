@@ -138,9 +138,10 @@ export class GuestsComponent {
   importPreview: ImportPreviewRow[] | null = null;
   skippedImportRows = 0;
   guestPendingDeletion: Guest | null = null;
-  /** The guest who gets a +1 picked among the other single guests. */
-  coupleFor: Guest | null = null;
-  couplePartnerId = '';
+  /** Couples mode: click a single guest, then their partner, to make one household. */
+  readonly coupleMode = signal(false);
+  /** The first guest clicked in couples mode; they keep their entry and the partner becomes their +1. */
+  readonly coupleFirstId = signal<string | null>(null);
   coupleSaving = false;
   guestPendingInvite: Guest | null = null;
   readonly inviteBusyIds = signal<Set<string>>(new Set());
@@ -370,49 +371,81 @@ export class GuestsComponent {
     return guest.category !== 'maries' && !guest.hasPlusOne && !guest.kids.length;
   }
 
-  couplePartners(): Guest[] {
-    const guest = this.coupleFor;
-    const name = (item: Guest) => `${item.firstName} ${item.lastName}`;
-    return guest
-      ? this.store.guests().filter(item => item.id !== guest.id && this.isSingle(item)).sort((a, b) => name(a).localeCompare(name(b), 'fr'))
-      : [];
+  readonly coupleFirst = computed(() => this.store.guests().find(guest => guest.id === this.coupleFirstId()) ?? null);
+
+  /** Two single guests sharing a last name, alone with it in the list: most likely a couple entered as two lines. */
+  readonly coupleSuggestions = computed(() => {
+    const key = (guest: Guest) => guest.lastName.trim().toLocaleLowerCase('fr').normalize('NFD').replace(/\p{M}/gu, '');
+    const byName = new Map<string, Guest[]>();
+    for (const guest of this.store.guests()) {
+      if (key(guest)) byName.set(key(guest), [...(byName.get(key(guest)) ?? []), guest]);
+    }
+    return [...byName.values()]
+      .filter(group => group.length === 2 && group.every(guest => this.isSingle(guest)))
+      // The one with an e-mail or an invitation link keeps their entry.
+      .map(group => [...group].sort((a, b) => Number(Boolean(b.email || b.hasInviteLink)) - Number(Boolean(a.email || a.hasInviteLink))) as [Guest, Guest])
+      .slice(0, 8);
+  });
+
+  toggleCoupleMode(): void {
+    if (!this.auth.can('guests', 'edit')) return;
+    this.coupleMode.update(on => !on);
+    this.coupleFirstId.set(null);
   }
 
-  couplePartner(): Guest | undefined {
-    return this.store.guests().find(item => item.id === this.couplePartnerId);
+  /** First click picks the guest, second click on another single guest makes them a couple; clicking the picked one again unpicks it. */
+  pickForCouple(guest: Guest): void {
+    if (!this.coupleMode() || this.coupleSaving || !this.isSingle(guest)) return;
+    const first = this.coupleFirst();
+    if (!first) this.coupleFirstId.set(guest.id);
+    else if (first.id === guest.id) this.coupleFirstId.set(null);
+    else void this.formCouple(first, guest);
   }
 
-  openCouple(guest: Guest): void {
-    if (!this.auth.can('guests', 'edit') || !this.isSingle(guest)) return;
-    this.coupleFor = guest;
-    this.couplePartnerId = '';
+  /** Clicking a row in couples mode picks it, except on its own controls (answers, category, buttons). */
+  onCoupleRowClick(guest: Guest, event: MouseEvent): void {
+    if ((event.target as HTMLElement).closest('button, select, input, a')) return;
+    this.pickForCouple(guest);
   }
 
-  closeCouple(): void {
-    if (!this.coupleSaving) this.coupleFor = null;
-  }
-
-  async formCouple(): Promise<void> {
-    const guest = this.coupleFor;
-    const partner = this.couplePartner();
-    if (!guest || !partner || this.coupleSaving) return;
+  async formCouple(guest: Guest, partner: Guest): Promise<void> {
+    if (this.coupleSaving) return;
     this.coupleSaving = true;
     try {
       this.store.replaceGuests(await this.guestApi.formCouple(guest.id, partner.id));
-      // The partner's rooms and tables moved to the +1: reload them under their new id.
-      await Promise.all([
-        this.auth.can('housing') ? this.housingApi.loadHousing().then(houses => this.store.replaceHouses(houses)) : null,
-        this.auth.can('seating') ? this.seatingApi.loadTables().then(tables => this.store.replaceTables(tables)) : null,
-        this.loadCivilStays(),
-      ]);
-      this.coupleFor = null;
-      this.toast.success(`${partner.firstName} est maintenant le +1 de ${guest.firstName}.`);
+      this.coupleFirstId.set(null);
+      await this.reloadPlacements();
+      this.toast.success(`${guest.firstName} et ${partner.firstName} forment un couple.`);
     } catch (error) {
       this.toast.error(apiError(error, 'Impossible de former le couple.'));
     } finally {
       this.coupleSaving = false;
       this.changeDetector?.markForCheck();
     }
+  }
+
+  async splitCouple(guest: Guest): Promise<void> {
+    if (!this.auth.can('guests', 'edit') || this.coupleSaving || !guest.hasPlusOne) return;
+    this.coupleSaving = true;
+    try {
+      this.store.replaceGuests(await this.guestApi.splitCouple(guest.id));
+      await this.reloadPlacements();
+      this.toast.success(`${guest.plusOneName || 'L’accompagnant'} a de nouveau sa propre ligne.`);
+    } catch (error) {
+      this.toast.error(apiError(error, 'Impossible de séparer le couple.'));
+    } finally {
+      this.coupleSaving = false;
+      this.changeDetector?.markForCheck();
+    }
+  }
+
+  /** Rooms, tables and civil stays moved to another person id: reload them. */
+  private async reloadPlacements(): Promise<void> {
+    await Promise.all([
+      this.auth.can('housing') ? this.housingApi.loadHousing().then(houses => this.store.replaceHouses(houses)) : null,
+      this.auth.can('seating') ? this.seatingApi.loadTables().then(tables => this.store.replaceTables(tables)) : null,
+      this.loadCivilStays(),
+    ]);
   }
 
   requestDeleteGuest(guest: Guest): void {

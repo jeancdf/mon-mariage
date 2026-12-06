@@ -183,14 +183,7 @@ export class DemoBackendService {
       if (partner.id === guest.id) throw new DemoHttpError(400, 'Choisissez une autre personne.');
       if (guest.hasPlusOne || partner.hasPlusOne) throw new DemoHttpError(409, 'Une de ces deux personnes a déjà un +1.');
       if (partner.kids.length) throw new DemoHttpError(409, 'La personne ajoutée en +1 ne doit pas avoir d’enfants.');
-      const plusOne = `${guest.id}__plus_one`;
-      const move = (id: string) => id === partner.id ? plusOne : id;
-      this.nightAssignments = this.nightAssignments.map(item => ({ ...item, guestId: move(item.guestId) }));
-      this.data.houses = this.data.houses.map(house => ({ ...house, rooms: house.rooms.map(room => ({ ...room, guestIds: room.guestIds.map(move) })) }));
-      this.data.tables = this.data.tables.map(table => ({ ...table, assignments: table.assignments.map(item => ({ ...item, guestId: move(item.guestId) })) }));
-      this.data.civil.stays = this.data.civil.stays.map(stay => ({ ...stay, personId: move(stay.personId) }));
-      if (this.housingStays[partner.id]) { this.housingStays[plusOne] = this.housingStays[partner.id]; delete this.housingStays[partner.id]; }
-      if (this.data.presences[partner.id]) { this.data.presences[plusOne] = this.data.presences[partner.id]; delete this.data.presences[partner.id]; }
+      this.movePerson(partner.id, `${guest.id}__plus_one`);
       const couple: Guest = {
         ...guest, hasPlusOne: true, plusOneName: `${partner.firstName} ${partner.lastName}`.trim(),
         plusOneRsvp: partner.rsvp, civilPlusOneRsvp: partner.civilRsvp,
@@ -202,12 +195,38 @@ export class DemoBackendService {
       this.pruneAssignments();
       return this.data.guests.map(item => this.guestResponse(item));
     }
+    if (method === 'POST' && rest.length === 2 && rest[1] === 'split') {
+      const guest = this.find(this.data.guests, rest[0], 'Invité introuvable.');
+      if (!guest.hasPlusOne) throw new DemoHttpError(409, 'Cette personne n’a pas de +1.');
+      const [firstName, ...lastName] = (guest.plusOneName.trim() || `Accompagnant de ${guest.firstName}`).split(/\s+/);
+      const partner: Guest = {
+        ...emptyGuest(), id: newId(), inviteToken: null, firstName, lastName: lastName.join(' ') || guest.lastName,
+        category: guest.category, rsvp: guest.plusOneRsvp ?? guest.rsvp, civilRsvp: guest.civilPlusOneRsvp ?? 'pending',
+        invitedReligious: guest.invitedReligious, invitedCivil: guest.invitedCivil, invitationSent: guest.invitationSent,
+        needsHousing: guest.needsHousing, events: [...guest.events], transport: guest.transport, arrivalDate: guest.arrivalDate,
+      };
+      this.movePerson(`${guest.id}__plus_one`, partner.id);
+      this.data.guests = [...this.data.guests.map(item => item.id === guest.id ? { ...guest, hasPlusOne: false, plusOneName: '' } : item), partner];
+      this.pruneAssignments();
+      return this.data.guests.map(item => this.guestResponse(item));
+    }
     if (method === 'DELETE' && rest.length === 1) {
       this.data.guests = this.data.guests.filter(guest => guest.id !== rest[0]);
       this.pruneAssignments();
       return { success: true };
     }
     throw new DemoHttpError(404, `Route invités inconnue : ${method} ${rest.join('/')}`);
+  }
+
+  /** Moves a person's rooms, tables, stays and presences to another person id (couples formed or split). */
+  private movePerson(from: string, to: string): void {
+    const move = (id: string) => id === from ? to : id;
+    this.nightAssignments = this.nightAssignments.map(item => ({ ...item, guestId: move(item.guestId) }));
+    this.data.houses = this.data.houses.map(house => ({ ...house, rooms: house.rooms.map(room => ({ ...room, guestIds: room.guestIds.map(move) })) }));
+    this.data.tables = this.data.tables.map(table => ({ ...table, assignments: table.assignments.map(item => ({ ...item, guestId: move(item.guestId) })) }));
+    this.data.civil.stays = this.data.civil.stays.map(stay => ({ ...stay, personId: move(stay.personId) }));
+    if (this.housingStays[from]) { this.housingStays[to] = this.housingStays[from]; delete this.housingStays[from]; }
+    if (this.data.presences[from]) { this.data.presences[to] = this.data.presences[from]; delete this.data.presences[from]; }
   }
 
   /** Drops room seats, table seats and presence rows pointing at people who no longer exist. */

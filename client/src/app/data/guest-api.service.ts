@@ -35,6 +35,11 @@ export class GuestApiService {
     return firstValueFrom(this.http.post<Guest[]>(`/api/guests/${guestId}/couple`, { partnerId }));
   }
 
+  /** The +1 gets their own entry again; returns the whole list. */
+  async splitCouple(guestId: string): Promise<Guest[]> {
+    return firstValueFrom(this.http.post<Guest[]>(`/api/guests/${guestId}/split`, {}));
+  }
+
   async deleteGuest(id: string): Promise<void> {
     await firstValueFrom(this.http.delete<{ success: true }>(`/api/guests/${id}`));
   }
