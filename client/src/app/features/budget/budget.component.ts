@@ -71,11 +71,11 @@ export class BudgetComponent {
   ];
   private readonly today = localToday();
 
-  /** Every category with its expenses, payments and due dates worked out. */
+  /** Every category with its expenses, payments and due dates worked out; biggest spending first. */
   private readonly categoryRows = computed(() => {
     const paid = paidByItem(this.store.budgetSharing().payments);
     return this.store.budget().categories.map(category => {
-      const items = category.items.map(item => {
+      const items = [...category.items].sort((a, b) => b.amount - a.amount).map(item => {
         const itemPaid = paid.get(item.id) ?? 0;
         const rest = Math.max(item.amount - itemPaid, 0);
         const days = item.date ? daysBetween(this.today, item.date) : null;
@@ -90,7 +90,7 @@ export class BudgetComponent {
         ? Math.min(Math.max((engaged / category.estimated) * 100, 0), 100)
         : (engaged > 0 ? 100 : 0);
       return { category, items, engaged, paid: paidTotal, rest: items.reduce((sum, row) => sum + row.rest, 0), over, barPercent };
-    });
+    }).sort((a, b) => b.engaged - a.engaged || b.category.estimated - a.category.estimated);
   });
 
   readonly summary = computed(() => {
