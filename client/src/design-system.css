@@ -795,7 +795,26 @@ button.guest-stat.active { border-color: var(--text); box-shadow: inset 0 0 0 1p
 
 .guests-table tbody.couple-picked > tr { background: color-mix(in srgb, var(--highlight) 16%, transparent); }
 .couple-pick { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.plus-one-of { color: var(--muted); font-size: 12px; }
+/* Two witnesses or family members in a couple keep their own lines; the heart jumps to the other one. */
+.partner-link {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin-top: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.partner-link app-icon { color: var(--highlight); flex: none; margin-top: 1px; }
+.partner-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.guests-table tbody.partner-flash > tr { background: color-mix(in srgb, var(--highlight) 18%, transparent); }
+.guests-table tbody > tr { transition: background-color 0.4s var(--ease); }
 
 @media (max-width: 700px) {
   .guest-lists { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -890,7 +909,7 @@ button.guest-stat.active { border-color: var(--text); box-shadow: inset 0 0 0 1p
 }
 
 /* On phones each person is a two-line card: name and answer on top; category,
-   bed and actions below. The +1 line keeps only its name, answer and bed.
+   bed and actions below. The +1 line keeps its name, answer, own category and bed.
    Events and transport stay in the edit dialog. */
 @media (max-width: 700px) {
   .guests-table thead { display: none; }
@@ -919,7 +938,7 @@ button.guest-stat.active { border-color: var(--text); box-shadow: inset 0 0 0 1p
   .guests-table tbody td.guest-col-actions { order: 6; flex: none; }
   .guests-table tbody td.guest-col-housing:empty,
   .guests-table tbody td.guest-col-actions:empty,
-  .guests-table tbody tr + tr > td:nth-child(2),
+  .guests-table tbody tr + tr > td:nth-child(2):empty,
   .guests-table tbody tr + tr > td.guest-col-actions { display: none; }
   .guests-table tbody td.empty-state { flex-basis: 100%; }
 

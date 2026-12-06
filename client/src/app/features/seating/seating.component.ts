@@ -504,11 +504,11 @@ export class SeatingComponent {
     this.pairSuggestion.set(null);
   }
 
-  /** Offer to seat the partner (+1 or inviting guest) next to the freshly placed person. */
+  /** Offer to seat the partner (+1, inviting guest or linked partner) next to the freshly placed person. */
   private suggestPartner(personId: string, tableId: string): void {
     const person = this.guestMap().get(personId);
     if (!person || person.isKid) return;
-    const partnerId = person.isPlusOne ? person.parentGuestId : plusOneGuestId(person.id);
+    const partnerId = person.isPlusOne ? person.parentGuestId : person.partnerId ?? plusOneGuestId(person.id);
     const partner = this.guestMap().get(partnerId);
     if (!partner || partner.rsvp === 'declined') return;
     if (this.assignedIds().has(partnerId)) return;

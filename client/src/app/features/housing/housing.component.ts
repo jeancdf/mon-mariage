@@ -380,7 +380,7 @@ export class HousingComponent {
     const person = this.guestMap().get(personId);
     if (!person) return;
     if (person.isKid) return;
-    const partnerId = person.isPlusOne ? person.parentGuestId : plusOneGuestId(person.id);
+    const partnerId = person.isPlusOne ? person.parentGuestId : person.partnerId ?? plusOneGuestId(person.id);
     const partner = this.guestMap().get(partnerId);
     if (!partner || partner.rsvp === 'declined' || !this.presentForNight(partner, this.selectedNight())) return;
     if (this.assignedGuestIds().has(partnerId)) return;

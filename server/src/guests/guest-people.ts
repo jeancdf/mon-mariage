@@ -1,12 +1,12 @@
 import { GuestEntity, Kid, Rsvp } from './guest.entity';
 
 type Household = Pick<GuestEntity, 'id' | 'firstName' | 'lastName' | 'category' | 'rsvp' | 'hasPlusOne' | 'plusOneName' | 'plusOneRsvp' | 'kids' | 'needsHousing'>
-  & Partial<Pick<GuestEntity, 'invitedReligious' | 'invitedCivil' | 'civilRsvp' | 'civilPlusOneRsvp'>>;
+  & Partial<Pick<GuestEntity, 'invitedReligious' | 'invitedCivil' | 'civilRsvp' | 'civilPlusOneRsvp' | 'plusOneCategory'>>;
 
 function people(guest: Household, rsvp: Rsvp, plusOneRsvp: Rsvp, kidRsvp: (kid: Kid) => Rsvp) {
   const person = (id: string, firstName: string, lastName: string, rsvp: Rsvp, isPlusOne = false, isKid = false) => ({
     id, firstName, lastName, rsvp, isPlusOne, isKid, parentGuestId: guest.id,
-    category: isKid ? 'enfants' as const : guest.category,
+    category: isKid ? 'enfants' as const : isPlusOne ? guest.plusOneCategory ?? guest.category : guest.category,
     needsHousing: Boolean(guest.needsHousing),
   });
   return [

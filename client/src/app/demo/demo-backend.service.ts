@@ -161,7 +161,10 @@ export class DemoBackendService {
     if (method === 'PATCH' && rest.length === 1) {
       const existing = this.find(this.data.guests, rest[0], 'Invité introuvable.');
       const patch = body as Partial<Guest>;
-      const { inviteToken: _ignoredToken, ...safePatch } = patch;
+      const { inviteToken: _ignoredToken, partnerId: _ignoredPartner, ...safePatch } = patch;
+      if (existing.partnerId && safePatch.hasPlusOne) {
+        throw new DemoHttpError(409, `${existing.firstName} est en couple avec une autre ligne : déliez-les d’abord dans « Former des couples ».`);
+      }
       const updated = { ...existing, ...safePatch, id: existing.id, inviteToken: existing.inviteToken };
       this.data.guests = this.data.guests.map(guest => guest.id === updated.id ? updated : guest);
       this.pruneAssignments();
@@ -182,21 +185,23 @@ export class DemoBackendService {
       const second = this.find(this.data.guests, `${(body as { partnerId?: unknown } | null)?.partnerId ?? ''}`, 'Invité introuvable.');
       if (second.id === first.id) throw new DemoHttpError(400, 'Choisissez une autre personne.');
       if (first.hasPlusOne || second.hasPlusOne) throw new DemoHttpError(409, 'Une de ces deux personnes a déjà un +1.');
-      // Same rule as the server: the witness, then family, then a known side keeps the entry.
+      if (first.partnerId || second.partnerId) throw new DemoHttpError(409, 'Une de ces deux personnes est déjà en couple.');
+      // Same rules as the server: two witnesses or family members are only linked; otherwise the witness,
+      // then family, then a known side keeps the entry and the other becomes the +1 with their own category.
       const rank = (item: Guest) => item.organizationRole === 'witness' || item.category.startsWith('temoins') ? 0
         : item.organizationRole === 'parent' || item.organizationRole === 'sibling' || item.category.startsWith('famille') ? 1
           : item.category === 'amis-moi' || item.category === 'amis-elle' ? 2 : 3;
-      const access = (item: Guest) => Boolean(item.email?.trim()) && ['parent', 'sibling', 'witness'].includes(item.organizationRole ?? '');
-      const secondKeeps = rank(second) < rank(first) || (rank(second) === rank(first) && access(second) && !access(first));
-      const [guest, partner] = secondKeeps ? [second, first] : [first, second];
-      if (partner.kids.length) throw new DemoHttpError(409, 'La personne ajoutée en +1 ne doit pas avoir d’enfants.');
-      if (access(partner)) {
-        throw new DemoHttpError(409, `${partner.firstName} a un accès à l’application (rôle et e-mail) : en devenant le +1 de ${guest.firstName}, il ou elle le perdrait. Gardez deux lignes, ou retirez d’abord son e-mail.`);
+      if (rank(first) <= 1 && rank(second) <= 1) {
+        this.data.guests = this.data.guests.map(item => item.id === first.id ? { ...item, partnerId: second.id }
+          : item.id === second.id ? { ...item, partnerId: first.id } : item);
+        return this.data.guests.map(item => this.guestResponse(item));
       }
+      const [guest, partner] = rank(second) < rank(first) ? [second, first] : [first, second];
+      if (partner.kids.length) throw new DemoHttpError(409, 'La personne ajoutée en +1 ne doit pas avoir d’enfants.');
       this.movePerson(partner.id, `${guest.id}__plus_one`);
       const couple: Guest = {
         ...guest, hasPlusOne: true, plusOneName: `${partner.firstName} ${partner.lastName}`.trim(),
-        plusOneRsvp: partner.rsvp, civilPlusOneRsvp: partner.civilRsvp,
+        plusOneCategory: partner.category, plusOneRsvp: partner.rsvp, civilPlusOneRsvp: partner.civilRsvp,
         invitedReligious: guest.invitedReligious !== false || partner.invitedReligious !== false,
         invitedCivil: Boolean(guest.invitedCivil || partner.invitedCivil),
         invitationSent: Boolean(guest.invitationSent || partner.invitationSent),
@@ -211,21 +216,26 @@ export class DemoBackendService {
     }
     if (method === 'POST' && rest.length === 2 && rest[1] === 'split') {
       const guest = this.find(this.data.guests, rest[0], 'Invité introuvable.');
+      if (guest.partnerId) {
+        this.data.guests = this.data.guests.map(item => item.id === guest.id || item.partnerId === guest.id ? { ...item, partnerId: null } : item);
+        return this.data.guests.map(item => this.guestResponse(item));
+      }
       if (!guest.hasPlusOne) throw new DemoHttpError(409, 'Cette personne n’a pas de +1.');
       const [firstName, ...lastName] = (guest.plusOneName.trim() || `Accompagnant de ${guest.firstName}`).split(/\s+/);
       const partner: Guest = {
         ...emptyGuest(), id: newId(), inviteToken: null, firstName, lastName: lastName.join(' ') || guest.lastName,
-        category: guest.category, rsvp: guest.plusOneRsvp ?? guest.rsvp, civilRsvp: guest.civilPlusOneRsvp ?? 'pending',
+        category: guest.plusOneCategory ?? guest.category, rsvp: guest.plusOneRsvp ?? guest.rsvp, civilRsvp: guest.civilPlusOneRsvp ?? 'pending',
         invitedReligious: guest.invitedReligious, invitedCivil: guest.invitedCivil, invitationSent: guest.invitationSent,
         needsHousing: guest.needsHousing, events: [...guest.events], transport: guest.transport, arrivalDate: guest.arrivalDate,
       };
       this.movePerson(`${guest.id}__plus_one`, partner.id);
-      this.data.guests = [...this.data.guests.map(item => item.id === guest.id ? { ...guest, hasPlusOne: false, plusOneName: '' } : item), partner];
+      this.data.guests = [...this.data.guests.map(item => item.id === guest.id ? { ...guest, hasPlusOne: false, plusOneName: '', plusOneCategory: null } : item), partner];
       this.pruneAssignments();
       return this.data.guests.map(item => this.guestResponse(item));
     }
     if (method === 'DELETE' && rest.length === 1) {
-      this.data.guests = this.data.guests.filter(guest => guest.id !== rest[0]);
+      this.data.guests = this.data.guests.filter(guest => guest.id !== rest[0])
+        .map(guest => guest.partnerId === rest[0] ? { ...guest, partnerId: null } : guest);
       this.pruneAssignments();
       return { success: true };
     }

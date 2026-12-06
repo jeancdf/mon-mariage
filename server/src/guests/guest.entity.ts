@@ -55,6 +55,14 @@ export class GuestEntity {
   @Column({ type: 'text', default: 'pending' })
   plusOneRsvp!: Rsvp;
 
+  /** The +1's own category, kept from their former entry when they became the +1; null means the household's. */
+  @Column({ type: 'text', nullable: true })
+  plusOneCategory!: GuestCategory | null;
+
+  /** Two witnesses or family members in a couple keep their own entries, each pointing at the other. */
+  @Column({ type: 'text', nullable: true })
+  partnerId!: string | null;
+
   @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
   kids!: Kid[];
 

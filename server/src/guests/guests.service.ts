@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from 'crypto';
 import { EntityManager, In, Repository } from 'typeorm';
 import { RoomGuestEntity } from '../housing/room-guest.entity';
 import { TableGuestEntity } from '../seating/table-guest.entity';
-import { EventKey, GuestEntity, Kid, Rsvp } from './guest.entity';
+import { EventKey, GuestCategory, GuestEntity, Kid, Rsvp } from './guest.entity';
 import { AccountsService, normalizeEmail } from '../auth/accounts.service';
 import { PresenceEntity } from '../final-weeks/entities/presence.entity';
 import { guestPeople, GUEST_PLACEMENT_LOCK } from './guest-people';
@@ -78,14 +78,13 @@ export const COUPLE = [
 const personKey = (person: { firstName: string; lastName: string }) =>
   `${person.firstName} ${person.lastName}`.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
+const GUEST_CATEGORIES: GuestCategory[] = ['maries', 'famille-moi', 'famille-elle', 'amis', 'amis-moi', 'amis-elle', 'temoins', 'temoins-moi', 'temoins-elle', 'enfants'];
+
 /** Who keeps the entry when two guests become a couple: witness, then family, then a known side, then the rest. */
 const coupleRank = (guest: GuestEntity): number =>
   guest.organizationRole === 'witness' || guest.category.startsWith('temoins') ? 0
     : guest.organizationRole === 'parent' || guest.organizationRole === 'sibling' || guest.category.startsWith('famille') ? 1
       : guest.category === 'amis-moi' || guest.category === 'amis-elle' ? 2 : 3;
-/** Same rule as AccountsService.syncGuestAccount: these roles get an account as soon as they have an e-mail. */
-const hasAppAccess = (guest: GuestEntity): boolean =>
-  Boolean(guest.email?.trim()) && ['parent', 'sibling', 'witness'].includes(guest.organizationRole);
 
 @Injectable()
 export class GuestsService implements OnApplicationBootstrap {
@@ -189,6 +188,9 @@ export class GuestsService implements OnApplicationBootstrap {
     }, existing) });
     merged.inviteToken = existing.inviteToken;
     merged.inviteTokenCreatedAt = existing.inviteTokenCreatedAt;
+    if (merged.partnerId && merged.hasPlusOne) {
+      throw new ConflictException(`${existing.firstName} est en couple avec une autre ligne : déliez-les d’abord dans « Former des couples ».`);
+    }
     await this.assertPersonIds(merged);
     const savedGuest = await this.guestsRepository.save(merged);
     await this.accountsService.syncGuestAccount(savedGuest);
@@ -219,6 +221,7 @@ export class GuestsService implements OnApplicationBootstrap {
     if (!result.affected) {
       throw new NotFoundException('Guest not found');
     }
+    if (existing.partnerId) await this.guestsRepository.update({ id: existing.partnerId }, { partnerId: null });
     await this.deleteAssignmentsForGuestIds(this.guestPersonIds(existing));
     await this.transactionManager!.getRepository(PresenceEntity).delete({ guestPersonId: In(this.guestPersonIds(existing)) });
     await this.transactionManager!.getRepository(HousingStayEntity).delete({ guestId: In(this.guestPersonIds(existing)) });
@@ -227,11 +230,12 @@ export class GuestsService implements OnApplicationBootstrap {
   }
 
   /**
-   * Makes two single guests one couple: one keeps their entry, the other becomes their +1 and their entry
-   * is removed. The witness (then family, then a known side) keeps the entry whatever the order given, so
-   * nobody loses their role or category. Their answers, rooms, tables, stays and presences follow them under
-   * the +1 id. Neither may already have a +1, the +1 may not have children, and someone with an access to
-   * the app (role and e-mail) never becomes a +1, since their account would go with their entry.
+   * Makes two single guests one couple. Two witnesses or family members stay exactly where they are: each
+   * keeps their entry, category, role, link and access, and the two entries only point at each other.
+   * Otherwise one keeps their entry and the other becomes their +1, keeping their own category: the witness
+   * (then family, then a known side, then the first given) keeps the entry, so the +1 never had an access to
+   * lose. Their answers, rooms, tables, stays and presences follow them under the +1 id. Neither may already
+   * be in a couple, and the +1 may not have children.
    */
   async formCouple(id: string, partnerId: unknown): Promise<GuestEntity[]> {
     if (!this.transactionManager) return this.transaction(service => service.formCouple(id, partnerId));
@@ -242,13 +246,14 @@ export class GuestsService implements OnApplicationBootstrap {
     if (!first || !second) throw new NotFoundException('Guest not found');
     if (first.category === 'maries' || second.category === 'maries') throw new BadRequestException('Les mariés ne forment pas un couple d’invités.');
     if (first.hasPlusOne || second.hasPlusOne) throw new ConflictException('Une de ces deux personnes a déjà un +1.');
-    const secondKeeps = coupleRank(second) < coupleRank(first)
-      || (coupleRank(second) === coupleRank(first) && hasAppAccess(second) && !hasAppAccess(first));
-    const [guest, partner] = secondKeeps ? [second, first] : [first, second];
-    if (partner.kids?.some(kid => kid.name.trim())) throw new ConflictException('La personne ajoutée en +1 ne doit pas avoir d’enfants.');
-    if (hasAppAccess(partner)) {
-      throw new ConflictException(`${partner.firstName} a un accès à l’application (rôle et e-mail) : en devenant le +1 de ${guest.firstName}, il ou elle le perdrait. Gardez deux lignes, ou retirez d’abord son e-mail.`);
+    if (first.partnerId || second.partnerId) throw new ConflictException('Une de ces deux personnes est déjà en couple.');
+    if (coupleRank(first) <= 1 && coupleRank(second) <= 1) {
+      await this.guestsRepository.update({ id: first.id }, { partnerId: second.id });
+      await this.guestsRepository.update({ id: second.id }, { partnerId: first.id });
+      return this.findAll();
     }
+    const [guest, partner] = coupleRank(second) < coupleRank(first) ? [second, first] : [first, second];
+    if (partner.kids?.some(kid => kid.name.trim())) throw new ConflictException('La personne ajoutée en +1 ne doit pas avoir d’enfants.');
 
     const manager = this.transactionManager!;
     const plusOneId = this.plusOneGuestId(guest.id);
@@ -263,6 +268,7 @@ export class GuestsService implements OnApplicationBootstrap {
     await this.update(guest.id, {
       hasPlusOne: true,
       plusOneName: `${partner.firstName} ${partner.lastName}`.trim(),
+      plusOneCategory: partner.category,
       plusOneRsvp: partner.rsvp,
       civilPlusOneRsvp: partner.civilRsvp,
       // The household goes where either of them was invited, and counts as sent if either invitation was.
@@ -281,22 +287,29 @@ export class GuestsService implements OnApplicationBootstrap {
   }
 
   /**
-   * Undoes a couple: the +1 gets their own entry back (name split on the first space, the household's
-   * category and invitations, their own answers), and their rooms, tables, stays and presences follow.
+   * Undoes a couple. Two linked entries are simply unlinked. Otherwise the +1 gets their own entry back
+   * (name split on the first space, their own category, the household's invitations, their own answers),
+   * and their rooms, tables, stays and presences follow.
    */
   async splitCouple(id: string): Promise<GuestEntity[]> {
     if (!this.transactionManager) return this.transaction(service => service.splitCouple(id));
     const guest = await this.guestsRepository.findOne({ where: { id } });
     if (!guest) throw new NotFoundException('Guest not found');
     if (guest.category === 'maries') throw new BadRequestException('Les mariés ne forment pas un couple d’invités.');
+    if (guest.partnerId) {
+      await this.guestsRepository.update({ partnerId: guest.id }, { partnerId: null });
+      await this.guestsRepository.update({ id: guest.id }, { partnerId: null });
+      return this.findAll();
+    }
     if (!guest.hasPlusOne) throw new ConflictException('Cette personne n’a pas de +1.');
 
     const [firstName, ...lastName] = (guest.plusOneName.trim() || `Accompagnant de ${guest.firstName}`).split(/\s+/);
     const partner = await this.create({
       firstName,
       lastName: lastName.join(' ') || guest.lastName,
-      category: guest.category,
-      organizationRole: guest.organizationRole === 'parent' ? 'parent' : 'other',
+      // Couples formed before the +1 kept their own category take the household's, as they did then.
+      category: guest.plusOneCategory ?? guest.category,
+      organizationRole: !guest.plusOneCategory && guest.organizationRole === 'parent' ? 'parent' : 'other',
       rsvp: guest.plusOneRsvp,
       civilRsvp: guest.civilPlusOneRsvp,
       invitedReligious: guest.invitedReligious,
@@ -535,8 +548,11 @@ export class GuestsService implements OnApplicationBootstrap {
     for (const value of [guest.rsvp, guest.plusOneRsvp, guest.civilRsvp, guest.civilPlusOneRsvp]) {
       if (value !== undefined && !isRsvp(value)) throw new BadRequestException('Réponse RSVP invalide.');
     }
-    if (guest.category !== undefined && !['maries', 'famille-moi', 'famille-elle', 'amis', 'amis-moi', 'amis-elle', 'temoins', 'temoins-moi', 'temoins-elle', 'enfants'].includes(guest.category)) {
+    if (guest.category !== undefined && !GUEST_CATEGORIES.includes(guest.category)) {
       throw new BadRequestException('Catégorie d’invité invalide.');
+    }
+    if (guest.plusOneCategory != null && (guest.plusOneCategory === 'maries' || !GUEST_CATEGORIES.includes(guest.plusOneCategory))) {
+      throw new BadRequestException('Catégorie du +1 invalide.');
     }
     if (previous?.category === 'maries' ? guest.category !== 'maries' : guest.category === 'maries') {
       throw new BadRequestException('La catégorie « Les mariés » est réservée à Jean et Alice.');
@@ -554,6 +570,9 @@ export class GuestsService implements OnApplicationBootstrap {
       rsvp: isRsvp(guest.rsvp) ? guest.rsvp : 'pending',
       hasPlusOne,
       plusOneName: String(guest.plusOneName ?? '').trim(),
+      plusOneCategory: hasPlusOne ? guest.plusOneCategory ?? null : null,
+      // Only formCouple and splitCouple change the link, never a patch or an import.
+      partnerId: previous?.partnerId ?? null,
       plusOneRsvp: hasPlusOne
         ? (isRsvp(guest.plusOneRsvp) ? guest.plusOneRsvp : (previous?.plusOneRsvp ?? 'pending'))
         : 'pending',

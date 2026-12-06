@@ -112,6 +112,47 @@ describe('Guest import rendering', () => {
     expect(toast.success).toHaveBeenLastCalledWith('Zoé Roy a de nouveau sa propre ligne.');
   });
 
+  it('links two witnesses on their own lines with a heart that jumps to the other, and unlinks them', async () => {
+    const witness = (id: string, firstName: string, category: Guest['category'], patch: Partial<Guest> = {}): Guest =>
+      ({ ...emptyGuest(), id, firstName, lastName: 'X', category, organizationRole: 'witness', ...patch });
+    const claire = witness('claire', 'Claire', 'temoins-elle');
+    const victor = witness('victor', 'Victor', 'temoins-moi');
+    const fixture = TestBed.createComponent(GuestsComponent);
+    const component = fixture.componentInstance;
+    component.store.replaceGuests([claire, victor]);
+    component.toggleCoupleMode();
+    component.pickForCouple(claire);
+    guestApi.formCouple.mockResolvedValue([{ ...claire, partnerId: 'victor' }, { ...victor, partnerId: 'claire' }]);
+    component.pickForCouple(victor);
+    await fixture.whenStable();
+    expect(toast.success).toHaveBeenCalledWith('Claire et Victor sont en couple. Chacun garde sa ligne et sa place.');
+    expect(component.store.guests().map(guest => [guest.id, guest.category])).toEqual([['claire', 'temoins-elle'], ['victor', 'temoins-moi']]);
+    expect(component.isSingle(component.store.guests()[0])).toBe(false);
+
+    // Each row says who the other is; the heart shows the other even when a filter hides them.
+    component.toggleCoupleMode();
+    component.categoryFilter.set('temoins-elle');
+    fixture.componentRef.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    const link = fixture.nativeElement.querySelector('.partner-link') as HTMLButtonElement;
+    expect(link.textContent).toContain('en couple avec Victor X · Témoin J');
+    link.click();
+    expect(component.categoryFilter()).toBe('all');
+    expect(component.flashedId()).toBe('victor');
+
+    component.toggleCoupleMode();
+    fixture.componentRef.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    const unlink = [...fixture.nativeElement.querySelectorAll('button')].find(button => button.textContent.trim() === 'Délier') as HTMLButtonElement;
+    expect(unlink).toBeTruthy();
+    guestApi.splitCouple.mockResolvedValue([claire, victor]);
+    unlink.click();
+    await fixture.whenStable();
+    expect(guestApi.splitCouple).toHaveBeenCalledWith('claire');
+    expect(toast.success).toHaveBeenLastCalledWith('Claire et Victor ne sont plus reliés.');
+    expect(component.store.guests().every(guest => !guest.partnerId)).toBe(true);
+  });
+
   it('resets the RSVP select value when updateRsvp fails', async () => {
     const guest = { ...emptyGuest(), id: 'g-rsvp', firstName: 'Alice', lastName: 'Test', rsvp: 'pending' as const };
     guestApi.updateGuest.mockRejectedValueOnce(new Error('Server error'));
@@ -280,7 +321,7 @@ describe('Guest import rendering', () => {
 
   it('shows the +1 as a second row of the household, with its own editable answer and no e-mail', async () => {
     const guest = { ...emptyGuest(), id: 'p', firstName: 'Paul', lastName: 'Roy', email: 'paul@roy.fr', category: 'amis-elle' as const,
-      rsvp: 'confirmed' as const, hasPlusOne: true, plusOneName: 'Nina Roy', plusOneRsvp: 'declined' as const };
+      rsvp: 'confirmed' as const, hasPlusOne: true, plusOneName: 'Nina Roy', plusOneRsvp: 'declined' as const, plusOneCategory: 'amis-moi' as const };
     const fixture = TestBed.createComponent(GuestsComponent);
     fixture.componentInstance.store.replaceGuests([guest]);
     fixture.detectChanges();
@@ -291,7 +332,11 @@ describe('Guest import rendering', () => {
     expect(fixture.nativeElement.querySelector('tbody').textContent).not.toContain('paul@roy.fr');
     expect(household.rows[0].cells[0].textContent).not.toContain('Nina');
     expect(household.rows[1].cells[0].textContent).toContain('Nina Roy');
-    expect(household.rows[1].cells[1].textContent).toContain('+1 de Paul');
+    expect(household.rows[1].cells[0].textContent).toContain('+1 de Paul');
+    // The +1 keeps their own label, shown on their row and found by its filter.
+    expect(household.rows[1].cells[1].textContent).toContain('Ami J');
+    fixture.componentInstance.categoryFilter.set('amis-moi');
+    expect(fixture.componentInstance.filteredGuests().map(item => item.id)).toEqual(['p']);
     expect(household.rows[1].querySelector<HTMLSelectElement>('td.guest-col-wedding select')?.value).toBe('declined');
 
     guestApi.updateGuest.mockResolvedValue({ ...guest, plusOneRsvp: 'confirmed' });

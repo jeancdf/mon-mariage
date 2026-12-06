@@ -158,11 +158,49 @@ describe('guest identity and safe imports', () => {
     assert.equal(couple.invitationSent, true);
     assert.equal(couple.transport, 'train');
     assert.equal(f.rows(TableGuestEntity)[0].guestId, 'wit__plus_one');
+    // The friend keeps their own label as the +1, for the lists and the placement pages.
+    assert.equal(couple.plusOneCategory, 'amis-moi');
+    assert.equal(guestPeople(couple)[1].category, 'amis-moi');
 
+    // Split: the friend gets their own line back as a friend, not as a witness.
+    await f.guests.splitCouple('wit');
+    const back = f.rows(GuestEntity).find(item => item.firstName === 'Tom');
+    assert.equal(back.category, 'amis-moi');
+    assert.equal(back.organizationRole, 'other');
+  });
+
+  it('links two witnesses or family members without moving either of them', async () => {
+    const f = fixture();
+    f.rows(GuestEntity).push(guest('claire', { firstName: 'Claire', category: 'temoins-elle', organizationRole: 'witness', email: 'claire@example.fr' }));
+    f.rows(GuestEntity).push(guest('victor', { firstName: 'Victor', category: 'temoins-moi', organizationRole: 'witness', email: 'victor@example.fr' }));
+    f.rows(TableGuestEntity).push({ id: 't', guestId: 'victor' });
+
+    const list = await f.guests.formCouple('claire', 'victor');
+    assert.equal(list.length, 4);
+    const claire = f.rows(GuestEntity).find(item => item.id === 'claire');
+    const victor = f.rows(GuestEntity).find(item => item.id === 'victor');
+    assert.deepEqual([claire.partnerId, claire.category, claire.hasPlusOne], ['victor', 'temoins-elle', false]);
+    assert.deepEqual([victor.partnerId, victor.category, victor.email], ['claire', 'temoins-moi', 'victor@example.fr']);
+    assert.equal(f.rows(TableGuestEntity)[0].guestId, 'victor');
+
+    // Neither can be paired again, nor given a +1, while linked; a patch never changes the link.
+    await assert.rejects(f.guests.formCouple('victor', 'g'), /déjà en couple/);
+    await assert.rejects(f.guests.update('claire', { hasPlusOne: true, plusOneName: 'Max' }), /déliez-les/);
+    await f.guests.update('claire', { firstName: 'Claire', partnerId: 'g' });
+    assert.equal(f.rows(GuestEntity).find(item => item.id === 'claire').partnerId, 'victor');
+
+    // A parent and a witness are linked too.
     f.rows(GuestEntity).push(guest('dad', { firstName: 'Luc', category: 'famille-moi', organizationRole: 'parent', email: 'luc@example.fr' }));
-    f.rows(GuestEntity).push(guest('mum', { firstName: 'Eve', category: 'famille-moi', organizationRole: 'parent', email: 'eve@example.fr' }));
-    await assert.rejects(f.guests.formCouple('dad', 'mum'), /Eve a un accès/);
-    assert.ok(f.rows(GuestEntity).some(item => item.id === 'mum'));
+    f.rows(GuestEntity).push(guest('wit', { firstName: 'Eve', category: 'temoins-moi', organizationRole: 'witness' }));
+    await f.guests.formCouple('dad', 'wit');
+    assert.equal(f.rows(GuestEntity).find(item => item.id === 'dad').partnerId, 'wit');
+
+    // Unlinking clears both sides and nothing else; deleting one clears the other's link.
+    await f.guests.splitCouple('victor');
+    assert.deepEqual(['claire', 'victor'].map(id => f.rows(GuestEntity).find(item => item.id === id).partnerId), [null, null]);
+    assert.equal(f.rows(GuestEntity).length, 6);
+    await f.guests.delete('wit');
+    assert.equal(f.rows(GuestEntity).find(item => item.id === 'dad').partnerId, null);
   });
 
   it('splits a couple back into two entries, the +1 taking their answers and placements along', async () => {

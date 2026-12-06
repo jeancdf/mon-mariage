@@ -119,6 +119,8 @@ export interface GuestPerson {
   isKid: boolean;
   parentGuestId: string;
   needsHousing?: boolean;
+  /** The other half of a linked couple (two witnesses or family members), on the guest's own person. */
+  partnerId?: string;
 }
 
 export const plusOneGuestId = (guestId: string): string => `${guestId}__plus_one`;
@@ -134,6 +136,7 @@ const householdPeople = (guest: Guest, rsvp: Rsvp, plusOneRsvp: Rsvp, kidRsvp: (
     isKid: false,
     parentGuestId: guest.id,
     needsHousing: Boolean(guest.needsHousing),
+    ...(guest.partnerId ? { partnerId: guest.partnerId } : {}),
   }];
 
   if (guest.hasPlusOne) {
@@ -142,7 +145,7 @@ const householdPeople = (guest: Guest, rsvp: Rsvp, plusOneRsvp: Rsvp, kidRsvp: (
       id: plusOneGuestId(guest.id),
       firstName,
       lastName: lastNameParts.join(' '),
-      category: guest.category,
+      category: guest.plusOneCategory ?? guest.category,
       rsvp: plusOneRsvp,
       isPlusOne: true,
       isKid: false,

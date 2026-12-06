@@ -26,6 +26,10 @@ export interface Guest {
   hasPlusOne: boolean;
   plusOneName: string;
   plusOneRsvp?: Rsvp;
+  /** The +1's own category, kept from their former entry; missing or null means the household's. */
+  plusOneCategory?: GuestCategory | null;
+  /** Two witnesses or family members in a couple keep their own entries, each pointing at the other. */
+  partnerId?: string | null;
   kids: Kid[];
   /** Religious wedding (July): rsvp, plusOneRsvp and the kids' rsvp are its answers. Missing means invited. */
   invitedReligious?: boolean;

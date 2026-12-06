@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -87,6 +87,7 @@ export class GuestsComponent {
   private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
   private readonly changeDetector = inject(ChangeDetectorRef, { optional: true });
+  private readonly injector = inject(Injector);
   readonly auth = inject(AuthService);
   readonly importInput = viewChild<ElementRef<HTMLInputElement>>('importInput');
   readonly categoryOptions = GUEST_CATEGORIES;
@@ -138,10 +139,12 @@ export class GuestsComponent {
   importPreview: ImportPreviewRow[] | null = null;
   skippedImportRows = 0;
   guestPendingDeletion: Guest | null = null;
-  /** Couples mode: click a single guest, then their partner, to make one household. */
+  /** Couples mode: click a single guest, then their partner, to make them a couple. */
   readonly coupleMode = signal(false);
-  /** The first guest clicked in couples mode; they keep their entry and the partner becomes their +1. */
+  /** The first guest clicked in couples mode. */
   readonly coupleFirstId = signal<string | null>(null);
+  /** The row the heart of a linked couple just jumped to, briefly highlighted. */
+  readonly flashedId = signal<string | null>(null);
   coupleSaving = false;
   guestPendingInvite: Guest | null = null;
   readonly inviteBusyIds = signal<Set<string>>(new Set());
@@ -235,7 +238,7 @@ export class GuestsComponent {
     const shown: Wedding[] = view === 'tous' ? ['civil', 'religieux'] : [view];
     return this.store.guests().filter(guest => {
       if (view !== 'tous' && !invitedTo(guest, view)) return false;
-      if (cat !== 'all' && guest.category !== cat) return false;
+      if (cat !== 'all' && guest.category !== cat && guest.plusOneCategory !== cat) return false;
       if (rsvp !== 'all' && !shown.some(wedding => weddingPeople(guest, wedding).some(person => person.rsvp === rsvp))) return false;
       if (!this.matchesBed(guest, bed)) return false;
       const searchableName = `${guest.firstName} ${guest.lastName} ${guest.plusOneName} ${guest.kids.map(kid => kid.name).join(' ')} ${guest.dietary} ${guest.notes}`.toLowerCase();
@@ -368,7 +371,26 @@ export class GuestsComponent {
 
   /** A guest alone, without +1 or children: may join someone as their +1. */
   isSingle(guest: Guest): boolean {
-    return guest.category !== 'maries' && !guest.hasPlusOne && !guest.kids.length;
+    return guest.category !== 'maries' && !guest.hasPlusOne && !guest.partnerId && !guest.kids.length;
+  }
+
+  private readonly guestById = computed(() => new Map(this.store.guests().map(guest => [guest.id, guest])));
+
+  /** The other half of a linked couple (two witnesses or family members, each on their own line). */
+  partnerOf(guest: Guest): Guest | null {
+    return guest.partnerId ? this.guestById().get(guest.partnerId) ?? null : null;
+  }
+
+  /** The heart of a linked couple scrolls to the other one, clearing the filters or showing every list if needed. */
+  goToPartner(guest: Guest): void {
+    const partnerId = guest.partnerId;
+    if (!partnerId) return;
+    const shown = () => this.filteredGuests().some(item => item.id === partnerId);
+    if (!shown()) this.clearFilters();
+    if (!shown()) this.showWedding('tous');
+    this.flashedId.set(partnerId);
+    afterNextRender(() => document.getElementById(`guest-${partnerId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), { injector: this.injector });
+    setTimeout(() => { if (this.flashedId() === partnerId) this.flashedId.set(null); }, 2400);
   }
 
   readonly coupleFirst = computed(() => this.store.guests().find(guest => guest.id === this.coupleFirstId()) ?? null);
@@ -412,10 +434,14 @@ export class GuestsComponent {
     if (this.coupleSaving) return;
     this.coupleSaving = true;
     try {
-      this.store.replaceGuests(await this.guestApi.formCouple(guest.id, partner.id));
+      const guests = await this.guestApi.formCouple(guest.id, partner.id);
+      this.store.replaceGuests(guests);
       this.coupleFirstId.set(null);
-      await this.reloadPlacements();
-      this.toast.success(`${guest.firstName} et ${partner.firstName} forment un couple.`);
+      const linked = guests.some(item => item.id === guest.id && item.partnerId === partner.id);
+      if (!linked) await this.reloadPlacements();
+      this.toast.success(linked
+        ? `${guest.firstName} et ${partner.firstName} sont en couple. Chacun garde sa ligne et sa place.`
+        : `${guest.firstName} et ${partner.firstName} forment un couple.`);
     } catch (error) {
       this.toast.error(apiError(error, 'Impossible de former le couple.'));
     } finally {
@@ -425,12 +451,17 @@ export class GuestsComponent {
   }
 
   async splitCouple(guest: Guest): Promise<void> {
-    if (!this.auth.can('guests', 'edit') || this.coupleSaving || !guest.hasPlusOne) return;
+    const partner = this.partnerOf(guest);
+    if (!this.auth.can('guests', 'edit') || this.coupleSaving || (!guest.hasPlusOne && !partner)) return;
     this.coupleSaving = true;
     try {
       this.store.replaceGuests(await this.guestApi.splitCouple(guest.id));
-      await this.reloadPlacements();
-      this.toast.success(`${guest.plusOneName || 'L’accompagnant'} a de nouveau sa propre ligne.`);
+      if (partner) {
+        this.toast.success(`${guest.firstName} et ${partner.firstName} ne sont plus reliés.`);
+      } else {
+        await this.reloadPlacements();
+        this.toast.success(`${guest.plusOneName || 'L’accompagnant'} a de nouveau sa propre ligne.`);
+      }
     } catch (error) {
       this.toast.error(apiError(error, 'Impossible de séparer le couple.'));
     } finally {
@@ -467,7 +498,9 @@ export class GuestsComponent {
   private async deleteGuest(id: string): Promise<void> {
     try {
       await this.guestApi.deleteGuest(id);
+      const partner = this.store.guests().find(guest => guest.partnerId === id);
       this.store.deleteGuest(id);
+      if (partner) this.store.updateGuest({ ...partner, partnerId: null });
       if (this.importPreview) {
         this.importPreview = this.importPreview.map(row =>
           row.targetId === id ? { ...row, targetId: 'new' } : row,
@@ -536,7 +569,7 @@ export class GuestsComponent {
     return this.cats[guest.category].short + (role ? ` · ${FAMILY_ROLE_LABELS[role]}` : '');
   }
 
-  /** The category belongs to the household, so the +1 row changes it too. */
+  /** Changes the guest's own category; a +1 keeps theirs. */
   async updateCategory(guest: Guest, value: string, selectEl?: HTMLSelectElement): Promise<void> {
     const current = this.categoryValue(guest);
     if (!this.auth.can('guests', 'edit') || this.rsvpBusyId) {

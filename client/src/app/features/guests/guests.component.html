@@ -126,8 +126,8 @@
         <p><strong>{{ first.firstName }} {{ first.lastName }}</strong> est sélectionné·e. Clique maintenant sur son ou sa partenaire.</p>
         <button class="btn ghost small" type="button" (click)="coupleFirstId.set(null)">Annuler la sélection</button>
       } @else {
-        <p>Clique sur un invité seul, puis sur son ou sa partenaire : les deux lignes n’en font plus qu’une.
-          <span class="muted">Le témoin, sinon le membre de la famille, garde sa ligne, sa catégorie et son lien quel que soit l’ordre ; à égalité, c’est le premier cliqué. L’autre devient son +1, avec ses réponses, ses chambres et sa table.</span></p>
+        <p>Clique sur un invité seul, puis sur son ou sa partenaire. Chacun garde son étiquette.
+          <span class="muted">Deux témoins ou membres de la famille restent chacun sur leur ligne, reliés par un cœur. Sinon, le témoin ou la famille (à égalité, le premier cliqué) garde sa ligne et l’autre devient son +1, avec ses réponses, ses chambres et sa table.</span></p>
       }
       @if (coupleSuggestions().length) {
         <div class="couple-suggestions">
@@ -174,10 +174,17 @@
         </tr>
       </thead>
       @for (guest of filteredGuests(); track guest.id) {
-        <tbody [class.household-pair]="guest.hasPlusOne" [class.couple-picked]="coupleFirstId() === guest.id">
+        <tbody [id]="'guest-' + guest.id" [class.household-pair]="guest.hasPlusOne" [class.couple-picked]="coupleFirstId() === guest.id"
+          [class.partner-flash]="flashedId() === guest.id">
           <tr [class.pairable]="coupleMode() && isSingle(guest)" (click)="coupleMode() && onCoupleRowClick(guest, $event)">
             <td>
               <strong>{{ guest.firstName }} {{ guest.lastName }}</strong>
+              @if (partnerOf(guest); as partner) {
+                <button class="partner-link" type="button" (click)="goToPartner(guest)"
+                  [attr.aria-label]="'Aller à ' + partner.firstName + ' ' + partner.lastName + ', en couple avec ' + guest.firstName">
+                  <app-icon name="heart" /> en couple avec {{ partner.firstName }} {{ partner.lastName }} · {{ categoryLabel(partner) }}
+                </button>
+              }
               @if (guest.dietary) {
                 <small>{{ guest.dietary }}</small>
               }
@@ -260,6 +267,9 @@
                     @else if (coupleFirst(); as first) { <app-icon name="heart" /> Avec {{ first.firstName }} }
                     @else { <app-icon name="heart" /> Choisir }
                   </button>
+                } @else if (partnerOf(guest); as partner) {
+                  <button class="btn ghost small" type="button" [disabled]="coupleSaving" (click)="splitCouple(guest)"
+                    [attr.aria-label]="'Délier ' + guest.firstName + ' et ' + partner.firstName">Délier</button>
                 } @else if (guest.hasPlusOne && guest.category !== 'maries') {
                   <button class="btn ghost small" type="button" [disabled]="coupleSaving" (click)="splitCouple(guest)"
                     [attr.aria-label]="'Séparer ' + guest.firstName + ' et ' + (guest.plusOneName || 'son +1')">Séparer</button>
@@ -280,8 +290,12 @@
           </tr>
           @if (guest.hasPlusOne) {
             <tr>
-              <td><strong>{{ guest.plusOneName || 'Accompagnant de ' + guest.firstName }}</strong></td>
-              <td><span class="plus-one-of">+1 de {{ guest.firstName }}</span></td>
+              <td><strong>{{ guest.plusOneName || 'Accompagnant de ' + guest.firstName }}</strong><small>+1 de {{ guest.firstName }}</small></td>
+              <td>
+                @if (guest.plusOneCategory) {
+                  <app-badge [category]="guest.plusOneCategory">{{ cats[guest.plusOneCategory].short }}</app-badge>
+                }
+              </td>
               @for (w of shownWeddings(); track w.key) {
                 <td class="guest-col-wedding" [attr.data-label]="w.short">
                   @if (invitedTo(guest, w.key)) {

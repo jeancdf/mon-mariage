@@ -51,14 +51,14 @@ export class GuestsController {
     return guestResponse(await this.guestsService.update(id, guest));
   }
 
-  /** The partner becomes this guest's +1; returns the whole list, since the partner's entry is gone. */
+  /** Links two witnesses or family members, or makes the partner a +1; returns the whole list, since entries change. */
   @Post(':id/couple')
   @RequirePermission('guests', 'edit')
   async formCouple(@Param('id') id: string, @Body() body: { partnerId?: unknown }) {
     return (await this.guestsService.formCouple(id, body?.partnerId)).map(guestResponse);
   }
 
-  /** The +1 gets their own entry again; returns the whole list, since an entry is added. */
+  /** Unlinks a linked couple, or gives the +1 their own entry again; returns the whole list. */
   @Post(':id/split')
   @RequirePermission('guests', 'edit')
   async splitCouple(@Param('id') id: string) {
