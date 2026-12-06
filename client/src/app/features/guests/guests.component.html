@@ -69,43 +69,50 @@
     </section>
   }
 
-  <div class="wedding-switch" role="tablist" aria-label="Liste affichée">
-    @for (card of weddingCards(); track card.key) {
-      <button class="wedding-card" type="button" role="tab" [class.active]="card.active" [attr.aria-selected]="card.active" (click)="showWedding(card.key)">
-        <strong>{{ card.name }}</strong>
-        <span><b>{{ card.people }} personne{{ card.people > 1 ? 's' : '' }}</b> · {{ card.households }} foyer{{ card.households > 1 ? 's' : '' }}</span>
-        <small>{{ card.detail }}</small>
+  <div class="guest-lists" role="tablist" aria-label="Liste affichée">
+    @for (tab of listTabs(); track tab.key) {
+      <button class="guest-list-tab" type="button" role="tab" [class.active]="tab.active" [attr.aria-selected]="tab.active" (click)="showWedding(tab.key)">
+        <span>{{ tab.label }}</span>
+        <strong>{{ tab.people }}</strong>
+        <small>personne{{ tab.people > 1 ? 's' : '' }}</small>
       </button>
     }
   </div>
 
-  <div class="filters">
-    <input class="search-input" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Rechercher un invité" />
+  <div class="guest-stats" aria-label="Chiffres de la liste">
+    @for (tile of statTiles(); track tile.key) {
+      @if (tile.rsvp || tile.bed) {
+        <button class="guest-stat" type="button" [attr.data-tone]="tile.tone" [class.active]="tileActive(tile)" [attr.aria-pressed]="tileActive(tile)" (click)="toggleTile(tile)">
+          <span>@if (tile.bed) { <app-icon [name]="tile.bed === 'offsite' ? 'housing' : 'bed'" /> }{{ tile.label }}</span>
+          <strong>{{ tile.value }}</strong>
+          @if (tile.note) { <small>{{ tile.note }}</small> }
+        </button>
+      } @else {
+        <div class="guest-stat">
+          <span>{{ tile.label }}</span>
+          <strong>{{ tile.value }}</strong>
+        </div>
+      }
+    }
+  </div>
+
+  <div class="filters guest-toolbar">
+    <input class="search-input" type="search" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Rechercher un invité" aria-label="Rechercher un invité" />
+    <select class="category-filter" [ngModel]="categoryFilter()" (ngModelChange)="categoryFilter.set($event)" aria-label="Catégorie">
+      <option value="all">Toutes les catégories</option>
+      @for (category of categoryOptions; track category.value) {
+        <option [value]="category.value">{{ category.short }}</option>
+      }
+    </select>
     <div class="chip-row" role="radiogroup" aria-label="Ordre de la liste">
       <button class="chip" type="button" role="radio" [attr.aria-checked]="sortBy() === 'category'" [class.active]="sortBy() === 'category'" (click)="sortBySide()">Par côté</button>
       <button class="chip" type="button" role="radio" [attr.aria-checked]="sortBy() === 'name'" [class.active]="sortBy() === 'name'" (click)="sortByName()">A → Z</button>
     </div>
     @if (filtersActive()) {
       <span class="filter-results">{{ filteredGuests().length }} résultat{{ filteredGuests().length > 1 ? 's' : '' }}</span>
+      <button class="btn ghost small" type="button" (click)="clearFilters()">Tout afficher</button>
     }
   </div>
-  <details class="filters-panel">
-    <summary>Filtres{{ categoryFilter() !== 'all' || rsvpFilter() !== 'all' ? ' (actifs)' : '' }}</summary>
-    <div class="filters">
-      <div class="chip-row">
-        <button class="chip" type="button" [class.active]="categoryFilter() === 'all'" (click)="categoryFilter.set('all')">Tous</button>
-        @for (category of categoryOptions; track category.value) {
-          <button class="chip" type="button" [class.active]="categoryFilter() === category.value" (click)="categoryFilter.set(category.value)">{{ category.short }}</button>
-        }
-      </div>
-      <div class="chip-row">
-        <button class="chip" type="button" [class.active]="rsvpFilter() === 'all'" (click)="rsvpFilter.set('all')">Tous RSVP</button>
-        <button class="chip" type="button" [class.active]="rsvpFilter() === 'confirmed'" (click)="rsvpFilter.set('confirmed')">Confirmés</button>
-        <button class="chip" type="button" [class.active]="rsvpFilter() === 'pending'" (click)="rsvpFilter.set('pending')">En attente</button>
-        <button class="chip" type="button" [class.active]="rsvpFilter() === 'declined'" (click)="rsvpFilter.set('declined')">Déclinés</button>
-      </div>
-    </div>
-  </details>
 
   <div class="table-card">
     <table class="guests-table">
@@ -128,7 +135,6 @@
               </button>
             </th>
           }
-          <th>Enfants</th>
           <th class="guest-col-housing">Couchage</th>
           @if (!civilOnly()) {
           <th class="guest-col-events">Événements</th>
@@ -178,9 +184,6 @@
                       <option [value]="option.value">{{ option.label }}</option>
                     }
                   </select>
-                  @for (person of kidsFor(guest, w.key); track person.id) {
-                    <small>{{ person.firstName }} : {{ rsvpLabels[person.rsvp] }}</small>
-                  }
                 } @else if (auth.can('guests', 'edit')) {
                   <button class="invite-chip" type="button" [disabled]="!!rsvpBusyId" [attr.aria-label]="'Inviter ' + guest.firstName + ' au ' + w.name" (click)="invite(guest, w.key)">+ Inviter</button>
                 } @else {
@@ -188,17 +191,6 @@
                 }
               </td>
             }
-            <td class="guest-col-kids">
-              @if (guest.kids.length) {
-                <div class="mini-list">
-                  @for (kid of guest.kids; track kid.id) {
-                    <app-badge>{{ kid.name }}{{ kid.age !== '' && kid.age !== null && kid.age !== undefined ? ', ' + kid.age + 'a' : '' }}</app-badge>
-                  }
-                </div>
-              } @else {
-                <span class="empty">-</span>
-              }
-            </td>
             <td class="guest-col-housing">
               @if (civilOnly()) {
                 @if (auth.can('housing')) {
@@ -232,22 +224,10 @@
             <td class="guest-col-actions">
               @if (auth.can('guests', 'edit')) {
               <div class="row-actions">
-                <button
-                  class="btn ghost small"
-                  type="button"
-                  [disabled]="isInviteBusy(guest.id)"
-                  [attr.title]="guest.hasInviteLink ? 'Copier le lien d’invitation' : 'Créer le lien d’invitation'"
-                  (click)="copyInviteLink(guest)">
-                  <app-icon name="link" /> {{ guest.hasInviteLink ? 'Copier' : 'Créer' }}
-                </button>
-                @if (guest.hasInviteLink) {
-                  <button
-                    class="btn ghost small"
-                    type="button"
-                    [disabled]="isInviteBusy(guest.id)"
-                    title="Régénérer le lien (l’ancien ne fonctionnera plus)"
-                    (click)="requestRegenerateInvite(guest)">
-                    Régénérer
+                @if (guest.category !== 'maries') {
+                  <button class="icon-button" type="button" [disabled]="isInviteBusy(guest.id)" (click)="copyInviteLink(guest)"
+                    [attr.aria-label]="'Copier le lien d’invitation de ' + guest.firstName" title="Copier le lien d’invitation">
+                    <app-icon name="link" />
                   </button>
                 }
                 @if (isSingle(guest)) {
@@ -256,7 +236,7 @@
                     <app-icon name="heart" />
                   </button>
                 }
-                <button class="icon-button" type="button" (click)="editingGuest = guest" aria-label="Modifier">
+                <button class="icon-button" type="button" (click)="editingGuest = guest" [attr.aria-label]="'Modifier ' + guest.firstName" title="Modifier">
                   <app-icon name="edit" />
                 </button>
                 @if (guest.category !== 'maries') {
@@ -307,7 +287,6 @@
                   }
                 </td>
               }
-              <td class="guest-col-kids"><span class="empty">-</span></td>
               <td class="guest-col-housing">
                 @if (civilOnly() && auth.can('housing')) {
                   <button class="housing-toggle" type="button" [class.active]="sleepsOnSiteCivil(plusOneId(guest.id))"
@@ -346,7 +325,7 @@
   </div>
 
   @if (editingGuest || isAdding) {
-    <app-guest-modal [guest]="editingGuest" [saving]="isSaving" (closeModal)="closeModal()" (saveGuest)="saveGuest($event)" />
+    <app-guest-modal [guest]="editingGuest" [saving]="isSaving" (closeModal)="closeModal()" (saveGuest)="saveGuest($event)" (regenerateLink)="closeModal(); requestRegenerateInvite($event)" />
   }
 
   @if (guestPendingDeletion; as guest) {

@@ -5,7 +5,6 @@ import type { Wedding } from './guests.component';
 
 /** One line of the household in an invitation card: the guest, the plus-one or a child. */
 interface HouseholdRow { id: string; label: string; kid?: Kid }
-import { gid } from '../../data/seed';
 import { CATEGORY_OPTIONS, cloneGuest, emptyGuest, EVENT_OPTIONS, ORGANIZATION_ROLE_OPTIONS, RSVP_OPTIONS } from '../../shared/wedding-utils';
 import { IconComponent } from '../../shared/icon.component';
 
@@ -18,6 +17,8 @@ import { IconComponent } from '../../shared/icon.component';
 export class GuestModalComponent {
   @Output() closeModal = new EventEmitter<void>();
   @Output() saveGuest = new EventEmitter<Guest>();
+  /** Asks the page to replace this household's invitation link. */
+  @Output() regenerateLink = new EventEmitter<Guest>();
   @Input() saving = false;
 
   readonly categoryOptions = CATEGORY_OPTIONS;
@@ -34,9 +35,12 @@ export class GuestModalComponent {
   ];
   form: Guest = emptyGuest();
   isEditing = false;
+  /** The household being edited, as saved; null when adding one. */
+  source: Guest | null = null;
 
   @Input() set guest(value: Guest | null) {
     this.isEditing = Boolean(value);
+    this.source = value;
     this.form = value ? cloneGuest(value) : emptyGuest();
     this.form.plusOneRsvp ??= this.form.rsvp;
     this.form.invitedReligious ??= true;
@@ -90,10 +94,6 @@ export class GuestModalComponent {
       : [...this.form.events, eventKey];
   }
 
-  addKid(): void {
-    this.form.kids = [...this.form.kids, { id: gid(), name: '', age: '', rsvp: 'pending', civilRsvp: 'pending' }];
-  }
-
   applyHouseholdRsvp(wedding: Wedding, rsvp: Rsvp): void {
     this.form = wedding === 'civil'
       ? { ...this.form, civilRsvp: rsvp, civilPlusOneRsvp: rsvp, kids: this.form.kids.map(kid => ({ ...kid, civilRsvp: rsvp })) }
@@ -106,14 +106,6 @@ export class GuestModalComponent {
       return Boolean(kid.name.trim())
         && (age === '' || (Number.isInteger(Number(age)) && Number(age) >= 0 && Number(age) <= 17));
     });
-  }
-
-  removeKid(index: number): void {
-    this.form.kids = this.form.kids.filter((_, kidIndex) => kidIndex !== index);
-  }
-
-  trackKid(_index: number, kid: Kid): string {
-    return kid.id;
   }
 
   submit(): void {

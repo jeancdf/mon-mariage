@@ -156,24 +156,61 @@ describe('Guest import rendering', () => {
     expect(component.isInviteBusy('g-2')).toBe(false);
   });
 
-  it('displays age zero for kids and resets stale import preview when deleting a targeted guest', async () => {
-    const guest = {
-      ...emptyGuest(),
-      id: 'g-kid',
-      firstName: 'Marie',
-      lastName: 'Test',
-      kids: [{ id: 'k0', name: 'Bébé', age: 0 }],
-    };
+  it('resets a stale import preview when deleting a targeted guest', async () => {
+    const guest = { ...emptyGuest(), id: 'g-kid', firstName: 'Marie', lastName: 'Test' };
     const fixture = TestBed.createComponent(GuestsComponent);
     fixture.componentInstance.store.replaceGuests([guest]);
     fixture.componentInstance.importPreview = [{ guest: { firstName: 'Marie', lastName: 'Test' }, targetId: 'g-kid' }];
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Bébé, 0a');
-
     fixture.componentInstance.requestDeleteGuest(guest);
     await fixture.componentInstance.confirmDeleteGuest();
     expect(fixture.componentInstance.importPreview?.[0].targetId).toBe('new');
+  });
+
+  it('counts each list in tiles that filter the table, beds included, with no children column or link for the couple', async () => {
+    const couple = { ...emptyGuest(), id: 'm', firstName: 'Jean', lastName: 'C', category: 'maries' as const, rsvp: 'confirmed' as const };
+    const bed = { ...emptyGuest(), id: 'b', firstName: 'Léa', lastName: 'B', rsvp: 'confirmed' as const, needsHousing: true, hasPlusOne: true, plusOneName: 'Tom B', plusOneRsvp: 'confirmed' as const };
+    const away = { ...emptyGuest(), id: 'a', firstName: 'Paul', lastName: 'A', rsvp: 'declined' as const, needsHousing: true };
+    const fixture = TestBed.createComponent(GuestsComponent);
+    const page = fixture.componentInstance;
+    page.store.replaceGuests([couple, bed, away]);
+    fixture.detectChanges();
+    const tile = (key: string) => page.statTiles().find(item => item.key === key)!;
+
+    expect(page.listTabs().find(tab => tab.active)?.people).toBe(4);
+    expect([tile('confirmed').value, tile('pending').value, tile('declined').value, tile('bed').value]).toEqual([3, 0, 1, 2]);
+    page.toggleTile(tile('bed'));
+    expect(page.filteredGuests().map(guest => guest.id).sort()).toEqual(['a', 'b']);
+    page.toggleTile(tile('bed'));
+    expect(page.filteredGuests().length).toBe(3);
+
+    fixture.detectChanges();
+    const headers = [...fixture.nativeElement.querySelectorAll('thead th')].map(th => (th as HTMLElement).textContent!.trim());
+    expect(headers).not.toContain('Enfants');
+    expect(page.categoryOptions.map(option => option.value)).not.toContain('enfants');
+    const linkButtons = [...fixture.nativeElement.querySelectorAll('[title="Copier le lien d’invitation"]')] as HTMLElement[];
+    expect(linkButtons.map(button => button.getAttribute('aria-label'))).not.toContain('Copier le lien d’invitation de Jean');
+    expect(linkButtons.length).toBe(2);
+  });
+
+  it('shows on the civil list who sleeps on site and who goes home, and filters on it', async () => {
+    const guest = { ...emptyGuest(), id: 'c', firstName: 'Ana', lastName: 'C', invitedCivil: true, civilRsvp: 'confirmed' as const };
+    const local = { ...emptyGuest(), id: 'l', firstName: 'Max', lastName: 'L', invitedCivil: true, civilRsvp: 'confirmed' as const };
+    civilApi.load.mockResolvedValue({ stays: [{ personId: 'l', roomId: null, arrivalAt: null, departureAt: null, offsite: true }] });
+    const fixture = TestBed.createComponent(GuestsComponent);
+    const page = fixture.componentInstance;
+    page.store.replaceGuests([guest, local]);
+    page.showWedding('civil');
+    await fixture.whenStable();
+    const tile = (key: string) => page.statTiles().find(item => item.key === key)!;
+
+    expect(tile('onSite')).toMatchObject({ value: 1, note: 'dont 1 sans chambre' });
+    expect(tile('offsite').value).toBe(1);
+    page.toggleTile(tile('offsite'));
+    expect(page.filteredGuests().map(item => item.id)).toEqual(['l']);
+    page.showWedding('religieux');
+    expect(page.bedFilter()).toBe('all');
   });
 
   it('shows one list per wedding and invites a household to the other one', async () => {
@@ -194,7 +231,7 @@ describe('Guest import rendering', () => {
     page.rsvpFilter.set('all');
     page.showWedding('tous');
     expect(names().sort()).toEqual(['Hugo', 'Jeanne', 'Léa']);
-    expect(page.weddingCards().map(card => card.people)).toEqual([2, 2, 3]);
+    expect(page.listTabs().map(tab => tab.people)).toEqual([2, 2, 3]);
 
     guestApi.updateGuest.mockResolvedValue({ ...religiousOnly, invitedCivil: true });
     await page.invite(religiousOnly, 'civil');

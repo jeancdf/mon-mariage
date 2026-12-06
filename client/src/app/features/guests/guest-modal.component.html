@@ -33,7 +33,7 @@
         <span>Catégorie</span>
         <select [(ngModel)]="form.category" [disabled]="form.category === 'maries'">
           @for (option of categoryOptions; track option.value) {
-            @if (option.value !== 'maries' || form.category === 'maries') {
+            @if ((option.value !== 'maries' && option.value !== 'enfants') || form.category === option.value) {
               <option [value]="option.value">{{ option.label }}</option>
             }
           }
@@ -73,22 +73,6 @@
           <input [(ngModel)]="form.plusOneName" placeholder="Nom" />
         }
       </div>
-    </div>
-
-    <div class="field">
-      <span>Enfants</span>
-      @for (kid of form.kids; track trackKid($index, kid)) {
-        <div class="inline-form kid-row">
-          <input [(ngModel)]="kid.name" placeholder="Prénom" />
-          <input class="age-input" type="number" min="0" max="17" [(ngModel)]="kid.age" placeholder="Âge" />
-          <button class="icon-button" type="button" (click)="removeKid($index)" aria-label="Retirer l'enfant">
-            <app-icon name="x" />
-          </button>
-        </div>
-      }
-      <button class="btn ghost small" type="button" (click)="addKid()">
-        <app-icon name="plus" /> Ajouter un enfant
-      </button>
     </div>
 
     <section class="field" aria-labelledby="guest-invitations-title">
@@ -138,6 +122,16 @@
       <span>Notes</span>
       <input [(ngModel)]="form.notes" placeholder="Remarques" />
     </label>
+
+    @if (source?.hasInviteLink && source?.category !== 'maries') {
+      <div class="field">
+        <span>Lien d’invitation</span>
+        <div class="inline-form">
+          <button class="btn ghost small" type="button" [disabled]="saving" (click)="regenerateLink.emit(source!)">Régénérer le lien</button>
+          <small>L’ancien lien ne fonctionnera plus.</small>
+        </div>
+      </div>
+    }
 
     <footer class="modal-actions">
       <button class="btn secondary" type="button" (click)="closeModal.emit()">Annuler</button>

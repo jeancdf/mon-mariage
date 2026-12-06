@@ -32,6 +32,13 @@ export const defaultWeddingView = (now = new Date()): Wedding => {
 };
 /** Invitation not sent yet, then the person's answer once it is. */
 export type GuestStatus = 'unsent' | Rsvp;
+/** Bed filters from the stat tiles: religious « besoin d'un couchage », civil « dort sur place » / « rentre chez soi ». */
+type BedFilter = 'all' | 'needsBed' | 'onSite' | 'offsite';
+interface StatTile {
+  key: string; label: string; value: number; note?: string; tone?: Rsvp | 'bed';
+  /** Clicking the tile filters the list; tiles without a filter only inform. */
+  rsvp?: Rsvp; bed?: BedFilter;
+}
 
 /** Parents and siblings stay in Famille A / J but come first in it. */
 type FamilyRole = 'parent' | 'sibling';
@@ -41,8 +48,10 @@ const familyRole = (guest: Guest): FamilyRole | null =>
     ? guest.organizationRole : null;
 const FAMILY_ROLE_RANK = { parent: 0, sibling: 1 } as const;
 
+/** There are no children at this wedding, so « Enfants » is never offered. */
+const GUEST_CATEGORIES = CATEGORY_OPTIONS.filter(option => option.value !== 'enfants');
 /** Category dropdown: each family is offered as Parent, Frère / sœur, then the rest of the family. */
-const CATEGORY_CHOICES = CATEGORY_OPTIONS.filter(option => option.value !== 'maries').flatMap(option => option.value.startsWith('famille')
+const CATEGORY_CHOICES = GUEST_CATEGORIES.filter(option => option.value !== 'maries').flatMap(option => option.value.startsWith('famille')
   ? [
     ...(['parent', 'sibling'] as const).map(role => ({ value: `${option.value}|${role}`, label: `${option.short} · ${FAMILY_ROLE_LABELS[role]}` })),
     { value: option.value as string, label: option.short },
@@ -80,7 +89,7 @@ export class GuestsComponent {
   private readonly changeDetector = inject(ChangeDetectorRef, { optional: true });
   readonly auth = inject(AuthService);
   readonly importInput = viewChild<ElementRef<HTMLInputElement>>('importInput');
-  readonly categoryOptions = CATEGORY_OPTIONS;
+  readonly categoryOptions = GUEST_CATEGORIES;
   readonly categoryChoices = CATEGORY_CHOICES;
   readonly rsvpOptions = RSVP_OPTIONS;
   readonly statusOptions: { value: GuestStatus; label: string }[] = [{ value: 'unsent', label: 'Non envoyée' }, ...RSVP_OPTIONS];
@@ -104,11 +113,6 @@ export class GuestsComponent {
     const rsvp = plusOne ? this.plusOneRsvp(guest, wedding) : this.rsvpOf(guest, wedding);
     return rsvp === 'pending' && !guest.invitationSent ? 'unsent' : rsvp;
   }
-  /** The +1 has its own row, so only the children are listed under the household answer. */
-  kidsFor(guest: Guest, wedding: Wedding) {
-    return weddingPeople(guest, wedding).filter(person => person.isKid);
-  }
-
   readonly wedding = signal<WeddingView>(defaultWeddingView());
   /** The civil list only shows what matters for the civil wedding. */
   readonly civilOnly = computed(() => this.wedding() === 'civil');
@@ -120,6 +124,7 @@ export class GuestsComponent {
   readonly search = signal('');
   readonly categoryFilter = signal<GuestCategory | 'all'>('all');
   readonly rsvpFilter = signal<Rsvp | 'all'>('all');
+  readonly bedFilter = signal<BedFilter>('all');
   readonly sortBy = signal<GuestSortKey>('category');
   readonly sortDir = signal<SortDir>('asc');
   editingGuest: Guest | null = null;
@@ -141,29 +146,88 @@ export class GuestsComponent {
   readonly inviteBusyIds = signal<Set<string>>(new Set());
   readonly lastInviteLink = signal<{ guestName: string; url: string } | null>(null);
 
-  /** One card per list: counts of people and answers, and how much the two lists overlap. */
-  readonly weddingCards = computed(() => {
+  /** The three lists, each with its number of people. */
+  readonly listTabs = computed(() => {
     const guests = this.store.guests();
     const view = this.wedding();
-    const stats = (wedding: Wedding) => {
-      const people = guests.flatMap(guest => weddingPeople(guest, wedding));
-      const count = (rsvp: Rsvp) => people.filter(person => person.rsvp === rsvp).length;
-      return { households: guests.filter(guest => invitedTo(guest, wedding)).length, people: people.length,
-        detail: `${count('confirmed')} confirmées · ${count('pending')} en attente` };
-    };
-    const both = guests.filter(guest => invitedTo(guest, 'civil') && invitedTo(guest, 'religieux')).length;
+    const people = (wedding: Wedding) => guests.flatMap(guest => weddingPeople(guest, wedding)).length;
     return [
-      { key: 'religieux' as const, name: 'Mariage religieux', ...stats('religieux') },
-      { key: 'civil' as const, name: 'Mariage civil', ...stats('civil') },
-      { key: 'tous' as const, name: 'Tous les contacts', households: guests.length,
-        people: this.store.countGuestList(guests), detail: `${both} foyer${both > 1 ? 's' : ''} aux deux mariages` },
-    ].map(card => ({ ...card, active: card.key === view }));
+      { key: 'civil' as const, label: 'Civil', people: people('civil') },
+      { key: 'religieux' as const, label: 'Religieux', people: people('religieux') },
+      { key: 'tous' as const, label: 'Tous', people: this.store.countGuestList(guests) },
+    ].map(tab => ({ ...tab, active: tab.key === view }));
   });
+
+  /** Figures for the list shown; on a wedding list each tile also filters the table. */
+  readonly statTiles = computed((): StatTile[] => {
+    const guests = this.store.guests();
+    const view = this.wedding();
+    if (view === 'tous') {
+      const count = (keep: (guest: Guest) => boolean) => this.store.countGuestList(guests.filter(keep));
+      const civil = (guest: Guest) => invitedTo(guest, 'civil');
+      const religious = (guest: Guest) => invitedTo(guest, 'religieux');
+      return [
+        { key: 'both', label: 'Aux deux mariages', value: count(guest => civil(guest) && religious(guest)) },
+        { key: 'civil', label: 'Civil seulement', value: count(guest => civil(guest) && !religious(guest)) },
+        { key: 'religious', label: 'Religieux seulement', value: count(guest => religious(guest) && !civil(guest)) },
+      ];
+    }
+    const people = guests.flatMap(guest => weddingPeople(guest, view).map(person => ({ person, guest })));
+    const count = (rsvp: Rsvp) => people.filter(({ person }) => person.rsvp === rsvp).length;
+    const unsent = people.filter(({ person, guest }) => person.rsvp === 'pending' && !guest.invitationSent).length;
+    const coming = people.filter(({ person }) => person.rsvp !== 'declined');
+    const tiles: StatTile[] = [
+      { key: 'confirmed', label: 'Confirmés', value: count('confirmed'), tone: 'confirmed', rsvp: 'confirmed' },
+      { key: 'pending', label: 'En attente', value: count('pending'), tone: 'pending', rsvp: 'pending',
+        note: unsent ? `dont ${unsent} pas encore invité${unsent > 1 ? 's' : ''}` : undefined },
+      { key: 'declined', label: 'Déclinés', value: count('declined'), tone: 'declined', rsvp: 'declined' },
+    ];
+    if (view === 'religieux') {
+      tiles.push({ key: 'bed', label: 'Besoin d’un couchage', value: coming.filter(({ guest }) => guest.needsHousing).length,
+        tone: 'bed', bed: 'needsBed' });
+    } else if (this.auth.can('housing')) {
+      const stays = this.civilStays();
+      const onSite = coming.filter(({ person }) => !stays.get(person.id)?.offsite);
+      const noRoom = onSite.filter(({ person }) => !stays.get(person.id)?.roomId).length;
+      tiles.push(
+        { key: 'onSite', label: 'Dorment sur place', value: onSite.length, tone: 'bed', bed: 'onSite',
+          note: noRoom ? `dont ${noRoom} sans chambre` : 'tous ont une chambre' },
+        { key: 'offsite', label: 'Rentrent chez eux', value: coming.length - onSite.length, bed: 'offsite' },
+      );
+    }
+    return tiles;
+  });
+
+  tileActive(tile: StatTile): boolean {
+    return (tile.rsvp !== undefined && this.rsvpFilter() === tile.rsvp) || (tile.bed !== undefined && this.bedFilter() === tile.bed);
+  }
+
+  /** A second click on the active tile shows the whole list again. */
+  toggleTile(tile: StatTile): void {
+    const active = this.tileActive(tile);
+    this.rsvpFilter.set(!active && tile.rsvp ? tile.rsvp : 'all');
+    this.bedFilter.set(!active && tile.bed ? tile.bed : 'all');
+  }
+
+  clearFilters(): void {
+    this.search.set('');
+    this.categoryFilter.set('all');
+    this.rsvpFilter.set('all');
+    this.bedFilter.set('all');
+  }
+
+  private matchesBed(guest: Guest, filter: BedFilter): boolean {
+    if (filter === 'all') return true;
+    if (filter === 'needsBed') return Boolean(guest.needsHousing);
+    const stays = this.civilStays();
+    return civilPeople(guest).some(person => person.rsvp !== 'declined' && !stays.get(person.id)?.offsite === (filter === 'onSite'));
+  }
 
   readonly filteredGuests = computed(() => {
     const query = this.search().trim().toLowerCase();
     const cat = this.categoryFilter();
     const rsvp = this.rsvpFilter();
+    const bed = this.bedFilter();
     const view = this.wedding();
     const sortBy = this.sortBy();
     const direction = this.sortDir() === 'asc' ? 1 : -1;
@@ -172,17 +236,21 @@ export class GuestsComponent {
       if (view !== 'tous' && !invitedTo(guest, view)) return false;
       if (cat !== 'all' && guest.category !== cat) return false;
       if (rsvp !== 'all' && !shown.some(wedding => weddingPeople(guest, wedding).some(person => person.rsvp === rsvp))) return false;
+      if (!this.matchesBed(guest, bed)) return false;
       const searchableName = `${guest.firstName} ${guest.lastName} ${guest.plusOneName} ${guest.kids.map(kid => kid.name).join(' ')} ${guest.dietary} ${guest.notes}`.toLowerCase();
       return !query || searchableName.includes(query);
     }).sort((a, b) => this.sortValue(a, sortBy).localeCompare(this.sortValue(b, sortBy), 'fr') * direction);
   });
 
   readonly filtersActive = computed(() =>
-    Boolean(this.search().trim()) || this.categoryFilter() !== 'all' || this.rsvpFilter() !== 'all',
+    Boolean(this.search().trim()) || this.categoryFilter() !== 'all' || this.rsvpFilter() !== 'all' || this.bedFilter() !== 'all',
   );
 
+  /** The tiles differ from one list to the other, so their filters are reset. */
   showWedding(view: WeddingView): void {
     this.wedding.set(view);
+    this.rsvpFilter.set('all');
+    this.bedFilter.set('all');
   }
 
   constructor() {

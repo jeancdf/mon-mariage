@@ -657,51 +657,115 @@ textarea::placeholder {
   outline-offset: -2px;
 }
 
-/* Civil (April) and religious (July) lists: one card per list above the table. */
-.wedding-switch {
+/* List tabs: Civil, Religieux, Tous, each with its number of people in large type. */
+.guest-lists {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 10px;
-  margin-bottom: 14px;
+  grid-template-columns: repeat(3, max-content);
+  gap: clamp(28px, 5vw, 72px);
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--border);
 }
 
-.wedding-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+.guest-list-tab {
+  display: grid;
+  justify-items: start;
   gap: 2px;
-  min-height: 44px;
-  padding: 12px 14px;
+  padding: 4px 2px 12px;
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+
+.guest-list-tab span {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.guest-list-tab strong {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: clamp(48px, 6vw, 76px);
+  font-weight: 600;
+  line-height: 0.95;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.guest-list-tab small { font-size: 12px; }
+.guest-list-tab:hover { color: var(--text); }
+.guest-list-tab.active { border-bottom-color: var(--highlight); color: var(--text); }
+
+/* Figures of the list shown; the wedding lists' tiles double as filters. */
+.guest-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.guest-stat {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 4px;
+  padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--surface);
   color: var(--text);
   text-align: left;
-  cursor: pointer;
 }
 
-.wedding-card strong { font-size: 15px; font-weight: 600; }
-.wedding-card span { font-size: 13px; }
-.wedding-card b { font-weight: 600; }
-.wedding-card small { color: var(--muted); font-size: 12px; }
-.wedding-card:hover { border-color: var(--text); }
-.wedding-card.active { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+button.guest-stat { cursor: pointer; transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease); }
+button.guest-stat:hover { border-color: var(--muted); }
+
+.guest-stat > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.guest-stat strong {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 38px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.guest-stat small { color: var(--muted); font-size: 12px; }
+.guest-stat[data-tone='confirmed'] strong { color: var(--positive); }
+.guest-stat[data-tone='pending'] strong { color: var(--warning); }
+.guest-stat[data-tone='declined'] strong { color: var(--negative); }
+
+.guest-stat[data-tone='bed'] {
+  border-color: color-mix(in srgb, var(--highlight) 55%, var(--border));
+  background: color-mix(in srgb, var(--highlight) 12%, var(--surface));
+}
+
+.guest-stat[data-tone='bed'] > span { color: var(--text); }
+button.guest-stat.active { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+
+.guest-toolbar .category-filter { width: auto; min-width: 190px; background: var(--surface); }
+
+@media (max-width: 700px) {
+  .guest-lists { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .guest-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .guest-stat { padding: 12px 14px; }
+  .guest-stat strong { font-size: 32px; }
+  .guest-toolbar .search-input,
+  .guest-toolbar .category-filter { flex: 1 1 100%; width: 100%; min-width: 0; }
+}
 
 .guests-header { align-items: center; }
 .guests-header h1 { margin: 0; }
-
-/* Category and answer filters stay folded until needed. */
-.filters-panel { margin: -6px 0 14px; }
-.filters-panel > summary {
-  width: max-content;
-  min-height: 32px;
-  padding: 6px 0;
-  color: var(--muted);
-  font-size: 13px;
-  cursor: pointer;
-}
-.filters-panel > summary:hover { color: var(--text); }
-.filters-panel > .filters { margin: 6px 0 0; }
 
 .rsvp-select.unsent {
   border-style: dashed;
@@ -807,8 +871,7 @@ textarea::placeholder {
     grid-template-areas:
       'name housing'
       'civil relig'
-      'cat actions'
-      'kids kids';
+      'cat actions';
     gap: 6px 10px;
     padding: 12px 14px;
     border-bottom: 1px solid var(--border);
@@ -823,7 +886,6 @@ textarea::placeholder {
   .guests-table tbody td:nth-child(2) { grid-area: cat; align-self: center; }
   .guests-table tbody td:nth-child(3) { grid-area: civil; }
   .guests-table tbody td:nth-child(4) { grid-area: relig; }
-  .guests-table tbody td.guest-col-kids { grid-area: kids; }
   .guests-table tbody td.guest-col-actions { grid-area: actions; }
   .guests-table tbody td.guest-col-housing { grid-area: housing; justify-self: end; }
   .guests-table tbody td.guest-col-housing:empty { display: none; }
@@ -835,11 +897,6 @@ textarea::placeholder {
     display: block;
     color: var(--muted);
     font-size: 11px;
-  }
-
-  .guests-table tbody td.guest-col-kids:empty,
-  .guests-table tbody td.guest-col-kids:has(> .empty:only-child) {
-    display: none;
   }
 
   .guests-table tbody td.empty-state {
