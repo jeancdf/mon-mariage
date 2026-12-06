@@ -182,7 +182,7 @@ describe('Guest import rendering', () => {
     expect(fixture.componentInstance.importPreview?.[0].targetId).toBe('new');
   });
 
-  it('counts each list in tiles that filter the table, beds included, with no children column or link for the couple', async () => {
+  it('counts each list in tiles that filter the table, beds included, with no children column and no link button', async () => {
     const couple = { ...emptyGuest(), id: 'm', firstName: 'Jean', lastName: 'C', category: 'maries' as const, rsvp: 'confirmed' as const };
     const bed = { ...emptyGuest(), id: 'b', firstName: 'Léa', lastName: 'B', rsvp: 'confirmed' as const, needsHousing: true, hasPlusOne: true, plusOneName: 'Tom B', plusOneRsvp: 'confirmed' as const };
     const away = { ...emptyGuest(), id: 'a', firstName: 'Paul', lastName: 'A', rsvp: 'declined' as const, needsHousing: true };
@@ -203,9 +203,34 @@ describe('Guest import rendering', () => {
     const headers = [...fixture.nativeElement.querySelectorAll('thead th')].map(th => (th as HTMLElement).textContent!.trim());
     expect(headers).not.toContain('Enfants');
     expect(page.categoryOptions.map(option => option.value)).not.toContain('enfants');
-    const linkButtons = [...fixture.nativeElement.querySelectorAll('[title="Copier le lien d’invitation"]')] as HTMLElement[];
-    expect(linkButtons.map(button => button.getAttribute('aria-label'))).not.toContain('Copier le lien d’invitation de Jean');
-    expect(linkButtons.length).toBe(2);
+    expect(fixture.nativeElement.querySelector('.guests-table app-icon[name="link"]')).toBeNull();
+  });
+
+  it('copies the invitation link from the guest detail, never for the couple', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockResolvedValue(undefined) }, configurable: true });
+    const guest = { ...emptyGuest(), id: 'd', firstName: 'Léa', lastName: 'D' };
+    const couple = { ...emptyGuest(), id: 'm', firstName: 'Jean', lastName: 'C', category: 'maries' as const };
+    const fixture = TestBed.createComponent(GuestsComponent);
+    const page = fixture.componentInstance;
+    page.store.replaceGuests([guest, couple]);
+    page.editingGuest = guest;
+    fixture.detectChanges();
+    const copy = () => [...fixture.nativeElement.querySelectorAll('app-guest-modal button')]
+      .find(button => (button as HTMLElement).textContent!.includes('Copier le lien')) as HTMLButtonElement | undefined;
+    copy()!.click();
+    await fixture.whenStable();
+    expect(guestApi.issueInviteLink).toHaveBeenCalledWith('d');
+    expect(toast.success).toHaveBeenCalledWith('Lien d’invitation copié.');
+
+    page.closeModal();
+    fixture.componentRef.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    page.editingGuest = couple;
+    fixture.componentRef.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('app-guest-modal input')?.value).toBe('Jean');
+    expect(copy()).toBeUndefined();
   });
 
   it('shows on the civil list who sleeps on site and who goes home, and filters on it', async () => {

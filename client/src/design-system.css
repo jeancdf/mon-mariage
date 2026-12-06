@@ -798,12 +798,6 @@ button.guest-stat.active { border-color: var(--text); box-shadow: inset 0 0 0 1p
 
 @media (max-width: 700px) {
   .guest-lists { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  .guest-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .guest-stat { padding: 12px 14px; }
-  .guest-stat strong { font-size: 32px; }
-  .guest-toolbar .search-input,
-  .guest-toolbar .category-filter,
-  .guest-toolbar .couple-mode-toggle { flex: 1 1 100%; width: 100%; min-width: 0; justify-content: center; margin-left: 0; }
 }
 
 .guests-header { align-items: center; }
@@ -894,56 +888,94 @@ button.guest-stat.active { border-color: var(--text); box-shadow: inset 0 0 0 1p
   font-size: 13px;
 }
 
-/* On phones each guest becomes a card: name and RSVP on top, category and
-   actions below, children underneath. Events and transport stay in the
-   edit dialog. */
+/* On phones each person is a two-line card: name and answer on top; category,
+   bed and actions below. The +1 line keeps only its name, answer and bed.
+   Events and transport stay in the edit dialog. */
 @media (max-width: 700px) {
-  .guests-table thead {
-    display: none;
-  }
+  .guests-table thead { display: none; }
 
   .guests-table,
-  .guests-table tbody {
-    display: block;
-  }
+  .guests-table tbody { display: block; }
 
   .guests-table tbody tr {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'name housing'
-      'civil relig'
-      'cat actions';
-    gap: 6px 10px;
-    padding: 12px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px 8px;
+    padding: 10px 12px;
     border-bottom: 1px solid var(--border);
   }
 
-  .guests-table tbody td {
-    padding: 0;
-    border: 0;
-  }
+  /* Breaks the card into its two lines. */
+  .guests-table tbody tr::after { content: ''; order: 3; flex-basis: 100%; height: 0; }
 
-  .guests-table tbody td:nth-child(1) { grid-area: name; }
-  .guests-table tbody td:nth-child(2) { grid-area: cat; align-self: center; }
-  .guests-table tbody td:nth-child(3) { grid-area: civil; }
-  .guests-table tbody td:nth-child(4) { grid-area: relig; }
-  .guests-table tbody td.guest-col-actions { grid-area: actions; }
-  .guests-table tbody td.guest-col-housing { grid-area: housing; justify-self: end; }
-  .guests-table tbody td.guest-col-housing:empty { display: none; }
-  .guests-table tbody .category-select { max-width: 100%; }
+  .guests-table tbody td { min-width: 0; padding: 0; border: 0; }
+  .guests-table tbody td:first-child { order: 1; flex: 1 1 0; }
+  .guests-table tbody td:first-child strong { font-size: 15px; }
+  .guests-table tbody td.guest-col-wedding { order: 2; flex: none; }
+  .guests-table tbody td:nth-child(2) { order: 4; flex: 1 1 0; }
+  .guests-table tbody td.guest-col-housing { order: 5; flex: none; margin-left: auto; }
+  .guests-table tbody td.guest-col-actions { order: 6; flex: none; }
+  .guests-table tbody td.guest-col-housing:empty,
+  .guests-table tbody td.guest-col-actions:empty,
+  .guests-table tbody tr + tr > td:nth-child(2),
+  .guests-table tbody tr + tr > td.guest-col-actions { display: none; }
+  .guests-table tbody td.empty-state { flex-basis: 100%; }
 
-  /* The column headers are hidden: each list cell names its wedding. */
-  .guests-table tbody td.guest-col-wedding::before {
+  .guests-table tbody .category-select { max-width: 100%; min-height: 30px; font-size: 12px; }
+  .guests-table tbody .rsvp-select:not(.category-select) { min-height: 32px; font-size: 12px; }
+  .guests-table tbody .housing-toggle { min-width: 40px; min-height: 32px; justify-content: center; }
+  .guests-table tbody .housing-toggle-text { display: none; }
+  .guests-table tbody .row-actions { flex-wrap: nowrap; gap: 0; }
+  .guests-table tbody .icon-button { width: 34px; height: 34px; }
+
+  /* « Tous » shows two answers per person, each named. */
+  .guests-table[data-view='tous'] tbody td.guest-col-wedding::before {
     content: attr(data-label);
     display: block;
     color: var(--muted);
-    font-size: 11px;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
   }
 
-  .guests-table tbody td.empty-state {
-    grid-column: 1 / -1;
+  /* Above the list: only « Ajouter », small tabs, one swipeable row of figures. */
+  .guests-header .guests-excel { display: none; }
+  .page-header.guests-header { flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .guests-header h1 { font-size: 28px; }
+  .guest-lists { margin-bottom: 12px; }
+  .guest-list-tab { padding-bottom: 8px; }
+  .guest-list-tab strong { font-size: 40px; }
+
+  .guest-stats {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
   }
+
+  .guest-stats::-webkit-scrollbar { display: none; }
+
+  .guest-stat {
+    flex: 0 0 auto;
+    min-width: 112px;
+    padding: 10px 12px;
+    scroll-snap-align: start;
+  }
+
+  .guest-stat strong { font-size: 28px; }
+  .guest-stat small { white-space: nowrap; }
+
+  .guest-toolbar { gap: 8px; margin-bottom: 12px; }
+  .guest-toolbar .search-input { flex: 1 1 100%; width: 100%; min-height: 40px; font-size: 16px; }
+  .guest-toolbar .category-filter { flex: 1 1 0; width: auto; min-width: 0; min-height: 36px; }
+  .guest-toolbar .chip-row { flex: none; flex-wrap: nowrap; }
+  .guest-toolbar .chip { min-height: 36px; white-space: nowrap; }
+  .guest-toolbar .couple-mode-toggle { flex: 1 1 100%; justify-content: center; margin-left: 0; }
+  .couple-panel { padding: 12px 14px; }
+  .couple-panel p { flex-basis: 100%; }
 }
 
 /* ── Compact chrome on phones ──────────────────────────────────── */

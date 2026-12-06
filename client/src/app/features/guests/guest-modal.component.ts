@@ -17,6 +17,8 @@ import { IconComponent } from '../../shared/icon.component';
 export class GuestModalComponent {
   @Output() closeModal = new EventEmitter<void>();
   @Output() saveGuest = new EventEmitter<Guest>();
+  /** Asks the page to copy this household's invitation link, creating it the first time. */
+  @Output() copyLink = new EventEmitter<Guest>();
   /** Asks the page to replace this household's invitation link. */
   @Output() regenerateLink = new EventEmitter<Guest>();
   @Input() saving = false;

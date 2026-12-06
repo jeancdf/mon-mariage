@@ -123,13 +123,18 @@
       <input [(ngModel)]="form.notes" placeholder="Remarques" />
     </label>
 
-    @if (source?.hasInviteLink && source?.category !== 'maries') {
+    @if (source && source.category !== 'maries') {
       <div class="field">
         <span>Lien d’invitation</span>
         <div class="inline-form">
-          <button class="btn ghost small" type="button" [disabled]="saving" (click)="regenerateLink.emit(source!)">Régénérer le lien</button>
-          <small>L’ancien lien ne fonctionnera plus.</small>
+          <button class="btn secondary small" type="button" [disabled]="saving" (click)="copyLink.emit(source)">
+            <app-icon name="link" /> Copier le lien
+          </button>
+          @if (source.hasInviteLink) {
+            <button class="btn ghost small" type="button" [disabled]="saving" (click)="regenerateLink.emit(source)">Régénérer</button>
+          }
         </div>
+        <small>À envoyer au foyer : il y répond pour chaque mariage.@if (source.hasInviteLink) { Régénérer rend l’ancien lien inutilisable. }</small>
       </div>
     }
 

@@ -3,10 +3,10 @@
     <h1>Liste des invités</h1>
     <div class="row-actions">
       @if (auth.can('guests', 'edit')) {
-      <button class="btn secondary" type="button" [disabled]="isImporting" (click)="openImportPicker()">
+      <button class="btn secondary guests-excel" type="button" [disabled]="isImporting" (click)="openImportPicker()">
         {{ isImporting ? 'Import...' : 'Importer Excel' }}
       </button>
-      <button class="btn secondary" type="button" [disabled]="isExporting" (click)="exportGuests()">
+      <button class="btn secondary guests-excel" type="button" [disabled]="isExporting" (click)="exportGuests()">
         {{ isExporting ? 'Export...' : 'Exporter Excel' }}
       </button>
       <button class="btn primary" type="button" (click)="openAdd()">
@@ -144,7 +144,7 @@
   }
 
   <div class="table-card">
-    <table class="guests-table" [class.couple-mode]="coupleMode()">
+    <table class="guests-table" [class.couple-mode]="coupleMode()" [attr.data-view]="wedding()">
       <thead>
         <tr>
           <th>
@@ -227,7 +227,7 @@
                     [attr.aria-pressed]="sleepsOnSiteCivil(guest.id)" [disabled]="!auth.can('housing', 'edit') || !!rsvpBusyId"
                     [attr.aria-label]="'Dort sur place au civil : ' + guest.firstName + ' ' + guest.lastName"
                     (click)="toggleCivilSleep(guest.id, guest.firstName + ' ' + guest.lastName)">
-                    <app-icon name="bed" /> {{ sleepsOnSiteCivil(guest.id) ? 'Oui' : 'Non' }}
+                    <app-icon name="bed" /> <span class="housing-toggle-text">{{ sleepsOnSiteCivil(guest.id) ? 'Oui' : 'Non' }}</span>
                   </button>
                 }
               } @else if (guest.category !== 'maries') {
@@ -235,7 +235,7 @@
                   [attr.aria-pressed]="!!guest.needsHousing" [disabled]="!auth.can('guests', 'edit') || !!rsvpBusyId"
                   [attr.aria-label]="'Besoin de couchage pour ' + guest.firstName + ' ' + guest.lastName"
                   (click)="toggleHousing(guest)">
-                  <app-icon name="bed" /> {{ guest.needsHousing ? 'Oui' : 'Non' }}
+                  <app-icon name="bed" /> <span class="housing-toggle-text">{{ guest.needsHousing ? 'Oui' : 'Non' }}</span>
                 </button>
               }
             </td>
@@ -266,12 +266,6 @@
                 }
               } @else if (auth.can('guests', 'edit')) {
               <div class="row-actions">
-                @if (guest.category !== 'maries') {
-                  <button class="icon-button" type="button" [disabled]="isInviteBusy(guest.id)" (click)="copyInviteLink(guest)"
-                    [attr.aria-label]="'Copier le lien d’invitation de ' + guest.firstName" title="Copier le lien d’invitation">
-                    <app-icon name="link" />
-                  </button>
-                }
                 <button class="icon-button" type="button" (click)="editingGuest = guest" [attr.aria-label]="'Modifier ' + guest.firstName" title="Modifier">
                   <app-icon name="edit" />
                 </button>
@@ -329,7 +323,7 @@
                     [attr.aria-pressed]="sleepsOnSiteCivil(plusOneId(guest.id))" [disabled]="!auth.can('housing', 'edit') || !!rsvpBusyId"
                     [attr.aria-label]="'Dort sur place au civil : ' + (guest.plusOneName || 'accompagnant de ' + guest.firstName)"
                     (click)="toggleCivilSleep(plusOneId(guest.id), guest.plusOneName || 'L’accompagnant de ' + guest.firstName)">
-                    <app-icon name="bed" /> {{ sleepsOnSiteCivil(plusOneId(guest.id)) ? 'Oui' : 'Non' }}
+                    <app-icon name="bed" /> <span class="housing-toggle-text">{{ sleepsOnSiteCivil(plusOneId(guest.id)) ? 'Oui' : 'Non' }}</span>
                   </button>
                 }
               </td>
@@ -361,7 +355,7 @@
   </div>
 
   @if (editingGuest || isAdding) {
-    <app-guest-modal [guest]="editingGuest" [saving]="isSaving" (closeModal)="closeModal()" (saveGuest)="saveGuest($event)" (regenerateLink)="closeModal(); requestRegenerateInvite($event)" />
+    <app-guest-modal [guest]="editingGuest" [saving]="isSaving" (closeModal)="closeModal()" (saveGuest)="saveGuest($event)" (copyLink)="copyInviteLink($event)" (regenerateLink)="closeModal(); requestRegenerateInvite($event)" />
   }
 
   @if (guestPendingDeletion; as guest) {
