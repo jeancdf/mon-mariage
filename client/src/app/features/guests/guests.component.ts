@@ -15,6 +15,8 @@ import { GuestApiService } from '../../data/guest-api.service';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog.component';
 import { ToastService } from '../../shared/toast.service';
 import { AuthService } from '../../auth/auth.service';
+import { HousingApiService } from '../../data/housing-api.service';
+import { SeatingApiService } from '../../data/seating-api.service';
 
 type GuestSortKey = 'name' | 'category' | 'rsvp' | 'civilRsvp';
 type SortDir = 'asc' | 'desc';
@@ -69,6 +71,8 @@ interface ExcelWriter {
 export class GuestsComponent {
   readonly store = inject(WeddingStore);
   private readonly guestApi = inject(GuestApiService);
+  private readonly housingApi = inject(HousingApiService);
+  private readonly seatingApi = inject(SeatingApiService);
   private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
   private readonly changeDetector = inject(ChangeDetectorRef, { optional: true });
@@ -126,6 +130,10 @@ export class GuestsComponent {
   importPreview: ImportPreviewRow[] | null = null;
   skippedImportRows = 0;
   guestPendingDeletion: Guest | null = null;
+  /** The guest who gets a +1 picked among the other single guests. */
+  coupleFor: Guest | null = null;
+  couplePartnerId = '';
+  coupleSaving = false;
   guestPendingInvite: Guest | null = null;
   readonly inviteBusyIds = signal<Set<string>>(new Set());
   readonly lastInviteLink = signal<{ guestName: string; url: string } | null>(null);
@@ -245,6 +253,55 @@ export class GuestsComponent {
       this.toast.error(apiError(error, "Impossible d'enregistrer l'invité."));
     } finally {
       this.isSaving = false;
+    }
+  }
+
+  /** A guest alone, without +1 or children: may join someone as their +1. */
+  isSingle(guest: Guest): boolean {
+    return guest.category !== 'maries' && !guest.hasPlusOne && !guest.kids.length;
+  }
+
+  couplePartners(): Guest[] {
+    const guest = this.coupleFor;
+    const name = (item: Guest) => `${item.firstName} ${item.lastName}`;
+    return guest
+      ? this.store.guests().filter(item => item.id !== guest.id && this.isSingle(item)).sort((a, b) => name(a).localeCompare(name(b), 'fr'))
+      : [];
+  }
+
+  couplePartner(): Guest | undefined {
+    return this.store.guests().find(item => item.id === this.couplePartnerId);
+  }
+
+  openCouple(guest: Guest): void {
+    if (!this.auth.can('guests', 'edit') || !this.isSingle(guest)) return;
+    this.coupleFor = guest;
+    this.couplePartnerId = '';
+  }
+
+  closeCouple(): void {
+    if (!this.coupleSaving) this.coupleFor = null;
+  }
+
+  async formCouple(): Promise<void> {
+    const guest = this.coupleFor;
+    const partner = this.couplePartner();
+    if (!guest || !partner || this.coupleSaving) return;
+    this.coupleSaving = true;
+    try {
+      this.store.replaceGuests(await this.guestApi.formCouple(guest.id, partner.id));
+      // The partner's rooms and tables moved to the +1: reload them under their new id.
+      await Promise.all([
+        this.auth.can('housing') ? this.housingApi.loadHousing().then(houses => this.store.replaceHouses(houses)) : null,
+        this.auth.can('seating') ? this.seatingApi.loadTables().then(tables => this.store.replaceTables(tables)) : null,
+      ]);
+      this.coupleFor = null;
+      this.toast.success(`${partner.firstName} est maintenant le +1 de ${guest.firstName}.`);
+    } catch (error) {
+      this.toast.error(apiError(error, 'Impossible de former le couple.'));
+    } finally {
+      this.coupleSaving = false;
+      this.changeDetector?.markForCheck();
     }
   }
 

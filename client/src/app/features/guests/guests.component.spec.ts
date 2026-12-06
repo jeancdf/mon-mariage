@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { GuestsComponent, defaultWeddingView } from './guests.component';
 import { GuestApiService } from '../../data/guest-api.service';
+import { HousingApiService } from '../../data/housing-api.service';
+import { SeatingApiService } from '../../data/seating-api.service';
 import { AuthService } from '../../auth/auth.service';
 import { ToastService } from '../../shared/toast.service';
 import { emptyGuest } from '../../shared/wedding-utils';
@@ -14,6 +16,7 @@ describe('Guest import rendering', () => {
     deleteGuest: ReturnType<typeof vi.fn>;
     issueInviteLink: ReturnType<typeof vi.fn>;
     regenerateInviteLink: ReturnType<typeof vi.fn>;
+    formCouple: ReturnType<typeof vi.fn>;
   };
   let toast: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
@@ -26,11 +29,14 @@ describe('Guest import rendering', () => {
       deleteGuest: vi.fn().mockResolvedValue(undefined),
       issueInviteLink: vi.fn().mockResolvedValue({ token: 'tok', path: '/invitation/tok' }),
       regenerateInviteLink: vi.fn().mockResolvedValue({ token: 'tok2', path: '/invitation/tok2' }),
+      formCouple: vi.fn(),
     };
     toast = { success: vi.fn(), error: vi.fn() };
     TestBed.configureTestingModule({ providers: [
       provideRouter([]),
       { provide: GuestApiService, useValue: guestApi },
+      { provide: HousingApiService, useValue: { loadHousing: vi.fn().mockResolvedValue([]) } },
+      { provide: SeatingApiService, useValue: { loadTables: vi.fn().mockResolvedValue([]) } },
       { provide: AuthService, useValue: { can: () => true } },
       { provide: ToastService, useValue: toast },
     ] });
@@ -62,6 +68,30 @@ describe('Guest import rendering', () => {
     await fixture.whenStable();
     expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain('Feuille invalide');
     expect(fixture.componentInstance.isImporting).toBe(false);
+  });
+
+  it('pairs a single guest with another single guest as their +1', async () => {
+    const single = (id: string, firstName: string, patch: Partial<Guest> = {}): Guest =>
+      ({ ...emptyGuest(), id, firstName, lastName: 'Martin', ...patch });
+    const paul = single('paul', 'Paul');
+    const anna = single('anna', 'Anna');
+    const taken = single('taken', 'Léo', { hasPlusOne: true, plusOneName: 'Zoé' });
+    const parent = single('parent', 'Iris', { kids: [{ id: 'k', name: 'Tom', age: 4, rsvp: 'pending' }] });
+    const fixture = TestBed.createComponent(GuestsComponent);
+    const component = fixture.componentInstance;
+    component.store.replaceGuests([paul, anna, taken, parent]);
+    expect(component.isSingle(taken)).toBe(false);
+    expect(component.isSingle(parent)).toBe(false);
+
+    component.openCouple(paul);
+    expect(component.couplePartners().map(guest => guest.id)).toEqual(['anna']);
+    component.couplePartnerId = 'anna';
+    guestApi.formCouple.mockResolvedValue([{ ...paul, hasPlusOne: true, plusOneName: 'Anna Martin' }, taken, parent]);
+    await component.formCouple();
+    expect(guestApi.formCouple).toHaveBeenCalledWith('paul', 'anna');
+    expect(component.store.guests().map(guest => guest.id)).toEqual(['paul', 'taken', 'parent']);
+    expect(component.coupleFor).toBeNull();
+    expect(toast.success).toHaveBeenCalledWith('Anna est maintenant le +1 de Paul.');
   });
 
   it('resets the RSVP select value when updateRsvp fails', async () => {

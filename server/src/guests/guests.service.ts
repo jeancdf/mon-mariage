@@ -217,6 +217,49 @@ export class GuestsService implements OnApplicationBootstrap {
     await this.accountsService.reconcileGuestAccounts(await this.guestsRepository.find());
   }
 
+  /**
+   * Makes two single guests one couple: the partner becomes the guest's +1 and their entry is removed.
+   * Their answers, rooms, tables, stays and presences follow them under the +1 id. Neither may already
+   * have a +1, and the partner may not have children.
+   */
+  async formCouple(id: string, partnerId: unknown): Promise<GuestEntity[]> {
+    if (!this.transactionManager) return this.transaction(service => service.formCouple(id, partnerId));
+    if (typeof partnerId !== 'string' || !partnerId || partnerId === id) throw new BadRequestException('Choisissez une autre personne.');
+    const [guest, partner] = await Promise.all([
+      this.guestsRepository.findOne({ where: { id } }), this.guestsRepository.findOne({ where: { id: partnerId } }),
+    ]);
+    if (!guest || !partner) throw new NotFoundException('Guest not found');
+    if (guest.category === 'maries' || partner.category === 'maries') throw new BadRequestException('Les mariés ne forment pas un couple d’invités.');
+    if (guest.hasPlusOne || partner.hasPlusOne) throw new ConflictException('Une de ces deux personnes a déjà un +1.');
+    if (partner.kids?.some(kid => kid.name.trim())) throw new ConflictException('La personne ajoutée en +1 ne doit pas avoir d’enfants.');
+
+    const manager = this.transactionManager!;
+    const plusOneId = this.plusOneGuestId(guest.id);
+    await this.roomAssignmentsRepository.update({ guestId: partner.id }, { guestId: plusOneId });
+    await this.tableAssignmentsRepository.update({ guestId: partner.id }, { guestId: plusOneId });
+    await manager.getRepository(HousingStayEntity).update({ guestId: partner.id }, { guestId: plusOneId });
+    await manager.getRepository(PresenceEntity).update({ guestPersonId: partner.id }, { guestPersonId: plusOneId });
+    await manager.getRepository(CivilStayEntity).update({ personId: partner.id }, { personId: plusOneId });
+    await this.guestsRepository.delete(partner.id);
+
+    const join = (a: string, b: string) => [a, b].map(text => text.trim()).filter(Boolean).join(' · ');
+    await this.update(guest.id, {
+      hasPlusOne: true,
+      plusOneName: `${partner.firstName} ${partner.lastName}`.trim(),
+      plusOneRsvp: partner.rsvp,
+      civilPlusOneRsvp: partner.civilRsvp,
+      // The household goes where either of them was invited.
+      invitedReligious: guest.invitedReligious !== false || partner.invitedReligious !== false,
+      invitedCivil: Boolean(guest.invitedCivil || partner.invitedCivil),
+      needsHousing: guest.needsHousing || partner.needsHousing,
+      events: [...new Set([...(guest.events ?? []), ...(partner.events ?? [])])],
+      dietary: join(guest.dietary, partner.dietary),
+      notes: join(guest.notes, partner.notes),
+    });
+    await this.accountsService.reconcileGuestAccounts(await this.guestsRepository.find());
+    return this.findAll();
+  }
+
   async importGuests(rawGuests: GuestInput[]): Promise<GuestEntity[]> {
     if (!Array.isArray(rawGuests) || !rawGuests.length || rawGuests.length > 2000) {
       throw new BadRequestException('Importez entre 1 et 2 000 foyers.');

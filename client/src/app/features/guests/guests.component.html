@@ -230,6 +230,12 @@
                     Régénérer
                   </button>
                 }
+                @if (isSingle(guest)) {
+                  <button class="icon-button" type="button" (click)="openCouple(guest)"
+                    [attr.aria-label]="'Former un couple avec ' + guest.firstName" title="Former un couple">
+                    <app-icon name="heart" />
+                  </button>
+                }
                 <button class="icon-button" type="button" (click)="editingGuest = guest" aria-label="Modifier">
                   <app-icon name="edit" />
                 </button>
@@ -321,6 +327,37 @@
       titleId="confirm-delete-guest-title"
       (cancel)="cancelDeleteGuest()"
       (confirm)="confirmDeleteGuest()" />
+  }
+  @if (coupleFor; as guest) {
+    <div class="modal-backdrop" (click)="closeCouple()">
+      <section class="modal confirm-modal" role="dialog" aria-modal="true" aria-labelledby="couple-title" (click)="$event.stopPropagation()">
+        <header class="modal-header">
+          <h2 id="couple-title">Former un couple avec {{ guest.firstName }} {{ guest.lastName }}</h2>
+          <button class="icon-button" type="button" aria-label="Fermer" (click)="closeCouple()"><app-icon name="x" /></button>
+        </header>
+        <label class="field">
+          <span>Son ou sa partenaire</span>
+          <select [(ngModel)]="couplePartnerId" [disabled]="coupleSaving">
+            <option value="">Choisir dans la liste…</option>
+            @for (partner of couplePartners(); track partner.id) {
+              <option [value]="partner.id">{{ partner.firstName }} {{ partner.lastName }}</option>
+            }
+          </select>
+        </label>
+        @if (couplePartner(); as partner) {
+          <p class="muted">
+            {{ partner.firstName }} devient le +1 de {{ guest.firstName }} : ses réponses, ses chambres, sa place à table et son séjour au civil
+            suivent. Sa ligne à part disparaît, avec son e-mail et son lien d’invitation.
+          </p>
+        }
+        <footer class="modal-actions">
+          <button class="btn secondary" type="button" [disabled]="coupleSaving" (click)="closeCouple()">Annuler</button>
+          <button class="btn primary" type="button" [disabled]="coupleSaving || !couplePartner()" (click)="formCouple()">
+            {{ coupleSaving ? 'Enregistrement…' : 'Former le couple' }}
+          </button>
+        </footer>
+      </section>
+    </div>
   }
   @if (guestPendingInvite; as guest) {
     <app-confirm-dialog

@@ -30,6 +30,11 @@ export class GuestApiService {
     return firstValueFrom(this.http.patch<Guest>(`/api/guests/${guest.id}`, guest));
   }
 
+  /** The partner becomes this guest's +1 and loses their own entry; returns the whole list. */
+  async formCouple(guestId: string, partnerId: string): Promise<Guest[]> {
+    return firstValueFrom(this.http.post<Guest[]>(`/api/guests/${guestId}/couple`, { partnerId }));
+  }
+
   async deleteGuest(id: string): Promise<void> {
     await firstValueFrom(this.http.delete<{ success: true }>(`/api/guests/${id}`));
   }

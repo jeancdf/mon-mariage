@@ -51,6 +51,13 @@ export class GuestsController {
     return guestResponse(await this.guestsService.update(id, guest));
   }
 
+  /** The partner becomes this guest's +1; returns the whole list, since the partner's entry is gone. */
+  @Post(':id/couple')
+  @RequirePermission('guests', 'edit')
+  async formCouple(@Param('id') id: string, @Body() body: { partnerId?: unknown }) {
+    return (await this.guestsService.formCouple(id, body?.partnerId)).map(guestResponse);
+  }
+
   @Delete(':id')
   @RequirePermission('guests', 'edit')
   async delete(@Param('id') id: string): Promise<{ success: true }> {

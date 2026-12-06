@@ -177,6 +177,31 @@ export class DemoBackendService {
       guest.inviteToken = this.issueInviteToken();
       return { token: guest.inviteToken, path: '/i/' + guest.inviteToken };
     }
+    if (method === 'POST' && rest.length === 2 && rest[1] === 'couple') {
+      const guest = this.find(this.data.guests, rest[0], 'Invité introuvable.');
+      const partner = this.find(this.data.guests, `${(body as { partnerId?: unknown } | null)?.partnerId ?? ''}`, 'Invité introuvable.');
+      if (partner.id === guest.id) throw new DemoHttpError(400, 'Choisissez une autre personne.');
+      if (guest.hasPlusOne || partner.hasPlusOne) throw new DemoHttpError(409, 'Une de ces deux personnes a déjà un +1.');
+      if (partner.kids.length) throw new DemoHttpError(409, 'La personne ajoutée en +1 ne doit pas avoir d’enfants.');
+      const plusOne = `${guest.id}__plus_one`;
+      const move = (id: string) => id === partner.id ? plusOne : id;
+      this.nightAssignments = this.nightAssignments.map(item => ({ ...item, guestId: move(item.guestId) }));
+      this.data.houses = this.data.houses.map(house => ({ ...house, rooms: house.rooms.map(room => ({ ...room, guestIds: room.guestIds.map(move) })) }));
+      this.data.tables = this.data.tables.map(table => ({ ...table, assignments: table.assignments.map(item => ({ ...item, guestId: move(item.guestId) })) }));
+      this.data.civil.stays = this.data.civil.stays.map(stay => ({ ...stay, personId: move(stay.personId) }));
+      if (this.housingStays[partner.id]) { this.housingStays[plusOne] = this.housingStays[partner.id]; delete this.housingStays[partner.id]; }
+      if (this.data.presences[partner.id]) { this.data.presences[plusOne] = this.data.presences[partner.id]; delete this.data.presences[partner.id]; }
+      const couple: Guest = {
+        ...guest, hasPlusOne: true, plusOneName: `${partner.firstName} ${partner.lastName}`.trim(),
+        plusOneRsvp: partner.rsvp, civilPlusOneRsvp: partner.civilRsvp,
+        invitedCivil: Boolean(guest.invitedCivil || partner.invitedCivil),
+        needsHousing: guest.needsHousing || partner.needsHousing,
+        events: [...new Set([...guest.events, ...partner.events])],
+      };
+      this.data.guests = this.data.guests.filter(item => item.id !== partner.id).map(item => item.id === guest.id ? couple : item);
+      this.pruneAssignments();
+      return this.data.guests.map(item => this.guestResponse(item));
+    }
     if (method === 'DELETE' && rest.length === 1) {
       this.data.guests = this.data.guests.filter(guest => guest.id !== rest[0]);
       this.pruneAssignments();

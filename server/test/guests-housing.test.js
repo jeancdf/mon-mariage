@@ -100,6 +100,46 @@ describe('guest identity and safe imports', () => {
     for (const entity of [RoomGuestEntity, TableGuestEntity, PresenceEntity, HousingStayEntity, CivilStayEntity]) assert.equal(f.rows(entity).length, 0);
     assert.equal(f.rows(GuestEntity)[0].inviteToken, 'long-token-for-g');
   });
+  it('makes two single guests a couple, moving the partner and their placements to the +1', async () => {
+    const f = fixture();
+    f.rows(GuestEntity).push(guest('anna', { firstName: 'Anna', lastName: 'Martin', rsvp: 'declined', civilRsvp: 'confirmed',
+      invitedCivil: true, events: ['ceremony'], dietary: 'Végétarienne', notes: '' }));
+    f.rows(RoomGuestEntity).push({ id: 'r', guestId: 'anna', roomId: 'prep', night: '2027-07-10' });
+    f.rows(TableGuestEntity).push({ id: 't', guestId: 'anna' });
+    f.rows(CivilStayEntity).push({ personId: 'anna', roomId: null, arrivalAt: '2027-04-10T15:00', departureAt: null, offsite: false });
+
+    const list = await f.guests.formCouple('g', 'anna');
+    assert.deepEqual(list.map(item => item.id).sort(), ['g', 'other']);
+    const couple = f.rows(GuestEntity).find(item => item.id === 'g');
+    assert.equal(couple.hasPlusOne, true);
+    assert.equal(couple.plusOneName, 'Anna Martin');
+    assert.equal(couple.plusOneRsvp, 'declined');
+    assert.equal(couple.civilPlusOneRsvp, 'confirmed');
+    assert.equal(couple.invitedCivil, true);
+    assert.deepEqual(couple.events, ['dinner', 'ceremony']);
+    assert.equal(couple.dietary, 'Végétarienne');
+    // Declined for July: out of the room and the table; the civil stay follows under the +1 id.
+    assert.equal(f.rows(RoomGuestEntity).length, 0);
+    assert.equal(f.rows(TableGuestEntity).length, 0);
+    assert.equal(f.rows(CivilStayEntity)[0].personId, 'g__plus_one');
+
+    await assert.rejects(f.guests.formCouple('g', 'other'), /déjà un \+1/);
+    await assert.rejects(f.guests.formCouple('other', 'other'), /autre personne/);
+    f.rows(GuestEntity).push(guest('kidful', { kids: [{ id: 'k', name: 'Tom', age: 5, rsvp: 'pending' }] }));
+    await assert.rejects(f.guests.formCouple('other', 'kidful'), /enfants/);
+    assert.ok(f.rows(GuestEntity).some(item => item.id === 'kidful'));
+  });
+
+  it('keeps a seated, housed partner in place when they become the +1', async () => {
+    const f = fixture();
+    f.rows(GuestEntity).push(guest('anna', { firstName: 'Anna' }));
+    f.rows(RoomGuestEntity).push({ id: 'r', guestId: 'anna', roomId: 'prep', night: '2027-07-10' });
+    f.rows(TableGuestEntity).push({ id: 't', guestId: 'anna' });
+    await f.guests.formCouple('g', 'anna');
+    assert.equal(f.rows(RoomGuestEntity)[0].guestId, 'g__plus_one');
+    assert.equal(f.rows(TableGuestEntity)[0].guestId, 'g__plus_one');
+  });
+
   it('keeps a civil-only household out of the religious lists and frees its placements', async () => {
     const f = fixture();
     f.rows(RoomGuestEntity).push({ id: 'r', guestId: 'g', roomId: 'prep', night: '2027-07-10' });
