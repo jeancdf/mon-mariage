@@ -33,6 +33,9 @@ CREATE TABLE IF NOT EXISTS civil_stays (
 ALTER TABLE civil_venue ADD COLUMN IF NOT EXISTS "startsOn" text NOT NULL DEFAULT '';
 ALTER TABLE civil_venue ADD COLUMN IF NOT EXISTS "endsOn" text NOT NULL DEFAULT '';
 
+-- Invité qui dort chez lui (local) : jamais dans une chambre.
+ALTER TABLE civil_stays ADD COLUMN IF NOT EXISTS offsite boolean NOT NULL DEFAULT false;
+
 -- Ambiance : NULL jusqu'au premier démarrage, qui la reprend du plan d'origine.
 ALTER TABLE civil_rooms ADD COLUMN IF NOT EXISTS ambiance text;
 
