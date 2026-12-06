@@ -291,7 +291,7 @@ describe('Guest import rendering', () => {
     expect(fixture.nativeElement.querySelector('tbody').textContent).not.toContain('paul@roy.fr');
     expect(household.rows[0].cells[0].textContent).not.toContain('Nina');
     expect(household.rows[1].cells[0].textContent).toContain('Nina Roy');
-    expect(household.rows[1].cells[1].textContent).toContain('Ami A');
+    expect(household.rows[1].cells[1].textContent).toContain('+1 de Paul');
     expect(household.rows[1].querySelector<HTMLSelectElement>('td.guest-col-wedding select')?.value).toBe('declined');
 
     guestApi.updateGuest.mockResolvedValue({ ...guest, plusOneRsvp: 'confirmed' });

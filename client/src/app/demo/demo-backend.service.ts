@@ -178,18 +178,32 @@ export class DemoBackendService {
       return { token: guest.inviteToken, path: '/i/' + guest.inviteToken };
     }
     if (method === 'POST' && rest.length === 2 && rest[1] === 'couple') {
-      const guest = this.find(this.data.guests, rest[0], 'Invité introuvable.');
-      const partner = this.find(this.data.guests, `${(body as { partnerId?: unknown } | null)?.partnerId ?? ''}`, 'Invité introuvable.');
-      if (partner.id === guest.id) throw new DemoHttpError(400, 'Choisissez une autre personne.');
-      if (guest.hasPlusOne || partner.hasPlusOne) throw new DemoHttpError(409, 'Une de ces deux personnes a déjà un +1.');
+      const first = this.find(this.data.guests, rest[0], 'Invité introuvable.');
+      const second = this.find(this.data.guests, `${(body as { partnerId?: unknown } | null)?.partnerId ?? ''}`, 'Invité introuvable.');
+      if (second.id === first.id) throw new DemoHttpError(400, 'Choisissez une autre personne.');
+      if (first.hasPlusOne || second.hasPlusOne) throw new DemoHttpError(409, 'Une de ces deux personnes a déjà un +1.');
+      // Same rule as the server: the witness, then family, then a known side keeps the entry.
+      const rank = (item: Guest) => item.organizationRole === 'witness' || item.category.startsWith('temoins') ? 0
+        : item.organizationRole === 'parent' || item.organizationRole === 'sibling' || item.category.startsWith('famille') ? 1
+          : item.category === 'amis-moi' || item.category === 'amis-elle' ? 2 : 3;
+      const access = (item: Guest) => Boolean(item.email?.trim()) && ['parent', 'sibling', 'witness'].includes(item.organizationRole ?? '');
+      const secondKeeps = rank(second) < rank(first) || (rank(second) === rank(first) && access(second) && !access(first));
+      const [guest, partner] = secondKeeps ? [second, first] : [first, second];
       if (partner.kids.length) throw new DemoHttpError(409, 'La personne ajoutée en +1 ne doit pas avoir d’enfants.');
+      if (access(partner)) {
+        throw new DemoHttpError(409, `${partner.firstName} a un accès à l’application (rôle et e-mail) : en devenant le +1 de ${guest.firstName}, il ou elle le perdrait. Gardez deux lignes, ou retirez d’abord son e-mail.`);
+      }
       this.movePerson(partner.id, `${guest.id}__plus_one`);
       const couple: Guest = {
         ...guest, hasPlusOne: true, plusOneName: `${partner.firstName} ${partner.lastName}`.trim(),
         plusOneRsvp: partner.rsvp, civilPlusOneRsvp: partner.civilRsvp,
+        invitedReligious: guest.invitedReligious !== false || partner.invitedReligious !== false,
         invitedCivil: Boolean(guest.invitedCivil || partner.invitedCivil),
+        invitationSent: Boolean(guest.invitationSent || partner.invitationSent),
         needsHousing: guest.needsHousing || partner.needsHousing,
         events: [...new Set([...guest.events, ...partner.events])],
+        transport: guest.transport || partner.transport,
+        arrivalDate: guest.arrivalDate || partner.arrivalDate,
       };
       this.data.guests = this.data.guests.filter(item => item.id !== partner.id).map(item => item.id === guest.id ? couple : item);
       this.pruneAssignments();

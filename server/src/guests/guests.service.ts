@@ -78,6 +78,15 @@ export const COUPLE = [
 const personKey = (person: { firstName: string; lastName: string }) =>
   `${person.firstName} ${person.lastName}`.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
+/** Who keeps the entry when two guests become a couple: witness, then family, then a known side, then the rest. */
+const coupleRank = (guest: GuestEntity): number =>
+  guest.organizationRole === 'witness' || guest.category.startsWith('temoins') ? 0
+    : guest.organizationRole === 'parent' || guest.organizationRole === 'sibling' || guest.category.startsWith('famille') ? 1
+      : guest.category === 'amis-moi' || guest.category === 'amis-elle' ? 2 : 3;
+/** Same rule as AccountsService.syncGuestAccount: these roles get an account as soon as they have an e-mail. */
+const hasAppAccess = (guest: GuestEntity): boolean =>
+  Boolean(guest.email?.trim()) && ['parent', 'sibling', 'witness'].includes(guest.organizationRole);
+
 @Injectable()
 export class GuestsService implements OnApplicationBootstrap {
   private transactionManager?: EntityManager;
@@ -218,20 +227,28 @@ export class GuestsService implements OnApplicationBootstrap {
   }
 
   /**
-   * Makes two single guests one couple: the partner becomes the guest's +1 and their entry is removed.
-   * Their answers, rooms, tables, stays and presences follow them under the +1 id. Neither may already
-   * have a +1, and the partner may not have children.
+   * Makes two single guests one couple: one keeps their entry, the other becomes their +1 and their entry
+   * is removed. The witness (then family, then a known side) keeps the entry whatever the order given, so
+   * nobody loses their role or category. Their answers, rooms, tables, stays and presences follow them under
+   * the +1 id. Neither may already have a +1, the +1 may not have children, and someone with an access to
+   * the app (role and e-mail) never becomes a +1, since their account would go with their entry.
    */
   async formCouple(id: string, partnerId: unknown): Promise<GuestEntity[]> {
     if (!this.transactionManager) return this.transaction(service => service.formCouple(id, partnerId));
     if (typeof partnerId !== 'string' || !partnerId || partnerId === id) throw new BadRequestException('Choisissez une autre personne.');
-    const [guest, partner] = await Promise.all([
+    const [first, second] = await Promise.all([
       this.guestsRepository.findOne({ where: { id } }), this.guestsRepository.findOne({ where: { id: partnerId } }),
     ]);
-    if (!guest || !partner) throw new NotFoundException('Guest not found');
-    if (guest.category === 'maries' || partner.category === 'maries') throw new BadRequestException('Les mariés ne forment pas un couple d’invités.');
-    if (guest.hasPlusOne || partner.hasPlusOne) throw new ConflictException('Une de ces deux personnes a déjà un +1.');
+    if (!first || !second) throw new NotFoundException('Guest not found');
+    if (first.category === 'maries' || second.category === 'maries') throw new BadRequestException('Les mariés ne forment pas un couple d’invités.');
+    if (first.hasPlusOne || second.hasPlusOne) throw new ConflictException('Une de ces deux personnes a déjà un +1.');
+    const secondKeeps = coupleRank(second) < coupleRank(first)
+      || (coupleRank(second) === coupleRank(first) && hasAppAccess(second) && !hasAppAccess(first));
+    const [guest, partner] = secondKeeps ? [second, first] : [first, second];
     if (partner.kids?.some(kid => kid.name.trim())) throw new ConflictException('La personne ajoutée en +1 ne doit pas avoir d’enfants.');
+    if (hasAppAccess(partner)) {
+      throw new ConflictException(`${partner.firstName} a un accès à l’application (rôle et e-mail) : en devenant le +1 de ${guest.firstName}, il ou elle le perdrait. Gardez deux lignes, ou retirez d’abord son e-mail.`);
+    }
 
     const manager = this.transactionManager!;
     const plusOneId = this.plusOneGuestId(guest.id);
@@ -248,11 +265,14 @@ export class GuestsService implements OnApplicationBootstrap {
       plusOneName: `${partner.firstName} ${partner.lastName}`.trim(),
       plusOneRsvp: partner.rsvp,
       civilPlusOneRsvp: partner.civilRsvp,
-      // The household goes where either of them was invited.
+      // The household goes where either of them was invited, and counts as sent if either invitation was.
       invitedReligious: guest.invitedReligious !== false || partner.invitedReligious !== false,
       invitedCivil: Boolean(guest.invitedCivil || partner.invitedCivil),
+      invitationSent: Boolean(guest.invitationSent || partner.invitationSent),
       needsHousing: guest.needsHousing || partner.needsHousing,
       events: [...new Set([...(guest.events ?? []), ...(partner.events ?? [])])],
+      transport: guest.transport || partner.transport,
+      arrivalDate: guest.arrivalDate || partner.arrivalDate,
       dietary: join(guest.dietary, partner.dietary),
       notes: join(guest.notes, partner.notes),
     });

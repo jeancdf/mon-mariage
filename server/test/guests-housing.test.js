@@ -140,6 +140,31 @@ describe('guest identity and safe imports', () => {
     assert.equal(f.rows(TableGuestEntity)[0].guestId, 'g__plus_one');
   });
 
+  it('lets the witness keep the entry whatever the click order, and never takes an access away', async () => {
+    const f = fixture();
+    f.rows(GuestEntity).push(guest('wit', { firstName: 'Marie', lastName: 'Mathis', category: 'temoins-moi', organizationRole: 'witness',
+      invitationSent: false, transport: '' }));
+    f.rows(GuestEntity).push(guest('friend', { firstName: 'Tom', lastName: 'Houssin', category: 'amis-moi', invitationSent: true, transport: 'train' }));
+    f.rows(TableGuestEntity).push({ id: 't', guestId: 'friend' });
+
+    // The friend is given first, yet the witness keeps the line, the category and the role.
+    await f.guests.formCouple('friend', 'wit');
+    const ids = f.rows(GuestEntity).map(item => item.id);
+    assert.ok(ids.includes('wit') && !ids.includes('friend'));
+    const couple = f.rows(GuestEntity).find(item => item.id === 'wit');
+    assert.equal(couple.category, 'temoins-moi');
+    assert.equal(couple.organizationRole, 'witness');
+    assert.equal(couple.plusOneName, 'Tom Houssin');
+    assert.equal(couple.invitationSent, true);
+    assert.equal(couple.transport, 'train');
+    assert.equal(f.rows(TableGuestEntity)[0].guestId, 'wit__plus_one');
+
+    f.rows(GuestEntity).push(guest('dad', { firstName: 'Luc', category: 'famille-moi', organizationRole: 'parent', email: 'luc@example.fr' }));
+    f.rows(GuestEntity).push(guest('mum', { firstName: 'Eve', category: 'famille-moi', organizationRole: 'parent', email: 'eve@example.fr' }));
+    await assert.rejects(f.guests.formCouple('dad', 'mum'), /Eve a un accès/);
+    assert.ok(f.rows(GuestEntity).some(item => item.id === 'mum'));
+  });
+
   it('splits a couple back into two entries, the +1 taking their answers and placements along', async () => {
     const f = fixture();
     f.rows(GuestEntity).push(guest('anna', { firstName: 'Anna', lastName: 'Martin', rsvp: 'confirmed', invitedCivil: true, civilRsvp: 'pending' }));
