@@ -135,7 +135,7 @@ describe('Guest import rendering', () => {
     fixture.componentRef.changeDetectorRef.markForCheck();
     fixture.detectChanges();
     const link = fixture.nativeElement.querySelector('.partner-link') as HTMLButtonElement;
-    expect(link.textContent).toContain('en couple avec Victor X · Témoin J');
+    expect(link.textContent).toContain('en couple avec Victor X · Témoin Jean');
     link.click();
     expect(component.categoryFilter()).toBe('all');
     expect(component.flashedId()).toBe('victor');
@@ -333,10 +333,16 @@ describe('Guest import rendering', () => {
     expect(household.rows[0].cells[0].textContent).not.toContain('Nina');
     expect(household.rows[1].cells[0].textContent).toContain('Nina Roy');
     expect(household.rows[1].cells[0].textContent).toContain('+1 de Paul');
-    // The +1 keeps their own label, shown on their row and found by its filter.
-    expect(household.rows[1].cells[1].textContent).toContain('Ami J');
+    // The +1 keeps their own label, changed from their row and found by its filter.
+    const plusOneCategory = household.rows[1].cells[1].querySelector('select') as HTMLSelectElement;
+    expect(plusOneCategory.value).toBe('amis-moi');
+    expect([...plusOneCategory.options].map(option => option.textContent!.trim())).not.toContain('Famille Alice · Parent');
     fixture.componentInstance.categoryFilter.set('amis-moi');
     expect(fixture.componentInstance.filteredGuests().map(item => item.id)).toEqual(['p']);
+    guestApi.updateGuest.mockResolvedValue({ ...guest, plusOneCategory: 'temoins-moi' });
+    await fixture.componentInstance.updatePlusOneCategory(guest, 'temoins-moi');
+    expect(guestApi.updateGuest).toHaveBeenLastCalledWith({ id: 'p', plusOneCategory: 'temoins-moi' });
+    expect(fixture.componentInstance.store.guests()[0].plusOneCategory).toBe('temoins-moi');
     expect(household.rows[1].querySelector<HTMLSelectElement>('td.guest-col-wedding select')?.value).toBe('declined');
 
     guestApi.updateGuest.mockResolvedValue({ ...guest, plusOneRsvp: 'confirmed' });
@@ -442,6 +448,24 @@ describe('Guest import rendering', () => {
     expect(guestApi.updateGuest).toHaveBeenLastCalledWith({ id: 's', rsvp: 'pending', invitationSent: false });
   });
 
+  it('names Alice and Jean in the categories, and only their initial once the table gets narrow', () => {
+    let onChange: ((event: { matches: boolean }) => void) | undefined;
+    const query = { matches: false, removeEventListener: vi.fn(),
+      addEventListener: (_type: string, listener: (event: { matches: boolean }) => void) => { onChange = listener; } };
+    vi.stubGlobal('matchMedia', vi.fn(() => query));
+    const fixture = TestBed.createComponent(GuestsComponent);
+    const page = fixture.componentInstance;
+    const parent = { ...emptyGuest(), id: 'h', firstName: 'Hélène', category: 'famille-elle' as const, organizationRole: 'parent' as const };
+    expect(page.categoryLabel(parent)).toBe('Famille Alice · Parent');
+    onChange!({ matches: true });
+    expect(page.categoryLabel(parent)).toBe('Famille A · Parent');
+    expect(page.categoryChoices()[1].label).toBe('Famille A · Frère / sœur');
+    expect(page.categoryName('temoins-moi')).toBe('Témoin J');
+    fixture.destroy();
+    expect(query.removeEventListener).toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it('changes the category from the table, with parents and siblings kept in their family', async () => {
     const guest = { ...emptyGuest(), id: 'c', firstName: 'Claire', category: 'amis' as const, organizationRole: 'friend_cousin' as const };
     const fixture = TestBed.createComponent(GuestsComponent);
@@ -449,14 +473,14 @@ describe('Guest import rendering', () => {
     page.store.replaceGuests([guest]);
     fixture.detectChanges();
     const labels = [...fixture.nativeElement.querySelectorAll('select.category-select option')].map(option => (option as HTMLOptionElement).textContent!.trim());
-    expect(labels.slice(0, 4)).toEqual(['Famille A · Parent', 'Famille A · Frère / sœur', 'Famille A', 'Témoin A']);
-    expect(labels).not.toContain('Mariés');
+    expect(labels.slice(0, 4)).toEqual(['Famille Alice · Parent', 'Famille Alice · Frère / sœur', 'Famille Alice', 'Témoin Alice']);
+    expect(labels).not.toContain('Les mariés');
 
     guestApi.updateGuest.mockResolvedValue({ ...guest, category: 'famille-elle', organizationRole: 'parent' });
     await page.updateCategory(guest, 'famille-elle|parent');
     expect(guestApi.updateGuest).toHaveBeenCalledWith({ id: 'c', category: 'famille-elle', organizationRole: 'parent' });
     const parent = page.store.guests()[0];
-    expect(page.categoryLabel(parent)).toBe('Famille A · Parent');
+    expect(page.categoryLabel(parent)).toBe('Famille Alice · Parent');
 
     guestApi.updateGuest.mockResolvedValue({ ...parent, category: 'amis-elle', organizationRole: 'other' });
     await page.updateCategory(parent, 'amis-elle');
@@ -481,7 +505,7 @@ describe('Guest import rendering', () => {
     fixture.detectChanges();
     const row = fixture.nativeElement.querySelector('tbody tr') as HTMLTableRowElement;
     expect(row.querySelector('select.category-select')).toBeNull();
-    expect(row.cells[1].textContent).toContain('Mariés');
+    expect(row.cells[1].textContent).toContain('Les mariés');
     expect(row.querySelector('[aria-label="Supprimer"]')).toBeNull();
   });
 });

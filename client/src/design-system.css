@@ -657,6 +657,11 @@ textarea::placeholder {
   outline-offset: -2px;
 }
 
+/* Room for « Famille Alice · Frère / sœur »; narrower screens show « Famille A » and need no extra width. */
+@media (min-width: 1280px) {
+  .guests-table thead th:nth-child(2) { min-width: 250px; }
+}
+
 /* List tabs: Civil, Religieux, Tous, each with its number of people in large type. */
 .guest-lists {
   display: grid;

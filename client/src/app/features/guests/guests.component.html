@@ -101,7 +101,7 @@
     <select class="category-filter" [ngModel]="categoryFilter()" (ngModelChange)="categoryFilter.set($event)" aria-label="Catégorie">
       <option value="all">Toutes les catégories</option>
       @for (category of categoryOptions; track category.value) {
-        <option [value]="category.value">{{ category.short }}</option>
+        <option [value]="category.value">{{ categoryName(category.value) }}</option>
       }
     </select>
     <div class="chip-row" role="radiogroup" aria-label="Ordre de la liste">
@@ -194,7 +194,7 @@
                 <select #categorySelect class="rsvp-select category-select" [attr.data-cat]="guest.category" [ngModel]="categoryValue(guest)"
                   [disabled]="!!rsvpBusyId" [attr.aria-label]="'Catégorie de ' + guest.firstName"
                   (ngModelChange)="updateCategory(guest, $event, categorySelect)">
-                  @for (category of categoryChoices; track category.value) {
+                  @for (category of categoryChoices(); track category.value) {
                     <option [value]="category.value">{{ category.label }}</option>
                   }
                 </select>
@@ -292,8 +292,17 @@
             <tr>
               <td><strong>{{ guest.plusOneName || 'Accompagnant de ' + guest.firstName }}</strong><small>+1 de {{ guest.firstName }}</small></td>
               <td>
-                @if (guest.plusOneCategory) {
-                  <app-badge [category]="guest.plusOneCategory">{{ cats[guest.plusOneCategory].short }}</app-badge>
+                @if (auth.can('guests', 'edit') && guest.category !== 'maries') {
+                  <select #plusOneCategorySelect class="rsvp-select category-select" [attr.data-cat]="guest.plusOneCategory ?? guest.category"
+                    [ngModel]="guest.plusOneCategory ?? guest.category" [disabled]="!!rsvpBusyId"
+                    [attr.aria-label]="'Catégorie de ' + (guest.plusOneName || 'l’accompagnant de ' + guest.firstName)"
+                    (ngModelChange)="updatePlusOneCategory(guest, $event, plusOneCategorySelect)">
+                    @for (category of plusOneChoices(); track category.value) {
+                      <option [value]="category.value">{{ category.label }}</option>
+                    }
+                  </select>
+                } @else if (guest.plusOneCategory) {
+                  <app-badge [category]="guest.plusOneCategory">{{ categoryName(guest.plusOneCategory) }}</app-badge>
                 }
               </td>
               @for (w of shownWeddings(); track w.key) {

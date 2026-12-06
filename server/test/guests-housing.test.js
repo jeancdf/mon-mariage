@@ -162,6 +162,13 @@ describe('guest identity and safe imports', () => {
     assert.equal(couple.plusOneCategory, 'amis-moi');
     assert.equal(guestPeople(couple)[1].category, 'amis-moi');
 
+    // The +1's answer and own label stay editable; a +1 is never one of the mariés.
+    await f.guests.update('wit', { plusOneRsvp: 'declined', invitationSent: true });
+    assert.equal(f.rows(GuestEntity).find(item => item.id === 'wit').plusOneRsvp, 'declined');
+    await f.guests.update('wit', { plusOneCategory: 'amis-elle' });
+    await f.guests.update('wit', { plusOneCategory: 'amis-moi' });
+    await assert.rejects(f.guests.update('wit', { plusOneCategory: 'maries' }), /Catégorie du \+1/);
+
     // Split: the friend gets their own line back as a friend, not as a witness.
     await f.guests.splitCouple('wit');
     const back = f.rows(GuestEntity).find(item => item.firstName === 'Tom');

@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -51,12 +51,20 @@ const FAMILY_ROLE_RANK = { parent: 0, sibling: 1 } as const;
 /** There are no children at this wedding, so « Enfants » is never offered. */
 const GUEST_CATEGORIES = CATEGORY_OPTIONS.filter(option => option.value !== 'enfants');
 /** Category dropdown: each family is offered as Parent, Frère / sœur, then the rest of the family. */
-const CATEGORY_CHOICES = GUEST_CATEGORIES.filter(option => option.value !== 'maries').flatMap(option => option.value.startsWith('famille')
+const categoryChoices = (name: 'label' | 'short') => GUEST_CATEGORIES.filter(option => option.value !== 'maries').flatMap(option => option.value.startsWith('famille')
   ? [
-    ...(['parent', 'sibling'] as const).map(role => ({ value: `${option.value}|${role}`, label: `${option.short} · ${FAMILY_ROLE_LABELS[role]}` })),
-    { value: option.value as string, label: option.short },
+    ...(['parent', 'sibling'] as const).map(role => ({ value: `${option.value}|${role}`, label: `${option[name]} · ${FAMILY_ROLE_LABELS[role]}` })),
+    { value: option.value as string, label: option[name] },
   ]
-  : [{ value: option.value as string, label: option.short }]);
+  : [{ value: option.value as string, label: option[name] }]);
+const CATEGORY_CHOICES = { long: categoryChoices('label'), short: categoryChoices('short') };
+/** A +1 has no family role of their own: only the plain categories. */
+const PLUS_ONE_CHOICES = {
+  long: CATEGORY_CHOICES.long.filter(choice => !choice.value.includes('|')),
+  short: CATEGORY_CHOICES.short.filter(choice => !choice.value.includes('|')),
+};
+/** Narrower than this, the table has no room for first names: « Famille A » instead of « Famille Alice ». */
+const COMPACT_LABELS_QUERY = '(max-width: 1279px)';
 
 export const invitedTo = (guest: Guest, wedding: Wedding): boolean =>
   wedding === 'civil' ? Boolean(guest.invitedCivil) : guest.invitedReligious !== false;
@@ -91,7 +99,12 @@ export class GuestsComponent {
   readonly auth = inject(AuthService);
   readonly importInput = viewChild<ElementRef<HTMLInputElement>>('importInput');
   readonly categoryOptions = GUEST_CATEGORIES;
-  readonly categoryChoices = CATEGORY_CHOICES;
+  private readonly compactQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia(COMPACT_LABELS_QUERY) : null;
+  /** Short category names (« Famille A ») while the table is narrow, first names (« Famille Alice ») otherwise. */
+  readonly compactLabels = signal(this.compactQuery?.matches ?? false);
+  readonly categoryChoices = computed(() => this.compactLabels() ? CATEGORY_CHOICES.short : CATEGORY_CHOICES.long);
+  readonly plusOneChoices = computed(() => this.compactLabels() ? PLUS_ONE_CHOICES.short : PLUS_ONE_CHOICES.long);
   readonly rsvpOptions = RSVP_OPTIONS;
   readonly statusOptions: { value: GuestStatus; label: string }[] = [{ value: 'unsent', label: 'Non envoyée' }, ...RSVP_OPTIONS];
   readonly cats = CATS;
@@ -258,6 +271,9 @@ export class GuestsComponent {
   }
 
   constructor() {
+    const onWidth = (event: MediaQueryListEvent) => this.compactLabels.set(event.matches);
+    this.compactQuery?.addEventListener('change', onWidth);
+    inject(DestroyRef).onDestroy(() => this.compactQuery?.removeEventListener('change', onWidth));
     // The command palette links here with ?recherche=<name>, also while this page is already open.
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe(params => {
       const recherche = params.get('recherche');
@@ -564,9 +580,33 @@ export class GuestsComponent {
     return role ? `${guest.category}|${role}` : guest.category;
   }
 
+  categoryName(category: GuestCategory): string {
+    return this.compactLabels() ? this.cats[category].short : this.cats[category].label;
+  }
+
   categoryLabel(guest: Guest): string {
     const role = familyRole(guest);
-    return this.cats[guest.category].short + (role ? ` · ${FAMILY_ROLE_LABELS[role]}` : '');
+    return this.categoryName(guest.category) + (role ? ` · ${FAMILY_ROLE_LABELS[role]}` : '');
+  }
+
+  /** The +1 keeps their own category, changed from their own row. */
+  async updatePlusOneCategory(guest: Guest, category: GuestCategory, selectEl?: HTMLSelectElement): Promise<void> {
+    const current = guest.plusOneCategory ?? guest.category;
+    if (!this.auth.can('guests', 'edit') || this.rsvpBusyId) {
+      if (selectEl) selectEl.value = current;
+      return;
+    }
+    if (category === current) return;
+    this.rsvpBusyId = guest.id;
+    try {
+      this.store.updateGuest(await this.guestApi.updateGuest({ id: guest.id, plusOneCategory: category }));
+    } catch (error) {
+      if (selectEl) selectEl.value = current;
+      this.toast.error(apiError(error, 'Impossible de modifier la catégorie.'));
+    } finally {
+      this.rsvpBusyId = null;
+      this.changeDetector?.markForCheck();
+    }
   }
 
   /** Changes the guest's own category; a +1 keeps theirs. */

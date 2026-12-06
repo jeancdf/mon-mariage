@@ -97,15 +97,15 @@ export const INITIAL_BUDGET: Budget = {
   ],
 };
 
-/** In display order: the guest list is sorted by this order by default. */
+/** In display order: the guest list is sorted by this order by default. Short names are for narrow places. */
 export const CATS: Record<string, { label: string; short: string }> = {
   'maries': { label: 'Les mariés', short: 'Mariés' },
-  'famille-elle': { label: 'Famille A', short: 'Famille A' },
-  'temoins-elle': { label: 'Témoin A', short: 'Témoin A' },
-  'famille-moi': { label: 'Famille J', short: 'Famille J' },
-  'temoins-moi': { label: 'Témoin J', short: 'Témoin J' },
-  'amis-elle': { label: 'Ami A', short: 'Ami A' },
-  'amis-moi': { label: 'Ami J', short: 'Ami J' },
+  'famille-elle': { label: 'Famille Alice', short: 'Famille A' },
+  'temoins-elle': { label: 'Témoin Alice', short: 'Témoin A' },
+  'famille-moi': { label: 'Famille Jean', short: 'Famille J' },
+  'temoins-moi': { label: 'Témoin Jean', short: 'Témoin J' },
+  'amis-elle': { label: 'Ami Alice', short: 'Ami A' },
+  'amis-moi': { label: 'Ami Jean', short: 'Ami J' },
   'amis': { label: 'Ami (côté à choisir)', short: 'Ami ?' },
   'temoins': { label: 'Témoin (côté à choisir)', short: 'Témoin ?' },
   'enfants': { label: 'Enfants', short: 'Enfants' },
