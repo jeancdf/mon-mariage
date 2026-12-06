@@ -27,6 +27,8 @@ const localToday = (): string => {
 const daysBetween = (from: string, to: string): number =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
+type BudgetGroup = ReturnType<BudgetComponent['groups']>[number];
+
 @Component({
   selector: 'app-budget',
   standalone: true,
@@ -128,7 +130,10 @@ export class BudgetComponent {
       });
   });
 
-  readonly statusLabels = { paid: 'Soldé', deposit: 'Acompte versé', due: 'À payer' } as const;
+  /** Bottom sheet opened on phones by tapping an expense or a poste's « ⋯ ». */
+  readonly sheet = signal<{ group: BudgetGroup; entry?: BudgetGroup['items'][number] } | null>(null);
+
+  readonly statusLabels ={ paid: 'Soldé', deposit: 'Acompte versé', due: 'À payer' } as const;
 
   /** Short countdown shown under the due date of an unpaid expense that is close. */
   dueHint(days: number | null, rest: number): string {
