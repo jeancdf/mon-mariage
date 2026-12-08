@@ -767,7 +767,8 @@ export class GuestsComponent {
     }
   }
 
-  async copyInviteLink(guest: Guest): Promise<void> {
+  /** civil: the link to the civil wedding invitation instead of the RSVP page. */
+  async copyInviteLink(guest: Guest, civil = false): Promise<void> {
     if (!this.auth.can('guests', 'edit') || this.isInviteBusy(guest.id)) return;
     this.setInviteBusy(guest.id, true);
     try {
@@ -782,8 +783,8 @@ export class GuestsComponent {
       }
       await this.copyUrlOrShowFallback(
         guest,
-        path,
-        'Lien d’invitation copié.',
+        civil ? `${path}/civil` : path,
+        civil ? 'Lien de l’invitation au civil copié.' : 'Lien d’invitation copié.',
         'Lien généré, mais copie automatique impossible. Copiez-le ci-dessous.',
       );
     } finally {

@@ -16,6 +16,10 @@ import { RsvpComponent } from './features/public-site/rsvp.component';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', component: PublicHomeComponent },
+  {
+    path: 'i/:token/civil',
+    loadComponent: () => import('./features/public-site/civil-invitation.component').then(module => module.CivilInvitationComponent),
+  },
   { path: 'i/:token', component: RsvpComponent },
   {
     path: 'civil',

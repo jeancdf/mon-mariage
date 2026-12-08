@@ -6323,6 +6323,379 @@ textarea {
   }
 }
 
+/* Invitation au mariage civil (/i/:token/civil) : papier, encre, une arche et un monogramme */
+.public-site.civil-invitation {
+  --ci-accent: #8A5A3C;
+  padding: 0 0 56px;
+  background: var(--bg);
+  font-family: "EB Garamond", Georgia, serif;
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.public-site--nuit.civil-invitation {
+  --ci-accent: #C9956F;
+}
+
+.civil-invitation .public-theme-toggle {
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
+}
+
+.civil-invitation p,
+.civil-invitation h1,
+.civil-invitation h2 {
+  margin: 0;
+}
+
+.civil-invitation a {
+  color: var(--text);
+}
+
+.ci-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 120px 24px 0;
+  text-align: center;
+}
+
+.ci-page {
+  display: flex;
+  flex-direction: column;
+  gap: 44px;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 72px 24px 0;
+}
+
+.ci-arch {
+  position: relative;
+  width: min(100%, 400px);
+  margin: 0 auto;
+  padding: 6px;
+  border: 1px solid var(--ci-accent);
+  border-radius: 999px 999px 0 0;
+}
+
+.ci-arch img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 328 / 400;
+  object-fit: cover;
+  border-radius: 999px 999px 0 0;
+}
+
+.public-site--nuit .ci-arch img,
+.public-site--nuit .ci-room img {
+  filter: brightness(0.85);
+}
+
+.ci-keystone {
+  position: absolute;
+  top: -38px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 76px;
+  height: 76px;
+  border: 1px solid var(--ci-accent);
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 3px var(--bg), inset 0 0 0 4px var(--ci-accent);
+  font-size: 27px;
+  font-style: italic;
+  line-height: 1;
+  transform: translateX(-50%);
+}
+
+.ci-keystone-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ci-accent);
+}
+
+.ci-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.ci-kicker {
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--ci-accent);
+}
+
+.ci-header .ci-kicker {
+  margin-bottom: 6px;
+}
+
+.ci-header h1 {
+  font-size: 50px;
+  font-weight: 400;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+.ci-amp {
+  font-style: italic;
+  color: var(--ci-accent);
+}
+
+.ci-date {
+  margin-top: 4px;
+  font-size: 22px;
+  font-style: italic;
+  line-height: 1.3;
+}
+
+.ci-muted {
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.ci-italic {
+  font-style: italic;
+}
+
+.ci-letter {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 32px;
+  border-top: 1px solid var(--border);
+  text-wrap: pretty;
+}
+
+.ci-salutation {
+  font-size: 20px;
+}
+
+.ci-signature {
+  margin-top: 4px;
+  font-size: 24px;
+  font-style: italic;
+}
+
+.ci-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ci-days {
+  display: flex;
+  flex-direction: column;
+  margin: -4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ci-days li {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.ci-day-label {
+  font-style: italic;
+  color: var(--muted);
+}
+
+.ci-day--main .ci-day-label {
+  color: var(--ci-accent);
+}
+
+.ci-room {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ci-room img {
+  display: block;
+  width: 100%;
+  height: 240px;
+  margin-bottom: 12px;
+  object-fit: cover;
+}
+
+.ci-room-name {
+  font-size: 22px;
+  font-style: italic;
+}
+
+.ci-answer {
+  gap: 18px;
+}
+
+.ci-people {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ci-people li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.ci-person {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ci-choice {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.ci-choice[aria-pressed="true"] {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+
+.ci-choice:focus-visible,
+.ci-send:focus-visible,
+.ci-link-button:focus-visible {
+  outline: 2px solid var(--ci-accent);
+  outline-offset: 2px;
+}
+
+.ci-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ci-field input {
+  min-height: 46px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px solid var(--muted);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+.ci-field input:focus {
+  border-bottom-color: var(--ci-accent);
+  outline: none;
+}
+
+.ci-send {
+  min-height: 52px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--text);
+  color: var(--bg);
+  font: inherit;
+  font-size: 14px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.ci-send:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ci-hint {
+  margin-top: -6px;
+  color: var(--muted);
+  font-size: 15px;
+  font-style: italic;
+  text-align: center;
+}
+
+.ci-thanks {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 24px 0 0;
+  border-top: 1px solid var(--border);
+  text-align: center;
+}
+
+.ci-thanks-title {
+  font-size: 26px;
+  font-style: italic;
+  line-height: 1.2;
+}
+
+.ci-link-button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.ci-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.ci-footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+@media (max-width: 400px) {
+  .ci-page {
+    padding-inline: 20px;
+  }
+
+  .ci-days li {
+    grid-template-columns: 92px minmax(0, 1fr);
+  }
+
+  .ci-choice {
+    padding: 0 10px;
+  }
+}
+
 /* ── Idées ─────────────────────────────────────────────────────── */
 .ideas-page .page-header .script-note {
   margin-top: 4px;

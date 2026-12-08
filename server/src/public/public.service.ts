@@ -2,9 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { CivilService } from '../civil/civil.service';
 import { EventConfigService } from '../event-config/event-config.service';
 import { EventKey } from '../guests/guest.entity';
+import { civilPeople } from '../guests/guest-people';
 import { GuestsService, PublicRsvpInput } from '../guests/guests.service';
 import {
   PUBLIC_EVENT_LABELS,
+  PublicCivilInvitation,
   PublicCivilVenue,
   PublicRsvpHousehold,
   PublicSiteInfo,
@@ -36,6 +38,22 @@ export class PublicService {
 
   getCivilVenue(): Promise<PublicCivilVenue> {
     return this.civilService.publicVenue();
+  }
+
+  async getCivilInvitation(token: string): Promise<PublicCivilInvitation> {
+    const guest = await this.guestsService.findByInviteToken(token);
+    const rooms = await this.civilService.householdRooms(civilPeople(guest).map(person => person.id));
+    return {
+      rooms: rooms.map(({ photoId, ...room }) => ({
+        ...room,
+        photoUrl: photoId ? `/api/public/rsvp/${encodeURIComponent(token)}/civil/photos/${photoId}` : null,
+      })),
+    };
+  }
+
+  async getCivilPhoto(token: string, photoId: string): Promise<{ contentType: string; data: Buffer }> {
+    const guest = await this.guestsService.findByInviteToken(token);
+    return this.civilService.householdPhoto(civilPeople(guest).map(person => person.id), photoId);
   }
 
   async getHousehold(token: string): Promise<PublicRsvpHousehold> {

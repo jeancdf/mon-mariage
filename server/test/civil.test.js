@@ -105,13 +105,27 @@ describe('civil wedding venue', () => {
 
   it('gives the public page the venue without the organisers notes', async () => {
     const { service } = fixture();
-    assert.deepEqual(await service.publicVenue(), { name: '', address: '', startsOn: '', endsOn: '' });
+    assert.deepEqual(await service.publicVenue(),
+      { name: '', address: '', startsOn: '', endsOn: '', townHall: '', ceremonyTime: '', rsvpDeadline: '' });
     await service.onApplicationBootstrap();
     await service.updateVenue({ startsOn: '2027-04-23', endsOn: '2027-04-25' });
     const venue = await service.publicVenue();
     assert.deepEqual(venue, { name: 'La Tuilerie de Talouan', address: 'La Fosse Rouge, Hameau de Talouan, 89500 Villeneuve-sur-Yonne',
-      startsOn: '2027-04-23', endsOn: '2027-04-25' });
+      startsOn: '2027-04-23', endsOn: '2027-04-25', townHall: '', ceremonyTime: '', rsvpDeadline: '' });
     assert.equal('notes' in venue, false);
+  });
+
+  it('keeps the town hall, ceremony time and answer deadline the invitation shows', async () => {
+    const { service } = fixture();
+    await service.onApplicationBootstrap();
+    const { venue } = await service.updateVenue({ townHall: '  Mairie de Sens ', ceremonyTime: '15:30', rsvpDeadline: '2027-03-01' });
+    assert.deepEqual([venue.townHall, venue.ceremonyTime, venue.rsvpDeadline], ['Mairie de Sens', '15:30', '2027-03-01']);
+    assert.equal((await service.publicVenue()).ceremonyTime, '15:30');
+    await assert.rejects(service.updateVenue({ ceremonyTime: '25:00' }), /heure invalide/);
+    await assert.rejects(service.updateVenue({ ceremonyTime: '9h' }), /heure invalide/);
+    await assert.rejects(service.updateVenue({ rsvpDeadline: '2027-02-30' }), /date invalide/);
+    const cleared = (await service.updateVenue({ ceremonyTime: '', townHall: '' })).venue;
+    assert.deepEqual([cleared.townHall, cleared.ceremonyTime, cleared.rsvpDeadline], ['', '', '2027-03-01']);
   });
 
   it('never seeds over a venue the organisers already edited', async () => {
@@ -149,7 +163,8 @@ describe('civil wedding venue', () => {
     assert.deepEqual(
       [(await service.state()).venue.startsOn, (await service.state()).venue.endsOn], ['', ''], 'unknown dates stay empty');
     const { venue } = await service.updateVenue({ startsOn: '2027-04-23', endsOn: '2027-04-25' });
-    assert.deepEqual(venue, { name: 'Le Clos', address: '', notes: '', startsOn: '2027-04-23', endsOn: '2027-04-25' });
+    assert.deepEqual(venue, { name: 'Le Clos', address: '', notes: '', startsOn: '2027-04-23', endsOn: '2027-04-25',
+      townHall: '', ceremonyTime: '', rsvpDeadline: '' });
     assert.equal((await service.updateVenue({ notes: 'Code portail' })).venue.endsOn, '2027-04-25', 'other edits keep the dates');
     await assert.rejects(service.updateVenue({ startsOn: '2027-02-30' }), /Début du séjour : date invalide/);
     await assert.rejects(service.updateVenue({ endsOn: '25/04/2027' }), /Fin du séjour : date invalide/);
@@ -285,9 +300,12 @@ describe('MCP civil wedding tools', () => {
     const { call } = mcp();
     await call('civil_update_venue', { name: 'Le Clos', address: 'Rue Verte' });
     assert.deepEqual((await call('civil_update_venue', { notes: 'Code portail' })).venue,
-      { name: 'Le Clos', address: 'Rue Verte', notes: 'Code portail', startsOn: '', endsOn: '' });
+      { name: 'Le Clos', address: 'Rue Verte', notes: 'Code portail', startsOn: '', endsOn: '', townHall: '', ceremonyTime: '', rsvpDeadline: '' });
     assert.deepEqual((await call('civil_update_venue', { starts_on: '2027-04-23', ends_on: '2027-04-25' })).venue,
-      { name: 'Le Clos', address: 'Rue Verte', notes: 'Code portail', startsOn: '2027-04-23', endsOn: '2027-04-25' });
+      { name: 'Le Clos', address: 'Rue Verte', notes: 'Code portail', startsOn: '2027-04-23', endsOn: '2027-04-25', townHall: '', ceremonyTime: '', rsvpDeadline: '' });
+    assert.deepEqual((await call('civil_update_venue', { town_hall: 'Mairie de Sens', ceremony_time: '15:00', rsvp_deadline: '2027-03-01' })).venue,
+      { name: 'Le Clos', address: 'Rue Verte', notes: 'Code portail', startsOn: '2027-04-23', endsOn: '2027-04-25',
+        townHall: 'Mairie de Sens', ceremonyTime: '15:00', rsvpDeadline: '2027-03-01' });
     const { room } = await call('civil_create_room', { building: 'Maison', name: 'Bleue', bed_type: 'double', beds: 1, ambiance: 'calme' });
     assert.equal(room.capacity, 2);
     assert.equal(room.ambiance, 'calme');
@@ -380,5 +398,22 @@ describe('civil room photos', () => {
     await assert.rejects(service.photo('../etc/passwd'), /Photo introuvable/);
     await service.deleteRoom(roomId);
     assert.equal(rows(CivilRoomPhotoEntity).length, 0);
+  });
+
+  it('shows a household only the rooms its people sleep in, and only their photos', async () => {
+    const { service, roomId } = await withRoom();
+    const other = (await service.createRoom({ building: 'Chalets', name: 'Figuier', bedType: 'double', beds: 1 }))
+      .rooms.find(room => room.name === 'Figuier').id;
+    const photo = (await service.addPhoto(roomId, { data: jpeg.toString('base64') })).rooms.find(room => room.id === roomId).photos[0];
+    const hidden = (await service.addPhoto(other, { data: png.toString('base64') })).rooms.find(room => room.id === other).photos[0];
+    await service.saveStay('g1', { roomId });
+    await service.saveStay('g2', { roomId: other });
+    const household = ['g1', 'g1__plus_one'];
+    assert.deepEqual(await service.householdRooms(household), [{ name: 'Bleue', building: 'Maison', floor: '', photoId: photo.id }]);
+    assert.deepEqual(await service.householdRooms(['g3']), []);
+    assert.equal((await service.householdPhoto(household, photo.id)).contentType, 'image/jpeg');
+    await assert.rejects(service.householdPhoto(household, hidden.id), /Photo introuvable/);
+    await assert.rejects(service.householdPhoto(['g3'], photo.id), /Photo introuvable/);
+    await assert.rejects(service.householdPhoto(household, '../etc/passwd'), /Photo introuvable/);
   });
 });

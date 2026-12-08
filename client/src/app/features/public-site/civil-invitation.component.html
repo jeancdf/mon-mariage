@@ -1,0 +1,128 @@
+<main
+  class="public-site civil-invitation"
+  [class.public-site--nuit]="publicTheme.isDark()"
+  [style.--bg]="publicTheme.theme().bg"
+  [style.--surface]="publicTheme.theme().surface"
+  [style.--surface-alt]="publicTheme.theme().surfaceAlt"
+  [style.--border]="publicTheme.theme().border"
+  [style.--text]="publicTheme.theme().text"
+  [style.--muted]="publicTheme.theme().muted"
+  [style.--accent]="publicTheme.theme().accent"
+  [style.--accent-fg]="publicTheme.theme().accentFg"
+>
+  <app-public-theme-toggle />
+
+  @if (loading()) {
+    <p class="ci-status">Chargement…</p>
+  } @else if (error()) {
+    <p class="ci-status" role="alert">{{ error() }}</p>
+  } @else if (!household()?.invitedCivil) {
+    <div class="ci-status">
+      <p>Cette invitation ne concerne pas le mariage civil.</p>
+      <a [routerLink]="['/i', token]">Voir votre invitation</a>
+    </div>
+  } @else {
+    <div class="ci-page">
+      <div class="ci-arch">
+        <img src="/talouan/maison.jpg" alt="La Tuilerie de Talouan sous les pommiers en fleur" (error)="hideBrokenPhoto($event)" />
+        <div class="ci-keystone" aria-hidden="true">
+          <span>{{ initials()[0] }}</span>
+          <span class="ci-keystone-dot"></span>
+          <span>{{ initials()[1] }}</span>
+        </div>
+      </div>
+
+      <header class="ci-header">
+        <p class="ci-kicker">Mariage civil</p>
+        <h1>{{ couple()[0] }} <span class="ci-amp">&amp;</span> {{ couple()[1] }}</h1>
+        @if (ceremonyDate()) { <p class="ci-date">{{ ceremonyDate() }}</p> }
+        @if (ceremonyPlace()) { <p class="ci-muted">{{ ceremonyPlace() }}</p> }
+      </header>
+
+      <section class="ci-letter">
+        @if (salutation()) { <p class="ci-salutation">{{ salutation() }},</p> }
+        @if (household()?.invitedReligious) {
+          <p>Nous nous marierons deux fois. La première, à la mairie, sera la plus intime, et nous tenons à ce que vous soyez là.</p>
+        } @else {
+          <p>Nous nous marierons à la mairie, en petit comité, et nous tenons à ce que vous soyez là.</p>
+        }
+        <p>{{ stayText() }}</p>
+        <p class="ci-signature">{{ couple()[0] }} &amp; {{ couple()[1] }}</p>
+      </section>
+
+      @if (weekend().length) {
+        <section class="ci-section" aria-labelledby="ci-weekend-title">
+          <h2 id="ci-weekend-title" class="ci-kicker">Le week-end</h2>
+          <ol class="ci-days">
+            @for (day of weekend(); track day.label) {
+              <li [class.ci-day--main]="day.main">
+                <span class="ci-day-label">{{ day.label }}</span>
+                <span>{{ day.text }}</span>
+              </li>
+            }
+          </ol>
+        </section>
+      }
+
+      @if (rooms().length) {
+        <section class="ci-section" aria-labelledby="ci-room-title">
+          <h2 id="ci-room-title" class="ci-kicker">{{ rooms().length > 1 ? 'Vos chambres' : 'Votre chambre' }}</h2>
+          @for (room of rooms(); track $index) {
+            <div class="ci-room">
+              @if (room.photoUrl) {
+                <img [src]="room.photoUrl" [alt]="'La chambre ' + room.name" loading="lazy" (error)="hideBrokenPhoto($event)" />
+              }
+              <p class="ci-room-name">{{ room.name }}</p>
+              <p class="ci-muted">{{ roomPlace(room) }}</p>
+            </div>
+          }
+          <p class="ci-muted">Draps et serviettes sont fournis. Il y a un hammam dans la maison de la Prairie : pensez au maillot.</p>
+        </section>
+      }
+
+      <section class="ci-section ci-answer" aria-labelledby="ci-answer-title">
+        <div>
+          <h2 id="ci-answer-title" class="ci-kicker">Votre réponse</h2>
+          @if (deadline()) { <p class="ci-muted ci-italic">avant le {{ deadline() }}</p> }
+        </div>
+        @if (answered()) {
+          <div class="ci-thanks" role="status">
+            <p class="ci-thanks-title">Merci, c’est noté.</p>
+            <p class="ci-muted">{{ comingCount() ? 'Nous avons hâte de vous retrouver à la Tuilerie.' : 'Vous nous manquerez.' }}</p>
+            <button type="button" class="ci-link-button" (click)="answered.set(false)">Modifier la réponse</button>
+          </div>
+        } @else {
+          <ul class="ci-people">
+            @for (person of people(); track person.id) {
+              <li>
+                <span class="ci-person">{{ displayName(person) }}</span>
+                <button type="button" class="ci-choice" [attr.aria-pressed]="person.civilRsvp === 'confirmed'"
+                  (click)="setAnswer(person, 'confirmed')">Sera là</button>
+                <button type="button" class="ci-choice" [attr.aria-pressed]="person.civilRsvp === 'declined'"
+                  (click)="setAnswer(person, 'declined')">Ne pourra pas</button>
+              </li>
+            }
+          </ul>
+          <label class="ci-field">
+            <span>Allergies ou régime alimentaire</span>
+            <input type="text" [(ngModel)]="dietary" placeholder="Facultatif" maxlength="500" />
+          </label>
+          <button type="button" class="ci-send" [disabled]="pending() || saving()" (click)="submit()">
+            {{ saving() ? 'Envoi…' : 'Envoyer la réponse' }}
+          </button>
+          @if (saveError()) {
+            <p class="ci-hint" role="alert">{{ saveError() }}</p>
+          } @else if (pending()) {
+            <p class="ci-hint">Une réponse pour chaque personne.</p>
+          }
+        }
+      </section>
+
+      <footer class="ci-footer">
+        <p>1 h 30 de Paris, parking sur place. En train : gare de Villeneuve-sur-Yonne, à 5 minutes.</p>
+        @if (mapsUrl()) { <a [href]="mapsUrl()" target="_blank" rel="noopener">Voir l’itinéraire</a> }
+        @if (household()?.invitedReligious) { <a [routerLink]="['/i', token]">Votre invitation au mariage de juillet</a> }
+      </footer>
+    </div>
+  }
+</main>

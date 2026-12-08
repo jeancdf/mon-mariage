@@ -366,7 +366,7 @@
   </div>
 
   @if (editingGuest || isAdding) {
-    <app-guest-modal [guest]="editingGuest" [saving]="isSaving" (closeModal)="closeModal()" (saveGuest)="saveGuest($event)" (copyLink)="copyInviteLink($event)" (regenerateLink)="closeModal(); requestRegenerateInvite($event)" />
+    <app-guest-modal [guest]="editingGuest" [saving]="isSaving" (closeModal)="closeModal()" (saveGuest)="saveGuest($event)" (copyLink)="copyInviteLink($event)" (copyCivilLink)="copyInviteLink($event, true)" (regenerateLink)="closeModal(); requestRegenerateInvite($event)" />
   }
 
   @if (guestPendingDeletion; as guest) {

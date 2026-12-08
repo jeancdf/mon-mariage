@@ -11,7 +11,7 @@ import { ConfirmDialogComponent } from '../../shared/confirm-dialog.component';
 import { GuestSidebarComponent } from '../../shared/guest-sidebar.component';
 import { IconComponent } from '../../shared/icon.component';
 import { ToastService } from '../../shared/toast.service';
-import { GuestPerson, plusOneGuestId, stayDatesLabel } from '../../shared/wedding-utils';
+import { GuestPerson, frenchDate, frenchTime, plusOneGuestId, stayDatesLabel } from '../../shared/wedding-utils';
 import { shrinkPhoto } from './shrink-photo';
 
 interface Movement { at: string; person: GuestPerson; kind: 'arrival' | 'departure'; room: string }
@@ -53,7 +53,9 @@ export class CivilComponent {
   readonly maxPhotos = MAX_ROOM_PHOTOS;
 
   editingVenue = false;
-  venueForm: CivilVenue = { name: '', address: '', notes: '', startsOn: '', endsOn: '' };
+  venueForm: CivilVenue = {
+    name: '', address: '', notes: '', startsOn: '', endsOn: '', townHall: '', ceremonyTime: '', rsvpDeadline: '',
+  };
   addingRoom = false;
   roomForm: CivilRoomInput = emptyRoom();
   editingRoomId: string | null = null;
@@ -221,6 +223,13 @@ export class CivilComponent {
   /** "Du vendredi 23 au dimanche 25 avril 2027", or empty while the dates are unknown. */
   stayDatesLabel(venue: CivilVenue): string {
     return stayDatesLabel(venue);
+  }
+
+  readonly frenchDate = frenchDate;
+
+  /** "Mairie de Sens, à 15 h". */
+  ceremonyLabel(venue: CivilVenue): string {
+    return `${venue.townHall || 'mairie à préciser'}${venue.ceremonyTime ? `, à ${frenchTime(venue.ceremonyTime)}` : ''}`;
   }
 
   venueDatesInvalid(): boolean {

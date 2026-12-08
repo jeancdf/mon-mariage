@@ -11,7 +11,10 @@ const person = (id: string, firstName: string): GuestPerson => ({
 
 describe('Civil wedding page', () => {
   const state: CivilState = {
-    venue: { name: 'Lieu', address: '1 rue du Test', notes: '', startsOn: '2027-04-23', endsOn: '2027-04-25' },
+    venue: {
+      name: 'Lieu', address: '1 rue du Test', notes: '', startsOn: '2027-04-23', endsOn: '2027-04-25',
+      townHall: '', ceremonyTime: '', rsvpDeadline: '',
+    },
     rooms: [
       { id: 'r1', building: 'Maison', name: 'Chambre 1', floor: '', bedType: 'double', beds: 1, bedding: '', ambiance: 'calme',
         photos: [{ id: 'p1', url: '/api/civil/photos/p1' }, { id: 'p2', url: '/api/civil/photos/p2' }] },

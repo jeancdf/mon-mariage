@@ -11,6 +11,7 @@ import { allGuestPeople, civilPeople, emptyGuest, guestPeople } from '../shared/
 import { DemoDataset, DemoPresence, createDemoDataset } from './demo-data';
 import { HousingCalendar } from '../data/housing-api.service';
 import { CivilAmbiance, CivilRoom, CivilState, CivilStay, MAX_ROOM_PHOTOS } from '../data/civil-api.service';
+import { PublicRsvpPerson } from '../data/public-api.service';
 import { IDEA_CATEGORIES, Idea, MAX_IDEA_PHOTOS } from '../data/ideas-api.service';
 
 const MEAL_KINDS: MealKind[] = ['breakfast', 'lunch', 'dinner'];
@@ -443,6 +444,9 @@ export class DemoBackendService {
       if (startsOn && endsOn && endsOn < startsOn) throw new DemoHttpError(400, 'La fin du séjour doit être le jour du début ou après.');
       civil.venue = {
         name, address: `${patch.address ?? civil.venue.address}`.trim(), notes: `${patch.notes ?? civil.venue.notes}`.trim(), startsOn, endsOn,
+        townHall: `${patch.townHall ?? civil.venue.townHall}`.trim(),
+        ceremonyTime: `${patch.ceremonyTime ?? civil.venue.ceremonyTime}`,
+        rsvpDeadline: `${patch.rsvpDeadline ?? civil.venue.rsvpDeadline}`,
       };
       return this.civilState();
     }
@@ -1299,8 +1303,19 @@ export class DemoBackendService {
       };
     }
     if (rest[0] === 'civil' && method === 'GET') {
-      const { name, address, startsOn, endsOn } = this.data.civil.venue;
-      return { name, address, startsOn, endsOn };
+      const { notes: _notes, ...venue } = this.data.civil.venue;
+      return venue;
+    }
+    if (rest[0] === 'rsvp' && rest[2] === 'civil' && rest.length === 3 && method === 'GET') {
+      const guest = this.data.guests.find(item => item.inviteToken === rest[1]);
+      if (!guest) throw new DemoHttpError(404, 'Invitation introuvable.');
+      const ids = new Set(civilPeople(guest).map(person => person.id));
+      const roomIds = new Set(this.data.civil.stays.filter(stay => ids.has(stay.personId) && stay.roomId).map(stay => stay.roomId));
+      return {
+        rooms: this.data.civil.rooms
+          .filter(room => roomIds.has(room.id))
+          .map(room => ({ name: room.name, building: room.building, floor: room.floor, photoUrl: room.photos[0]?.url ?? null })),
+      };
     }
     if (rest[0] === 'rsvp' && rest.length === 2) {
       const guest = this.data.guests.find(item => item.inviteToken === rest[1]);
@@ -1347,13 +1362,14 @@ export class DemoBackendService {
 
   private toPublicHousehold(guest: Guest) {
     const civil = guest.civilRsvp ?? 'pending';
-    const people: Array<{ id: string; name: string; kind: 'guest' | 'plusOne' | 'kid'; rsvp: Guest['rsvp']; civilRsvp: Guest['rsvp'] }> = [
-      { id: guest.id, name: `${guest.firstName} ${guest.lastName}`.trim(), kind: 'guest', rsvp: guest.rsvp, civilRsvp: civil },
+    const people: PublicRsvpPerson[] = [
+      { id: guest.id, name: `${guest.firstName} ${guest.lastName}`.trim(), firstName: guest.firstName.trim(), kind: 'guest', rsvp: guest.rsvp, civilRsvp: civil },
     ];
     if (guest.hasPlusOne) {
       people.push({
         id: `${guest.id}__plus_one`,
         name: guest.plusOneName.trim() || 'Accompagnateur',
+        firstName: guest.plusOneName.trim().split(/\s+/)[0],
         kind: 'plusOne',
         rsvp: guest.plusOneRsvp ?? guest.rsvp,
         civilRsvp: guest.civilPlusOneRsvp ?? civil,
@@ -1361,7 +1377,7 @@ export class DemoBackendService {
     }
     for (const kid of guest.kids) {
       if (!kid.name.trim()) continue;
-      people.push({ id: kid.id, name: kid.name, kind: 'kid', rsvp: kid.rsvp ?? guest.rsvp, civilRsvp: kid.civilRsvp ?? civil });
+      people.push({ id: kid.id, name: kid.name, firstName: kid.name.trim(), kind: 'kid', rsvp: kid.rsvp ?? guest.rsvp, civilRsvp: kid.civilRsvp ?? civil });
     }
     return {
       guestId: guest.id,

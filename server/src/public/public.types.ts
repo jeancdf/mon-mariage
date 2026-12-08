@@ -5,12 +5,22 @@ export interface PublicSiteEvent {
   label: string;
 }
 
-/** Venue name, address and stay dates ("YYYY-MM-DD", '' while unknown) for the public civil page. */
+/** Venue name, address, stay dates ("YYYY-MM-DD", '' while unknown) and ceremony details for the public civil pages. */
 export interface PublicCivilVenue {
   name: string;
   address: string;
   startsOn: string;
   endsOn: string;
+  townHall: string;
+  /** "HH:mm", or '' while unknown. */
+  ceremonyTime: string;
+  /** "YYYY-MM-DD", or ''. */
+  rsvpDeadline: string;
+}
+
+/** What a household's civil invitation adds to the venue: the rooms its people sleep in. */
+export interface PublicCivilInvitation {
+  rooms: { name: string; building: string; floor: string; photoUrl: string | null }[];
 }
 
 export interface PublicSiteInfo {
@@ -25,6 +35,8 @@ export interface PublicSiteInfo {
 export interface PublicRsvpPerson {
   id: string;
   name: string;
+  /** What the invitation calls them: the guest's first name, a +1's first word, a kid's name; '' when unknown. */
+  firstName: string;
   kind: 'guest' | 'plusOne' | 'kid';
   rsvp: Rsvp;
   /** Answer for the civil wedding; only meaningful when the household is invited to it. */
@@ -53,6 +65,7 @@ export const toPublicHousehold = (guest: GuestEntity): PublicRsvpHousehold => {
   const people: PublicRsvpPerson[] = [{
     id: guest.id,
     name: `${guest.firstName} ${guest.lastName}`.trim(),
+    firstName: guest.firstName.trim(),
     kind: 'guest',
     rsvp: guest.rsvp,
     civilRsvp: guest.civilRsvp ?? 'pending',
@@ -61,6 +74,8 @@ export const toPublicHousehold = (guest: GuestEntity): PublicRsvpHousehold => {
     people.push({
       id: `${guest.id}__plus_one`,
       name: guest.plusOneName.trim() || 'Accompagnateur',
+      // The +1 is stored as one full name ("Laure de Prémonville").
+      firstName: guest.plusOneName.trim().split(/\s+/)[0],
       kind: 'plusOne',
       rsvp: guest.plusOneRsvp ?? 'pending',
       civilRsvp: guest.civilPlusOneRsvp ?? 'pending',
@@ -72,6 +87,7 @@ export const toPublicHousehold = (guest: GuestEntity): PublicRsvpHousehold => {
     people.push({
       id: kid.id,
       name,
+      firstName: name,
       kind: 'kid',
       rsvp: (kid as Kid).rsvp ?? 'pending',
       civilRsvp: (kid as Kid).civilRsvp ?? 'pending',

@@ -48,4 +48,8 @@ CREATE TABLE IF NOT EXISTS civil_room_photos (
   CONSTRAINT "FK_19244b1388ac70e473f7d1ce3c2"
     FOREIGN KEY ("roomId") REFERENCES civil_rooms(id) ON DELETE CASCADE
 );
+-- Invitation : mairie, heure de la cérémonie et date limite de réponse, vides tant qu'elles ne sont pas connues.
+ALTER TABLE civil_venue ADD COLUMN IF NOT EXISTS "townHall" text NOT NULL DEFAULT '';
+ALTER TABLE civil_venue ADD COLUMN IF NOT EXISTS "ceremonyTime" text NOT NULL DEFAULT '';
+ALTER TABLE civil_venue ADD COLUMN IF NOT EXISTS "rsvpDeadline" text NOT NULL DEFAULT '';
 COMMIT;

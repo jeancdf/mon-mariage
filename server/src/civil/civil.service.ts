@@ -10,7 +10,12 @@ import { CivilStayEntity } from './civil-stay.entity';
 import { CivilVenueEntity } from './civil-venue.entity';
 import { CIVIL_ROOMS_SEED, CIVIL_VENUE_SEED } from './civil-seed';
 
-export interface CivilVenue { name: string; address: string; notes: string; startsOn: string; endsOn: string }
+export interface CivilVenue {
+  name: string; address: string; notes: string; startsOn: string; endsOn: string;
+  townHall: string; ceremonyTime: string; rsvpDeadline: string;
+}
+/** A room where someone of a household sleeps, as their invitation shows it. */
+export interface HouseholdCivilRoom { name: string; building: string; floor: string; photoId: string | null }
 export interface CivilRoomPhoto { id: string; url: string }
 export interface CivilRoom {
   id: string; building: string; name: string; floor: string; bedType: BedType; beds: number; bedding: string;
@@ -32,6 +37,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const MAX_PHOTOS_PER_ROOM = 6;
 /** Decoded size; the base64 body stays under nginx's default 1 MB limit. */
 export const MAX_PHOTO_BYTES = 700 * 1024;
+
+const toVenue = (venue?: CivilVenueEntity): CivilVenue => ({
+  name: venue?.name ?? '', address: venue?.address ?? '', notes: venue?.notes ?? '',
+  startsOn: venue?.startsOn ?? '', endsOn: venue?.endsOn ?? '',
+  townHall: venue?.townHall ?? '', ceremonyTime: venue?.ceremonyTime ?? '', rsvpDeadline: venue?.rsvpDeadline ?? '',
+});
 
 const toRoom = (room: CivilRoomEntity, photoIds: string[]): CivilRoom => ({
   id: room.id, building: room.building, name: room.name, floor: room.floor, bedType: room.bedType, beds: room.beds,
@@ -55,8 +66,40 @@ export class CivilService implements OnApplicationBootstrap {
 
   /** What the public civil wedding page shows: no organiser notes, rooms or guests. */
   async publicVenue(): Promise<Omit<CivilVenue, 'notes'>> {
-    const venue = (await this.venueRepository.find({ order: { id: 'ASC' } }))[0];
-    return { name: venue?.name ?? '', address: venue?.address ?? '', startsOn: venue?.startsOn ?? '', endsOn: venue?.endsOn ?? '' };
+    const { notes: _notes, ...venue } = toVenue((await this.venueRepository.find({ order: { id: 'ASC' } }))[0]);
+    return venue;
+  }
+
+  /** Rooms where these people sleep, each with its first photo: what their invitation shows, nothing about anyone else. */
+  async householdRooms(personIds: string[]): Promise<HouseholdCivilRoom[]> {
+    const manager = this.venueRepository.manager;
+    const roomIds = await this.householdRoomIds(personIds);
+    if (!roomIds.size) return [];
+    const rooms = (await manager.getRepository(CivilRoomEntity).find()).filter(room => roomIds.has(room.id));
+    const photos = await manager.getRepository(CivilRoomPhotoEntity)
+      .find({ select: { id: true, roomId: true }, order: { createdAt: 'ASC', id: 'ASC' } });
+    return rooms
+      .sort((a, b) => byName.compare(a.building, b.building) || byName.compare(a.name, b.name))
+      .map(room => ({
+        name: room.name, building: room.building, floor: room.floor,
+        photoId: photos.find(photo => photo.roomId === room.id)?.id ?? null,
+      }));
+  }
+
+  /** A photo of a room where one of these people sleeps; any other photo is « introuvable ». */
+  async householdPhoto(personIds: string[], photoId: string): Promise<{ contentType: string; data: Buffer }> {
+    const photo = UUID.test(photoId)
+      ? await this.venueRepository.manager.getRepository(CivilRoomPhotoEntity)
+        .findOne({ select: { roomId: true, contentType: true, data: true }, where: { id: photoId } })
+      : null;
+    if (!photo || !(await this.householdRoomIds(personIds)).has(photo.roomId)) throw new NotFoundException('Photo introuvable.');
+    return { contentType: photo.contentType, data: photo.data };
+  }
+
+  private async householdRoomIds(personIds: string[]): Promise<Set<string>> {
+    const ids = new Set(personIds);
+    const stays = await this.venueRepository.manager.getRepository(CivilStayEntity).find();
+    return new Set(stays.flatMap(stay => stay.roomId && ids.has(stay.personId) ? [stay.roomId] : []));
   }
 
   /**
@@ -117,10 +160,7 @@ export class CivilService implements OnApplicationBootstrap {
     const guests = await manager.getRepository(GuestEntity).find({ order: { firstName: 'ASC', lastName: 'ASC' } });
     const venue = venues[0];
     return {
-      venue: {
-        name: venue?.name ?? '', address: venue?.address ?? '', notes: venue?.notes ?? '',
-        startsOn: venue?.startsOn ?? '', endsOn: venue?.endsOn ?? '',
-      },
+      venue: toVenue(venue),
       rooms: rooms
         .map(room => toRoom(room, photos.filter(photo => photo.roomId === room.id).map(photo => photo.id)))
         .sort((a, b) => byName.compare(a.building, b.building) || byName.compare(a.name, b.name)),
@@ -147,6 +187,12 @@ export class CivilService implements OnApplicationBootstrap {
     return value as string;
   }
 
+  private time(value: unknown, label: string): string {
+    if (value === null || value === '') return '';
+    if (typeof value !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) throw new BadRequestException(`${label} : heure invalide.`);
+    return value;
+  }
+
   private date(value: unknown, label: string): string {
     if (value === null || value === '') return '';
     const valid = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
@@ -159,12 +205,15 @@ export class CivilService implements OnApplicationBootstrap {
     return this.transaction(async manager => {
       const venues = manager.getRepository(CivilVenueEntity);
       const venue = (await venues.find({ order: { id: 'ASC' } }))[0]
-        ?? venues.create({ name: '', address: '', notes: '', startsOn: '', endsOn: '' });
+        ?? venues.create(toVenue());
       venue.name = this.text(input?.name ?? venue.name, 'Nom du lieu', { required: true });
       venue.address = this.text(input?.address ?? venue.address, 'Adresse', { max: 500 });
       venue.notes = this.text(input?.notes ?? venue.notes, 'Informations pratiques', { max: 5000 });
       venue.startsOn = this.date(input?.startsOn ?? venue.startsOn ?? '', 'Début du séjour');
       venue.endsOn = this.date(input?.endsOn ?? venue.endsOn ?? '', 'Fin du séjour');
+      venue.townHall = this.text(input?.townHall ?? venue.townHall, 'Mairie');
+      venue.ceremonyTime = this.time(input?.ceremonyTime ?? venue.ceremonyTime ?? '', 'Heure de la cérémonie');
+      venue.rsvpDeadline = this.date(input?.rsvpDeadline ?? venue.rsvpDeadline ?? '', 'Date limite de réponse');
       if (venue.startsOn && venue.endsOn && venue.endsOn < venue.startsOn) {
         throw new BadRequestException('La fin du séjour doit être le jour du début ou après.');
       }

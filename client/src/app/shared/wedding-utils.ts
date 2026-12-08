@@ -251,3 +251,17 @@ export function stayDatesLabel({ startsOn, endsOn }: { startsOn: string; endsOn:
   if (startsOn) return `À partir du ${format(startsOn, full)}`;
   return endsOn ? `Jusqu’au ${format(endsOn, full)}` : '';
 }
+
+/** "samedi 1er mai 2027" (weekday) or "1er mai 2027", from "YYYY-MM-DD". */
+export function frenchDate(day: string, weekday = false): string {
+  const label = new Date(`${day}T12:00:00Z`).toLocaleDateString('fr-FR',
+    { timeZone: 'UTC', ...(weekday ? { weekday: 'long' } as const : {}), day: 'numeric', month: 'long', year: 'numeric' });
+  return label.replace(/(^|\s)1 /, '$11er ');
+}
+
+/** "15 h" or "15 h 30", from "HH:mm"; '' for ''. */
+export function frenchTime(time: string): string {
+  if (!time) return '';
+  const [hours, minutes] = time.split(':');
+  return `${Number(hours)} h${minutes === '00' ? '' : ` ${minutes}`}`;
+}

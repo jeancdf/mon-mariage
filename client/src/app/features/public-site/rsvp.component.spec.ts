@@ -7,7 +7,7 @@ import { RsvpComponent } from './rsvp.component';
 describe('Guest RSVP form', () => {
   const household = (overrides: Partial<PublicRsvpHousehold> = {}): PublicRsvpHousehold => ({
     guestId: 'g1', invitedReligious: true, invitedCivil: true,
-    people: [{ id: 'g1', name: 'Paul Martin', kind: 'guest', rsvp: 'pending', civilRsvp: 'pending' }],
+    people: [{ id: 'g1', name: 'Paul Martin', firstName: 'Paul', kind: 'guest', rsvp: 'pending', civilRsvp: 'pending' }],
     events: [], dietary: '', transport: '', needsHousing: false, arrivalDate: '',
     ...overrides,
   });
@@ -19,7 +19,10 @@ describe('Guest RSVP form', () => {
       { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ token: 'tok' })) } },
       { provide: PublicApiService, useValue: {
         loadSite: async () => ({ coupleNames: [], weddingDate: '2027-07-16', weddingPlace: '', timeZone: 'Europe/Paris', daysRemaining: 1, events: [] }),
-        loadCivilVenue: async () => ({ name: 'La Tuilerie de Talouan', address: '', startsOn: '2027-04-23', endsOn: '2027-04-25' }),
+        loadCivilVenue: async () => ({
+          name: 'La Tuilerie de Talouan', address: '', startsOn: '2027-04-23', endsOn: '2027-04-25',
+          townHall: '', ceremonyTime: '', rsvpDeadline: '',
+        }),
         loadHousehold: async () => start,
         submitHousehold: async (_token: string, payload: PublicRsvpPayload) => { sent.push(payload); return start; },
       } },

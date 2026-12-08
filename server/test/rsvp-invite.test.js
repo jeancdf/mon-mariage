@@ -204,4 +204,10 @@ describe('public RSVP tokens', () => {
     assert.equal(publicHousehold.guestId, 'guest-a');
     assert.equal(publicHousehold.people.length, 3);
   });
+
+  it('gives each person the first name the invitation greets them by', () => {
+    const firstNames = household => household.people.map(person => person.firstName);
+    assert.deepEqual(firstNames(toPublicHousehold(makeGuest())), ['Paul', 'Lea', 'Tom']);
+    assert.deepEqual(firstNames(toPublicHousehold(makeGuest({ plusOneName: '  ' }))), ['Paul', '', 'Tom']);
+  });
 });

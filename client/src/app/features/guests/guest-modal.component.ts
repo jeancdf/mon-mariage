@@ -19,6 +19,8 @@ export class GuestModalComponent {
   @Output() saveGuest = new EventEmitter<Guest>();
   /** Asks the page to copy this household's invitation link, creating it the first time. */
   @Output() copyLink = new EventEmitter<Guest>();
+  /** Same link, opening the civil wedding invitation (/i/:token/civil). */
+  @Output() copyCivilLink = new EventEmitter<Guest>();
   /** Asks the page to replace this household's invitation link. */
   @Output() regenerateLink = new EventEmitter<Guest>();
   @Input() saving = false;

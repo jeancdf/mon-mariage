@@ -61,18 +61,22 @@ export const civilTools = ({ civil }: McpToolDeps): McpToolDefinition[] => [
   },
   {
     name: 'civil_update_venue', title: 'Modifier le lieu du mariage civil',
-    description: 'Modifie les champs fournis du lieu du mariage civil, dont les dates du séjour. Une chaîne vide efface l’adresse, les informations pratiques ou une date.',
+    description: 'Modifie les champs fournis du lieu du mariage civil, dont les dates du séjour, la mairie, l’heure de la cérémonie et la date limite de réponse. Une chaîne vide efface le champ (sauf le nom).',
     toolset: 'civil', mode: 'W', access: edit, idempotent: true,
     input: z.object({
       name: zText(200).min(1).optional(), address: zText(500).optional(), notes: zText(5000).optional(),
       starts_on: zDate.or(z.literal('')).optional().describe('Premier jour du séjour, AAAA-MM-JJ.'),
       ends_on: zDate.or(z.literal('')).optional().describe('Dernier jour du séjour, AAAA-MM-JJ.'),
+      town_hall: zText(200).optional().describe('Lieu de la cérémonie tel que les invités le lisent, ex. « Mairie de Sens ».'),
+      ceremony_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).or(z.literal('')).optional().describe('Heure de la cérémonie, HH:MM.'),
+      rsvp_deadline: zDate.or(z.literal('')).optional().describe('Date limite de réponse à l’invitation, AAAA-MM-JJ.'),
     }),
-    handler: async ({ starts_on, ends_on, ...args }, ctx) => {
-      if (!Object.keys(args).length && starts_on === undefined && ends_on === undefined) {
+    handler: async ({ starts_on, ends_on, town_hall, ceremony_time, rsvp_deadline, ...args }, ctx) => {
+      const changes = { ...args, startsOn: starts_on, endsOn: ends_on, townHall: town_hall, ceremonyTime: ceremony_time, rsvpDeadline: rsvp_deadline };
+      if (Object.values(changes).every(value => value === undefined)) {
         throw new McpToolError('Indiquez au moins un champ du lieu à modifier.');
       }
-      const { venue } = await civil.updateVenue({ ...args, startsOn: starts_on, endsOn: ends_on });
+      const { venue } = await civil.updateVenue(changes);
       ctx.audit.after = venue;
       return { venue };
     },
