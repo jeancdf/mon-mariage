@@ -282,9 +282,9 @@
 
   @if (viewed(); as view) {
     <div class="modal-backdrop civil-photo-viewer" (click)="viewer.set(null)">
-      <figure role="dialog" aria-modal="true" aria-labelledby="civil-photo-title" (click)="$event.stopPropagation()">
+      <figure role="dialog" aria-modal="true" aria-labelledby="civil-photo-title">
         <img [src]="view.photo.url" [alt]="'Photo ' + (view.index + 1) + ' de ' + view.room.name" />
-        <figcaption>
+        <figcaption (click)="$event.stopPropagation()">
           <strong id="civil-photo-title">{{ view.room.building }} · {{ view.room.name }}</strong>
           @if (view.room.photos.length > 1) {
             <span class="muted">{{ view.index + 1 }} / {{ view.room.photos.length }}</span>

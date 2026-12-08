@@ -4661,18 +4661,20 @@ textarea {
   opacity: 0;
 }
 
+/* The photo fills the screen, even when the file is smaller than the room card. */
 .civil-photo-viewer figure {
   display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: 10px;
   justify-items: center;
-  max-width: min(1100px, 100%);
+  width: 100%;
+  height: 100%;
   margin: 0;
 }
 
 .civil-photo-viewer img {
-  max-width: 100%;
-  max-height: calc(100vh - 130px);
-  border-radius: 8px;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
 }
 
