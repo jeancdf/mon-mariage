@@ -439,6 +439,9 @@ describe('Guest import rendering', () => {
     expect(page.statusOf(guest, 'religieux')).toBe('unsent');
     expect(page.statusOf({ ...guest, invitationSent: true }, 'religieux')).toBe('pending');
     expect(page.statusOf({ ...guest, rsvp: 'confirmed' }, 'religieux')).toBe('confirmed');
+    const emailed = { ...guest, invitedCivil: true, civilRsvp: 'pending' as const, civilInvitationSentAt: '2026-12-08T10:00:00.000Z' };
+    expect(page.statusOf(emailed, 'civil')).toBe('pending');
+    expect(page.statusOf(emailed, 'religieux')).toBe('unsent'); // The civil e-mail says nothing about July.
 
     guestApi.updateGuest.mockResolvedValue({ ...guest, invitationSent: true });
     await page.updateRsvp(guest, 'pending');

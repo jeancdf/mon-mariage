@@ -10,7 +10,7 @@ import {
 import { allGuestPeople, civilPeople, emptyGuest, guestPeople } from '../shared/wedding-utils';
 import { DemoDataset, DemoPresence, createDemoDataset } from './demo-data';
 import { HousingCalendar } from '../data/housing-api.service';
-import { CivilAmbiance, CivilRoom, CivilState, CivilStay, MAX_ROOM_PHOTOS } from '../data/civil-api.service';
+import { CivilAmbiance, CivilInvitationsSummary, CivilRoom, CivilState, CivilStay, MAX_ROOM_PHOTOS } from '../data/civil-api.service';
 import { PublicRsvpPerson } from '../data/public-api.service';
 import { IDEA_CATEGORIES, Idea, MAX_IDEA_PHOTOS } from '../data/ideas-api.service';
 
@@ -90,7 +90,7 @@ export class DemoBackendService {
       case 'health': return { status: 'ok' };
       case 'guests': return this.guests(method, rest, body);
       case 'housing': return this.housing(method, rest, body);
-      case 'civil': return this.civil(method, rest, body);
+      case 'civil': return rest[0] === 'invitations' ? this.civilInvitations(method, rest) : this.civil(method, rest, body);
       case 'ideas': return this.ideasRoutes(method, rest, body);
       case 'seating': return this.seating(method, rest, body);
       case 'budget': return this.budgetRoutes(method, rest, body);
@@ -428,6 +428,32 @@ export class DemoBackendService {
       building, name, floor: `${input.floor ?? ''}`.trim(), bedType: input.bedType!, beds, bedding: `${input.bedding ?? ''}`.trim(),
       ambiance: ambiance as CivilAmbiance,
     };
+  }
+
+  /** Same rules as the server; "sending" only stamps the entries, no e-mail leaves the browser. */
+  private civilInvitations(method: string, rest: string[]): CivilInvitationsSummary {
+    const usable = (email?: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email?.trim() ?? '');
+    const invited = this.data.guests.filter(guest => guest.invitedCivil && guest.category !== 'maries');
+    const hasEmail = (guest: Guest) =>
+      usable(guest.email) || usable(this.data.guests.find(other => other.id === guest.partnerId)?.email);
+    const summary = (): CivilInvitationsSummary => ({
+      total: invited.length,
+      sent: invited.filter(guest => guest.civilInvitationSentAt).length,
+      missingEmails: invited.filter(guest => !hasEmail(guest))
+        .map(guest => ({ guestId: guest.id, name: `${guest.firstName} ${guest.lastName}`.trim() })),
+    });
+    if (method === 'GET' && rest.length === 1) return summary();
+    if (method === 'POST' && rest[1] === 'send') {
+      const missing = summary().missingEmails.length;
+      if (missing) throw new DemoHttpError(400, `Il manque encore ${missing} adresse${missing > 1 ? 's' : ''} e-mail.`);
+      const now = new Date().toISOString();
+      for (const guest of invited.filter(item => !item.civilInvitationSentAt)) {
+        guest.inviteToken ??= this.issueInviteToken();
+        guest.civilInvitationSentAt = now;
+      }
+      return summary();
+    }
+    throw new DemoHttpError(404, `Route inconnue : ${method} civil/${rest.join('/')}`);
   }
 
   private civil(method: string, rest: string[], body: unknown): CivilState {

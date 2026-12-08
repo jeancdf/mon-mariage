@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { CivilComponent } from './civil.component';
 import { CivilApiService, CivilState } from '../../data/civil-api.service';
+import { GuestApiService } from '../../data/guest-api.service';
 import { AuthService } from '../../auth/auth.service';
 import { ToastService } from '../../shared/toast.service';
 import { GuestPerson } from '../../shared/wedding-utils';
@@ -51,6 +52,40 @@ describe('Civil wedding page', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  async function pageWithInvitations(can: (section: string, level?: string) => boolean = () => true) {
+    TestBed.resetTestingModule();
+    const loadInvitations = vi.fn().mockResolvedValue({ total: 3, sent: 1, missingEmails: [{ guestId: 'c', name: 'Chloé Martin' }] });
+    const sendInvitations = vi.fn().mockResolvedValue({ total: 3, sent: 3, missingEmails: [] });
+    TestBed.configureTestingModule({ providers: [
+      { provide: CivilApiService, useValue: { load: async () => structuredClone(state), loadInvitations, sendInvitations } },
+      { provide: GuestApiService, useValue: { loadGuests: async () => [] } },
+      { provide: AuthService, useValue: { can } },
+      { provide: ToastService, useValue: toast },
+    ] });
+    const page = TestBed.runInInjectionContext(() => new CivilComponent());
+    await new Promise(resolve => setTimeout(resolve));
+    return { page, loadInvitations, sendInvitations };
+  }
+
+  it('lists the invitations still missing an e-mail, then sends the rest once confirmed', async () => {
+    const { page, sendInvitations } = await pageWithInvitations();
+    expect(page.invitationsToSend()).toBe(2);
+    expect(page.missingEmailNames()).toBe('Chloé Martin');
+
+    page.confirmingInvitations = true;
+    await page.sendInvitations();
+    expect(page.confirmingInvitations).toBe(false);
+    expect(sendInvitations).toHaveBeenCalledTimes(1);
+    expect(page.invitationsToSend()).toBe(0);
+    expect(toast.success).toHaveBeenCalledWith('2 invitations envoyées par e-mail.');
+  });
+
+  it('does not offer the e-mails to someone who cannot edit guests', async () => {
+    const { page, loadInvitations } = await pageWithInvitations(section => section !== 'guests');
+    expect(loadInvitations).not.toHaveBeenCalled();
+    expect(page.invitations()).toBeNull();
   });
 
   it('groups rooms by building and shows who sleeps where', () => {

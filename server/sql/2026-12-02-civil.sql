@@ -52,5 +52,6 @@ CREATE TABLE IF NOT EXISTS civil_room_photos (
 ALTER TABLE civil_venue ADD COLUMN IF NOT EXISTS "townHall" text NOT NULL DEFAULT '';
 ALTER TABLE civil_venue ADD COLUMN IF NOT EXISTS "ceremonyTime" text NOT NULL DEFAULT '';
 ALTER TABLE civil_venue ADD COLUMN IF NOT EXISTS "cocktailTime" text NOT NULL DEFAULT '';
+ALTER TABLE guests ADD COLUMN IF NOT EXISTS "civilInvitationSentAt" timestamptz;
 ALTER TABLE civil_venue ADD COLUMN IF NOT EXISTS "rsvpDeadline" text NOT NULL DEFAULT '';
 COMMIT;

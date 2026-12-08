@@ -1,16 +1,30 @@
 import { Body, Controller, Get, Param, Patch, Post, Put, Delete, Res, StreamableFile } from '@nestjs/common';
 import { RequirePermission } from '../auth/auth.decorators';
+import { CivilInvitationsService, CivilInvitationsSummary } from './civil-invitations.service';
 import { CivilService, CivilState } from './civil.service';
 
 /** Civil wedding venue, its rooms and who sleeps where. Shares the housing permission. */
 @Controller('civil')
 @RequirePermission('housing')
 export class CivilController {
-  constructor(private readonly civilService: CivilService) {}
+  constructor(private readonly civilService: CivilService, private readonly invitations: CivilInvitationsService) {}
 
   @Get()
   state(): Promise<CivilState> {
     return this.civilService.state();
+  }
+
+  @Get('invitations')
+  @RequirePermission('guests')
+  invitationsSummary(): Promise<CivilInvitationsSummary> {
+    return this.invitations.summary();
+  }
+
+  /** E-mails the civil invitation to every entry that has not received it yet. */
+  @Post('invitations/send')
+  @RequirePermission('guests', 'edit')
+  sendInvitations(): Promise<CivilInvitationsSummary> {
+    return this.invitations.send();
   }
 
   @Patch('venue')

@@ -1,6 +1,10 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuthModule } from '../auth/auth.module';
+import { EventConfigModule } from '../event-config/event-config.module';
 import { GuestEntity } from '../guests/guest.entity';
+import { GuestsModule } from '../guests/guests.module';
+import { CivilInvitationsService } from './civil-invitations.service';
 import { CivilController } from './civil.controller';
 import { CivilRoomEntity } from './civil-room.entity';
 import { CivilRoomPhotoEntity } from './civil-room-photo.entity';
@@ -9,9 +13,12 @@ import { CivilStayEntity } from './civil-stay.entity';
 import { CivilVenueEntity } from './civil-venue.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([CivilVenueEntity, CivilRoomEntity, CivilRoomPhotoEntity, CivilStayEntity, GuestEntity])],
+  imports: [
+    AuthModule, EventConfigModule, GuestsModule,
+    TypeOrmModule.forFeature([CivilVenueEntity, CivilRoomEntity, CivilRoomPhotoEntity, CivilStayEntity, GuestEntity]),
+  ],
   controllers: [CivilController],
-  providers: [CivilService],
+  providers: [CivilService, CivilInvitationsService],
   exports: [CivilService],
 })
 export class CivilModule {}

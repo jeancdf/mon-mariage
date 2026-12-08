@@ -1,9 +1,13 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { CdkDrag, CdkDragDrop, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../auth/auth.service';
+import { GuestApiService } from '../../data/guest-api.service';
+import { WeddingStore } from '../../data/store';
 import {
-  CivilAmbiance, CivilApiService, CivilRoom, CivilRoomInput, CivilState, CivilStay, CivilVenue, MAX_ROOM_PHOTOS,
+  CivilAmbiance, CivilApiService, CivilInvitationsSummary, CivilRoom, CivilRoomInput, CivilState, CivilStay, CivilVenue,
+  MAX_ROOM_PHOTOS,
 } from '../../data/civil-api.service';
 import { apiError } from '../../shared/api-error';
 import { AutofocusDirective } from '../../shared/autofocus.directive';
@@ -28,13 +32,18 @@ const collator = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' })
 @Component({
   selector: 'app-civil',
   standalone: true,
-  imports: [FormsModule, CdkDrag, CdkDropList, CdkDropListGroup, IconComponent, GuestSidebarComponent, ConfirmDialogComponent, AutofocusDirective],
+  imports: [
+    FormsModule, RouterLink, CdkDrag, CdkDropList, CdkDropListGroup, IconComponent, GuestSidebarComponent, ConfirmDialogComponent,
+    AutofocusDirective,
+  ],
   templateUrl: './civil.component.html',
   host: { class: 'split-pane-host', '(document:keydown)': 'onKeydown($event)' },
 })
 export class CivilComponent {
   private readonly api = inject(CivilApiService);
   private readonly toast = inject(ToastService);
+  private readonly guestApi = inject(GuestApiService);
+  private readonly store = inject(WeddingStore);
   readonly auth = inject(AuthService);
 
   readonly state = signal<CivilState | null>(null);
@@ -61,6 +70,15 @@ export class CivilComponent {
   editingRoomId: string | null = null;
   editRoomForm: CivilRoomInput = emptyRoom();
   roomPendingDeletion: CivilRoom | null = null;
+  /** Null until loaded, and for people who cannot edit guests. */
+  readonly invitations = signal<CivilInvitationsSummary | null>(null);
+  readonly sendingInvitations = signal(false);
+  confirmingInvitations = false;
+  readonly invitationsToSend = computed(() => {
+    const summary = this.invitations();
+    return summary ? summary.total - summary.sent : 0;
+  });
+  readonly missingEmailNames = computed(() => (this.invitations()?.missingEmails ?? []).map(entry => entry.name).join(', '));
 
   selectedPersonId = '';
   stayRoomId = '';
@@ -133,11 +151,39 @@ export class CivilComponent {
   async reload(): Promise<void> {
     this.loading.set(true);
     this.loadError.set('');
+    void this.loadInvitations();
     try {
       this.state.set(await this.api.load());
     } catch (error) {
       this.loadError.set(apiError(error, 'Impossible de charger le mariage civil.'));
     } finally { this.loading.set(false); }
+  }
+
+  private async loadInvitations(): Promise<void> {
+    if (!this.auth.can('guests', 'edit')) return;
+    try {
+      this.invitations.set(await this.api.loadInvitations());
+    } catch {
+      // The rest of the page works without the e-mail panel.
+    }
+  }
+
+  async sendInvitations(): Promise<void> {
+    this.confirmingInvitations = false;
+    if (this.sendingInvitations()) return;
+    const before = this.invitations()?.sent ?? 0;
+    this.sendingInvitations.set(true);
+    try {
+      const summary = await this.api.sendInvitations();
+      this.invitations.set(summary);
+      const count = summary.sent - before;
+      this.toast.success(`${count} invitation${count > 1 ? 's envoyées' : ' envoyée'} par e-mail.`);
+    } catch (error) {
+      this.toast.error(apiError(error, 'Impossible d’envoyer les invitations.'));
+      await this.loadInvitations();
+    } finally { this.sendingInvitations.set(false); }
+    // The guest list shows the civil invitations as sent.
+    this.guestApi.loadGuests().then(guests => this.store.replaceGuests(guests), () => undefined);
   }
 
   /** Runs one write, replaces the page state with the server's answer, and reports errors. */

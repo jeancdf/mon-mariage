@@ -80,6 +80,10 @@ interface ExcelWriter {
   writeFile: (workbook: unknown, filename: string) => void;
 }
 
+/** Marked by hand for both weddings; the civil e-mail from the Mariage civil page also counts for the civil one. */
+const invitationSentFor = (guest: Guest, wedding: Wedding): boolean =>
+  Boolean(guest.invitationSent || (wedding === 'civil' && guest.civilInvitationSentAt));
+
 @Component({
   selector: 'app-guests',
   standalone: true,
@@ -125,7 +129,7 @@ export class GuestsComponent {
   /** An answer always shows; a pending answer reads « Non envoyée » until the invitation is sent. */
   statusOf(guest: Guest, wedding: Wedding, plusOne = false): GuestStatus {
     const rsvp = plusOne ? this.plusOneRsvp(guest, wedding) : this.rsvpOf(guest, wedding);
-    return rsvp === 'pending' && !guest.invitationSent ? 'unsent' : rsvp;
+    return rsvp === 'pending' && !invitationSentFor(guest, wedding) ? 'unsent' : rsvp;
   }
   readonly wedding = signal<WeddingView>(defaultWeddingView());
   /** The civil list only shows what matters for the civil wedding. */
@@ -191,7 +195,7 @@ export class GuestsComponent {
     }
     const people = guests.flatMap(guest => weddingPeople(guest, view).map(person => ({ person, guest })));
     const count = (rsvp: Rsvp) => people.filter(({ person }) => person.rsvp === rsvp).length;
-    const unsent = people.filter(({ person, guest }) => person.rsvp === 'pending' && !guest.invitationSent).length;
+    const unsent = people.filter(({ person, guest }) => person.rsvp === 'pending' && !invitationSentFor(guest, view)).length;
     const coming = people.filter(({ person }) => person.rsvp !== 'declined');
     const tiles: StatTile[] = [
       { key: 'confirmed', label: 'Confirmés', value: count('confirmed'), tone: 'confirmed', rsvp: 'confirmed' },

@@ -592,6 +592,8 @@ export class GuestsService implements OnApplicationBootstrap {
       arrivalDate: guest.arrivalDate !== undefined ? normalizeArrivalDate(guest.arrivalDate) : (previous?.arrivalDate ?? ''),
       notes: String(guest.notes ?? '').trim(),
       invitationSent: guest.invitationSent !== undefined ? Boolean(guest.invitationSent) : Boolean(previous?.invitationSent),
+      // Only the civil invitation e-mail sets it.
+      civilInvitationSentAt: previous?.civilInvitationSentAt ?? null,
       inviteToken: previous?.inviteToken ?? null,
       inviteTokenCreatedAt: previous?.inviteTokenCreatedAt ?? null,
     };

@@ -43,6 +43,61 @@ export class InvitationMailerService {
     });
   }
 
+  /**
+   * The civil wedding invitation: a short note in the invitation's paper-and-ink look, linking to the
+   * household's own page. Labels arrive already written in French ("samedi 24 avril 2027").
+   */
+  async sendCivilInvitation(invitation: {
+    email: string;
+    path: string;
+    greeting: string;
+    couple: [string, string];
+    date: string;
+    place: string;
+    deadline: string;
+  }): Promise<void> {
+    const { applicationUrl } = this.requireMailSettings();
+    const url = new URL(invitation.path, applicationUrl).toString();
+    const [first, second] = invitation.couple;
+    const html = (value: string) => this.escapeHtml(value);
+    const intro = 'Nous nous marierons à la mairie, et nous tenons à ce que vous soyez là. '
+      + 'Votre invitation, avec le programme du week-end, vous attend ici :';
+    const deadline = invitation.deadline ? `Merci de nous répondre avant le ${invitation.deadline}.` : '';
+
+    await this.deliver({
+      to: invitation.email,
+      subject: `${first} & ${second} : invitation au mariage civil`,
+      text: [
+        invitation.greeting ? `${invitation.greeting},` : '',
+        '',
+        intro,
+        url,
+        '',
+        deadline,
+        '',
+        `${first} & ${second}`,
+      ].filter((line, index, lines) => line || lines[index - 1]).join('\n'),
+      html: `
+          <div style="margin:0;padding:40px 20px;background:#F6F1E7;color:#2A2620;font-family:Georgia,'Times New Roman',serif">
+            <div style="max-width:520px;margin:0 auto;text-align:center">
+              <p style="margin:0 0 10px;font-size:12px;letter-spacing:0.24em;text-transform:uppercase;color:#8A5A3C">Mariage civil</p>
+              <h1 style="margin:0;font-size:40px;font-weight:400;line-height:1.1">${html(first)} <em style="color:#8A5A3C">&amp;</em> ${html(second)}</h1>
+              ${invitation.date ? `<p style="margin:10px 0 0;font-size:19px;font-style:italic">${html(invitation.date)}</p>` : ''}
+              ${invitation.place ? `<p style="margin:2px 0 0;font-size:16px;color:#6B6356">${html(invitation.place)}</p>` : ''}
+            </div>
+            <div style="max-width:520px;margin:28px auto 0;padding-top:24px;border-top:1px solid #D9D0BF;font-size:17px;line-height:1.6">
+              ${invitation.greeting ? `<p style="margin:0 0 14px">${html(invitation.greeting)},</p>` : ''}
+              <p style="margin:0 0 24px">${html(intro)}</p>
+              <p style="margin:0 0 24px;text-align:center"><a href="${html(url)}" style="display:inline-block;padding:14px 26px;border-radius:2px;background:#2A2620;color:#F6F1E7;font-size:13px;letter-spacing:0.18em;text-transform:uppercase;text-decoration:none">Ouvrir l’invitation</a></p>
+              ${deadline ? `<p style="margin:0 0 14px;color:#6B6356">${html(deadline)}</p>` : ''}
+              <p style="margin:0;font-size:21px;font-style:italic">${html(first)} &amp; ${html(second)}</p>
+            </div>
+          </div>
+        `,
+      failureMessage: "L'invitation n'a pas pu être envoyée. Vérifiez la configuration SMTP.",
+    });
+  }
+
   describeStatus(): {
     host: string;
     port: number;

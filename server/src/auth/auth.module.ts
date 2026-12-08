@@ -30,7 +30,7 @@ import { InvitationMailerService } from './invitation-mailer.service';
     { provide: APP_GUARD, useClass: CsrfGuard },
     { provide: APP_GUARD, useClass: PermissionGuard },
   ],
-  exports: [AccountsService, TypeOrmModule],
+  exports: [AccountsService, InvitationMailerService, TypeOrmModule],
 })
 export class AuthModule {}
 

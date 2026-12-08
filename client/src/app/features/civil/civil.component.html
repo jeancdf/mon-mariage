@@ -72,6 +72,34 @@
         }
       </section>
 
+      @if (invitations(); as invites) {
+        <section class="panel civil-invitations" aria-labelledby="civil-invitations-title">
+          <h2 id="civil-invitations-title">Invitations par e-mail</h2>
+          @if (!invites.total) {
+            <p class="muted">Personne n’est encore invité au mariage civil.</p>
+          } @else if (!invitationsToSend()) {
+            <p>Les {{ invites.total }} invitations sont parties.</p>
+          } @else {
+            <p>
+              {{ invites.sent }} / {{ invites.total }} envoyée{{ invites.sent > 1 ? 's' : '' }}.
+              Chaque foyer reçoit le lien de son invitation au civil.
+            </p>
+            @if (invites.missingEmails.length) {
+              <p class="civil-invitations-missing">
+                Il manque l’e-mail de {{ invites.missingEmails.length }} invitation{{ invites.missingEmails.length > 1 ? 's' : '' }} :
+                {{ missingEmailNames() }}. <a routerLink="/invites">Les renseigner dans Invités</a>
+              </p>
+            } @else if (!current.venue.rsvpDeadline) {
+              <p class="muted">La date limite de réponse n’est pas renseignée : l’e-mail n’en parlera pas.</p>
+            }
+            <button class="btn primary" type="button" [disabled]="invites.missingEmails.length > 0 || sendingInvitations()"
+              (click)="confirmingInvitations = true">
+              {{ sendingInvitations() ? 'Envoi en cours…' : 'Envoyer les invitations (' + invitationsToSend() + ')' }}
+            </button>
+          }
+        </section>
+      }
+
       @if (selectedPerson(); as person) {
         <section class="panel stay-panel" aria-labelledby="civil-stay-title">
           <header>
@@ -323,6 +351,17 @@
         </figcaption>
       </figure>
     </div>
+  }
+
+  @if (confirmingInvitations) {
+    <app-confirm-dialog
+      title="Envoyer les invitations ?"
+      [message]="invitationsToSend() + ' invitation' + (invitationsToSend() > 1 ? 's vont partir' : ' va partir') + ' par e-mail, chacune avec le lien personnel du foyer.'"
+      details="Celles déjà envoyées ne repartent pas."
+      confirmLabel="Envoyer"
+      titleId="confirm-civil-invitations-title"
+      (cancel)="confirmingInvitations = false"
+      (confirm)="sendInvitations()" />
   }
 
   @if (roomPendingDeletion; as room) {

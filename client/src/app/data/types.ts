@@ -48,6 +48,8 @@ export interface Guest {
   hasInviteLink?: boolean;
   /** The invitation link was sent (by hand or by the MCP agent). */
   invitationSent?: boolean;
+  /** When the civil invitation was e-mailed from the Mariage civil page; null until then. */
+  civilInvitationSentAt?: string | null;
 }
 
 export interface Room {

@@ -28,6 +28,8 @@ export const MAX_ROOM_PHOTOS = 6;
 /** offsite: invited but sleeps at home (a local), so never in a room. */
 export interface CivilStay { personId: string; roomId: string | null; arrivalAt: string | null; departureAt: string | null; offsite: boolean }
 export interface CivilState { venue: CivilVenue; rooms: CivilRoom[]; stays: CivilStay[]; people: GuestPerson[] }
+/** Civil invitation e-mails: one per guest entry invited to the civil wedding, the couple aside. */
+export interface CivilInvitationsSummary { total: number; sent: number; missingEmails: { guestId: string; name: string }[] }
 
 @Injectable({ providedIn: 'root' })
 export class CivilApiService {
@@ -35,6 +37,15 @@ export class CivilApiService {
 
   load(): Promise<CivilState> {
     return firstValueFrom(this.http.get<CivilState>('/api/civil'));
+  }
+
+  loadInvitations(): Promise<CivilInvitationsSummary> {
+    return firstValueFrom(this.http.get<CivilInvitationsSummary>('/api/civil/invitations'));
+  }
+
+  /** E-mails the invitation to every entry not reached yet; the server refuses while an address is missing. */
+  sendInvitations(): Promise<CivilInvitationsSummary> {
+    return firstValueFrom(this.http.post<CivilInvitationsSummary>('/api/civil/invitations/send', {}));
   }
 
   updateVenue(venue: CivilVenue): Promise<CivilState> {

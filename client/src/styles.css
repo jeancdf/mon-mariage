@@ -4403,6 +4403,24 @@ textarea {
   margin-bottom: 20px;
 }
 
+.civil-invitations {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.civil-invitations h2,
+.civil-invitations p {
+  margin: 0;
+}
+
+.civil-invitations-missing {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
 .civil-venue > header {
   display: flex;
   align-items: center;

@@ -103,6 +103,10 @@ export class GuestEntity {
   @Column({ type: 'boolean', default: false })
   invitationSent!: boolean;
 
+  /** When the civil wedding invitation was e-mailed to this entry; null until then. */
+  @Column({ type: 'timestamptz', nullable: true })
+  civilInvitationSentAt!: Date | null;
+
   @Column({ type: 'text', unique: true, nullable: true })
   inviteToken!: string | null;
 
