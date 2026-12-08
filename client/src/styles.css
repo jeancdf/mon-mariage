@@ -4399,37 +4399,75 @@ textarea {
   list-style: none;
 }
 
-.civil-venue {
-  margin-bottom: 20px;
-}
-
-.civil-invitations {
+.civil-header-actions {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  margin-bottom: 20px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
-.civil-invitations h2,
-.civil-invitations p {
+/* Below 860px the header stacks: the buttons start on the left, under the title. */
+@media (max-width: 860px) {
+  .civil-header-actions {
+    justify-content: flex-start;
+  }
+}
+
+.civil-header-count {
+  margin-left: 2px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Venue and e-mail invitations live in a side panel: readable text, nothing small and grey. */
+.civil-drawer .vendor-drawer-body {
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.civil-drawer .vendor-drawer-body p {
   margin: 0;
 }
 
-.civil-invitations-missing {
-  color: var(--muted);
+.civil-drawer .vendor-drawer-body > .btn {
+  align-self: flex-start;
+}
+
+.civil-drawer a {
+  color: var(--highlight);
+}
+
+.civil-drawer-facts {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+}
+
+.civil-drawer-facts dt {
+  font-weight: 600;
+}
+
+.civil-drawer-facts dd {
+  margin: 2px 0 0;
   overflow-wrap: anywhere;
 }
 
-.civil-venue > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
+.civil-drawer-notes {
+  white-space: pre-line;
 }
 
-.civil-venue h2,
+.civil-drawer-count {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.civil-drawer-names {
+  margin: 6px 0 10px;
+  padding-left: 20px;
+}
+
 .civil-offsite h2,
 .civil-schedule h2 {
   margin: 0;
@@ -4438,30 +4476,10 @@ textarea {
   font-weight: 600;
 }
 
-.civil-venue p {
-  margin: 0 0 8px;
-}
-
-.civil-venue a {
-  color: var(--highlight);
-}
-
-.civil-venue .civil-venue-dates {
-  color: var(--text);
-  font-weight: 600;
-}
-
 .civil-venue-dates-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 12px;
-}
-
-.civil-venue-notes {
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.55;
-  white-space: pre-line;
 }
 
 .civil-venue-form textarea {

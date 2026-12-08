@@ -72,7 +72,7 @@ describe('Civil wedding page', () => {
   it('lists the invitations still missing an e-mail, then sends the rest once confirmed', async () => {
     const { page, sendInvitations } = await pageWithInvitations();
     expect(page.invitationsToSend()).toBe(2);
-    expect(page.missingEmailNames()).toBe('Chloé Martin');
+    expect(page.invitations()?.missingEmails.map(entry => entry.name)).toEqual(['Chloé Martin']);
 
     page.confirmingInvitations = true;
     await page.sendInvitations();
@@ -86,6 +86,20 @@ describe('Civil wedding page', () => {
     const { page, loadInvitations } = await pageWithInvitations(section => section !== 'guests');
     expect(loadInvitations).not.toHaveBeenCalled();
     expect(page.invitations()).toBeNull();
+  });
+
+  it('opens the venue in a side panel and closes it on Escape, after the confirmation dialog', () => {
+    component.openPanel('venue');
+    component.startEditingVenue();
+    expect(component.editingVenue).toBe(true);
+    component.onKeydown(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(component.panel()).toBeNull();
+    expect(component.editingVenue).toBe(false);
+
+    component.openPanel('invitations');
+    component.confirmingInvitations = true;
+    component.onKeydown(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(component.panel()).toBe('invitations');
   });
 
   it('groups rooms by building and shows who sleeps where', () => {

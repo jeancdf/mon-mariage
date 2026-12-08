@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { CdkDrag, CdkDragDrop, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -34,7 +35,7 @@ const collator = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' })
   standalone: true,
   imports: [
     FormsModule, RouterLink, CdkDrag, CdkDropList, CdkDropListGroup, IconComponent, GuestSidebarComponent, ConfirmDialogComponent,
-    AutofocusDirective,
+    AutofocusDirective, CdkTrapFocus,
   ],
   templateUrl: './civil.component.html',
   host: { class: 'split-pane-host', '(document:keydown)': 'onKeydown($event)' },
@@ -61,6 +62,8 @@ export class CivilComponent {
   readonly ambiances = AMBIANCES;
   readonly maxPhotos = MAX_ROOM_PHOTOS;
 
+  /** Side panel open over the page: the venue's details, or the e-mail invitations. */
+  readonly panel = signal<'venue' | 'invitations' | null>(null);
   editingVenue = false;
   venueForm: CivilVenue = {
     name: '', address: '', notes: '', startsOn: '', endsOn: '', townHall: '', ceremonyTime: '', cocktailTime: '', rsvpDeadline: '',
@@ -79,7 +82,6 @@ export class CivilComponent {
     const summary = this.invitations();
     return summary ? summary.total - summary.sent : 0;
   });
-  readonly missingEmailNames = computed(() => (this.invitations()?.missingEmails ?? []).map(entry => entry.name).join(', '));
 
   selectedPersonId = '';
   stayRoomId = '';
@@ -285,6 +287,16 @@ export class CivilComponent {
     return Boolean(this.venueForm.startsOn && this.venueForm.endsOn && this.venueForm.endsOn < this.venueForm.startsOn);
   }
 
+  openPanel(panel: 'venue' | 'invitations'): void {
+    this.editingVenue = false;
+    this.panel.set(panel);
+  }
+
+  closePanel(): void {
+    this.editingVenue = false;
+    this.panel.set(null);
+  }
+
   // ── Venue ─────────────────────────────────────────────────────────
   startEditingVenue(): void {
     const venue = this.state()?.venue;
@@ -446,6 +458,8 @@ export class CivilComponent {
   }
 
   onKeydown(event: KeyboardEvent): void {
+    // The confirmation dialog above the panel closes first.
+    if (event.key === 'Escape' && this.panel() && !this.confirmingInvitations) this.closePanel();
     if (!this.viewer()) return;
     if (event.key === 'Escape') this.viewer.set(null);
     else if (event.key === 'ArrowLeft') this.stepPhoto(-1);

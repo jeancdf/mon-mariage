@@ -20,89 +20,30 @@
           @if (offsitePeople().length) { · {{ offsitePeople().length }} ne dor{{ offsitePeople().length > 1 ? 'ment' : 't' }} pas sur place }
         </p>
       </div>
-      @if (auth.can('housing', 'edit')) {
-        <button class="btn secondary" type="button" [disabled]="saving() || uploading()" [attr.aria-pressed]="managing()" (click)="toggleManaging()">
-          {{ managing() ? 'Terminer' : 'Gérer le lieu et les chambres' }}
-        </button>
-      }
+      <div class="civil-header-actions">
+        @if (state(); as current) {
+          <button class="btn secondary" type="button" (click)="openPanel('venue')">
+            <app-icon name="housing" /> {{ current.venue.name || 'Le lieu' }}
+          </button>
+        }
+        @if (auth.can('guests', 'edit')) {
+          <button class="btn secondary" type="button" (click)="openPanel('invitations')">
+            Invitations
+            @if (invitations(); as invites) { <span class="civil-header-count">{{ invites.sent }}/{{ invites.total }}</span> }
+          </button>
+        }
+        @if (auth.can('housing', 'edit')) {
+          <button class="btn secondary" type="button" [disabled]="saving() || uploading()" [attr.aria-pressed]="managing()" (click)="toggleManaging()">
+            {{ managing() ? 'Terminer' : 'Gérer les chambres' }}
+          </button>
+        }
+      </div>
     </header>
 
     @if (loadError()) { <p class="form-error" role="alert">{{ loadError() }} <button class="btn secondary small" type="button" (click)="reload()">Réessayer</button></p> }
     @if (loading() && !state()) { <p class="muted">Chargement…</p> }
 
     @if (state(); as current) {
-      @if (invitations(); as invites) {
-        <section class="panel civil-invitations" aria-labelledby="civil-invitations-title">
-          <h2 id="civil-invitations-title">Invitations par e-mail</h2>
-          @if (!invites.total) {
-            <p class="muted">Personne n’est encore invité au mariage civil.</p>
-          } @else if (!invitationsToSend()) {
-            <p>Les {{ invites.total }} invitations sont parties.</p>
-          } @else {
-            <p>
-              {{ invites.sent }} / {{ invites.total }} envoyée{{ invites.sent > 1 ? 's' : '' }}.
-              Chaque foyer reçoit le lien de son invitation au civil.
-            </p>
-            <button class="btn primary" type="button" [disabled]="invites.missingEmails.length > 0 || sendingInvitations()"
-              (click)="confirmingInvitations = true">
-              {{ sendingInvitations() ? 'Envoi en cours…' : 'Envoyer les invitations (' + invitationsToSend() + ')' }}
-            </button>
-            @if (invites.missingEmails.length) {
-              <p class="civil-invitations-missing">
-                Le bouton s’active quand chaque invitation a un e-mail. Il manque celui de {{ invites.missingEmails.length }} :
-                {{ missingEmailNames() }}. <a routerLink="/invites">Les renseigner dans Invités</a>
-              </p>
-            } @else if (!current.venue.rsvpDeadline) {
-              <p class="muted">La date limite de réponse n’est pas renseignée : l’e-mail n’en parlera pas.</p>
-            }
-          }
-        </section>
-      }
-      @if (invitationsError()) {
-        <p class="form-error" role="alert">{{ invitationsError() }}</p>
-      }
-
-      <section class="panel civil-venue" aria-labelledby="civil-venue-title">
-        @if (editingVenue) {
-          <div class="civil-venue-form">
-            <label class="field"><span>Nom du lieu</span><input appAutofocus [(ngModel)]="venueForm.name" maxlength="200" /></label>
-            <label class="field"><span>Adresse</span><input [(ngModel)]="venueForm.address" maxlength="500" /></label>
-            <div class="civil-venue-dates-fields">
-              <label class="field"><span>Premier jour</span><input type="date" [(ngModel)]="venueForm.startsOn" /></label>
-              <label class="field"><span>Dernier jour</span><input type="date" [(ngModel)]="venueForm.endsOn" [min]="venueForm.startsOn" /></label>
-            </div>
-            @if (venueDatesInvalid()) { <p class="field-error">Le dernier jour doit être le premier jour ou après.</p> }
-            <label class="field"><span>Mairie</span><input [(ngModel)]="venueForm.townHall" maxlength="200" placeholder="Mairie de Villeneuve-sur-Yonne" /></label>
-            <div class="civil-venue-dates-fields">
-              <label class="field"><span>Heure de la cérémonie</span><input type="time" [(ngModel)]="venueForm.ceremonyTime" /></label>
-              <label class="field"><span>Début du cocktail</span><input type="time" [(ngModel)]="venueForm.cocktailTime" /></label>
-              <label class="field"><span>Réponse avant le</span><input type="date" [(ngModel)]="venueForm.rsvpDeadline" /></label>
-            </div>
-            <label class="field"><span>Informations pratiques</span><textarea rows="7" [(ngModel)]="venueForm.notes" maxlength="5000"></textarea></label>
-            <div class="stay-actions">
-              <button class="btn primary" type="button" [disabled]="saving() || uploading() || !venueForm.name.trim() || venueDatesInvalid()" (click)="saveVenue()">{{ saving() ? 'Enregistrement…' : 'Enregistrer' }}</button>
-              <button class="btn secondary" type="button" [disabled]="saving() || uploading()" (click)="editingVenue = false">Annuler</button>
-            </div>
-          </div>
-        } @else {
-          <header>
-            <h2 id="civil-venue-title">{{ current.venue.name || 'Lieu à renseigner' }}</h2>
-            @if (managing()) {
-              <button class="icon-button" type="button" aria-label="Modifier le lieu" (click)="startEditingVenue()"><app-icon name="edit" /></button>
-            }
-          </header>
-          @if (stayDatesLabel(current.venue); as dates) { <p class="civil-venue-dates">{{ dates }}</p> }
-          @if (current.venue.townHall || current.venue.ceremonyTime || current.venue.cocktailTime) {
-            <p>Cérémonie : {{ ceremonyLabel(current.venue) }}</p>
-          }
-          @if (current.venue.rsvpDeadline) { <p>Réponses attendues avant le {{ frenchDate(current.venue.rsvpDeadline) }}</p> }
-          @if (current.venue.address) {
-            <p><a [href]="mapsUrl(current.venue.address)" target="_blank" rel="noopener">{{ current.venue.address }}</a></p>
-          }
-          @if (current.venue.notes) { <p class="civil-venue-notes">{{ current.venue.notes }}</p> }
-        }
-      </section>
-
       @if (selectedPerson(); as person) {
         <section class="panel stay-panel" aria-labelledby="civil-stay-title">
           <header>
@@ -353,6 +294,88 @@
           <button class="icon-button" type="button" appAutofocus aria-label="Fermer" (click)="viewer.set(null)"><app-icon name="x" /></button>
         </figcaption>
       </figure>
+    </div>
+  }
+
+  @if (panel(); as open) {
+    <div class="modal-backdrop vendor-drawer-backdrop" (click)="closePanel()">
+      <aside class="vendor-drawer civil-drawer" role="dialog" aria-modal="true" aria-labelledby="civil-drawer-title"
+        cdkTrapFocus [cdkTrapFocusAutoCapture]="true" (click)="$event.stopPropagation()">
+        <header class="vendor-drawer-header">
+          <h2 id="civil-drawer-title">{{ open === 'venue' ? (state()?.venue?.name || 'Le lieu') : 'Invitations par e-mail' }}</h2>
+          <button class="icon-button" type="button" aria-label="Fermer" (click)="closePanel()"><app-icon name="x" /></button>
+        </header>
+        <div class="vendor-drawer-body">
+          @if (open === 'venue' && state(); as current) {
+            @if (editingVenue) {
+              <div class="civil-venue-form">
+                <label class="field"><span>Nom du lieu</span><input appAutofocus [(ngModel)]="venueForm.name" maxlength="200" /></label>
+                <label class="field"><span>Adresse</span><input [(ngModel)]="venueForm.address" maxlength="500" /></label>
+                <div class="civil-venue-dates-fields">
+                  <label class="field"><span>Premier jour</span><input type="date" [(ngModel)]="venueForm.startsOn" /></label>
+                  <label class="field"><span>Dernier jour</span><input type="date" [(ngModel)]="venueForm.endsOn" [min]="venueForm.startsOn" /></label>
+                </div>
+                @if (venueDatesInvalid()) { <p class="field-error">Le dernier jour doit être le premier jour ou après.</p> }
+                <label class="field"><span>Mairie</span><input [(ngModel)]="venueForm.townHall" maxlength="200" placeholder="Mairie de Villeneuve-sur-Yonne" /></label>
+                <div class="civil-venue-dates-fields">
+                  <label class="field"><span>Heure de la cérémonie</span><input type="time" [(ngModel)]="venueForm.ceremonyTime" /></label>
+                  <label class="field"><span>Début du cocktail</span><input type="time" [(ngModel)]="venueForm.cocktailTime" /></label>
+                  <label class="field"><span>Réponse avant le</span><input type="date" [(ngModel)]="venueForm.rsvpDeadline" /></label>
+                </div>
+                <label class="field"><span>Informations pratiques</span><textarea rows="7" [(ngModel)]="venueForm.notes" maxlength="5000"></textarea></label>
+                <div class="stay-actions">
+                  <button class="btn primary" type="button" [disabled]="saving() || uploading() || !venueForm.name.trim() || venueDatesInvalid()" (click)="saveVenue()">{{ saving() ? 'Enregistrement…' : 'Enregistrer' }}</button>
+                  <button class="btn secondary" type="button" [disabled]="saving() || uploading()" (click)="editingVenue = false">Annuler</button>
+                </div>
+              </div>
+            } @else {
+              <dl class="civil-drawer-facts">
+                @if (stayDatesLabel(current.venue); as dates) { <div><dt>Dates</dt><dd>{{ dates }}</dd></div> }
+                @if (current.venue.townHall || current.venue.ceremonyTime || current.venue.cocktailTime) {
+                  <div><dt>Cérémonie</dt><dd>{{ ceremonyLabel(current.venue) }}</dd></div>
+                }
+                @if (current.venue.rsvpDeadline) { <div><dt>Réponses avant le</dt><dd>{{ frenchDate(current.venue.rsvpDeadline) }}</dd></div> }
+                @if (current.venue.address) {
+                  <div><dt>Adresse</dt><dd><a [href]="mapsUrl(current.venue.address)" target="_blank" rel="noopener">{{ current.venue.address }}</a></dd></div>
+                }
+                @if (current.venue.notes) { <div><dt>Informations pratiques</dt><dd class="civil-drawer-notes">{{ current.venue.notes }}</dd></div> }
+              </dl>
+              @if (auth.can('housing', 'edit')) {
+                <button class="btn secondary" type="button" [disabled]="saving() || uploading()" (click)="startEditingVenue()">
+                  <app-icon name="edit" /> Modifier le lieu
+                </button>
+              }
+            }
+          } @else if (open === 'invitations') {
+            @if (invitationsError()) { <p class="form-error" role="alert">{{ invitationsError() }}</p> }
+            @if (invitations(); as invites) {
+              @if (!invites.total) {
+                <p>Personne n’est encore invité au mariage civil.</p>
+              } @else if (!invitationsToSend()) {
+                <p>Les {{ invites.total }} invitations sont parties.</p>
+              } @else {
+                <p class="civil-drawer-count">{{ invites.sent }} / {{ invites.total }} envoyée{{ invites.sent > 1 ? 's' : '' }}</p>
+                <p>Chaque foyer reçoit par e-mail le lien de son invitation au civil.</p>
+                <button class="btn primary" type="button" [disabled]="invites.missingEmails.length > 0 || sendingInvitations()"
+                  (click)="confirmingInvitations = true">
+                  {{ sendingInvitations() ? 'Envoi en cours…' : 'Envoyer les invitations (' + invitationsToSend() + ')' }}
+                </button>
+                @if (invites.missingEmails.length) {
+                  <div>
+                    <p>Le bouton s’active quand chaque invitation a un e-mail. Il en manque {{ invites.missingEmails.length }} :</p>
+                    <ul class="civil-drawer-names">
+                      @for (entry of invites.missingEmails; track entry.guestId) { <li>{{ entry.name }}</li> }
+                    </ul>
+                    <a routerLink="/invites" (click)="closePanel()">Les renseigner dans Invités</a>
+                  </div>
+                } @else if (!state()?.venue?.rsvpDeadline) {
+                  <p>La date limite de réponse n’est pas renseignée : l’e-mail n’en parlera pas.</p>
+                }
+              }
+            }
+          }
+        </div>
+      </aside>
     </div>
   }
 
