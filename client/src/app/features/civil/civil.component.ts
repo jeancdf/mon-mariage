@@ -73,6 +73,7 @@ export class CivilComponent {
   /** Null until loaded, and for people who cannot edit guests. */
   readonly invitations = signal<CivilInvitationsSummary | null>(null);
   readonly sendingInvitations = signal(false);
+  readonly invitationsError = signal('');
   confirmingInvitations = false;
   readonly invitationsToSend = computed(() => {
     const summary = this.invitations();
@@ -163,8 +164,9 @@ export class CivilComponent {
     if (!this.auth.can('guests', 'edit')) return;
     try {
       this.invitations.set(await this.api.loadInvitations());
-    } catch {
-      // The rest of the page works without the e-mail panel.
+      this.invitationsError.set('');
+    } catch (error) {
+      this.invitationsError.set(apiError(error, 'Impossible de charger les invitations par e-mail.'));
     }
   }
 
