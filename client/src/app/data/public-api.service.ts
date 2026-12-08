@@ -27,6 +27,8 @@ export interface PublicCivilVenue {
   townHall: string;
   /** "HH:mm", or ''. */
   ceremonyTime: string;
+  /** Start of the cocktail at the venue, "HH:mm", or ''. */
+  cocktailTime: string;
   /** Last day to answer, "YYYY-MM-DD", or ''. */
   rsvpDeadline: string;
 }

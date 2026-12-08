@@ -44,6 +44,7 @@
             <label class="field"><span>Mairie</span><input [(ngModel)]="venueForm.townHall" maxlength="200" placeholder="Mairie de Villeneuve-sur-Yonne" /></label>
             <div class="civil-venue-dates-fields">
               <label class="field"><span>Heure de la cérémonie</span><input type="time" [(ngModel)]="venueForm.ceremonyTime" /></label>
+              <label class="field"><span>Début du cocktail</span><input type="time" [(ngModel)]="venueForm.cocktailTime" /></label>
               <label class="field"><span>Réponse avant le</span><input type="date" [(ngModel)]="venueForm.rsvpDeadline" /></label>
             </div>
             <label class="field"><span>Informations pratiques</span><textarea rows="7" [(ngModel)]="venueForm.notes" maxlength="5000"></textarea></label>
@@ -60,7 +61,7 @@
             }
           </header>
           @if (stayDatesLabel(current.venue); as dates) { <p class="civil-venue-dates">{{ dates }}</p> }
-          @if (current.venue.townHall || current.venue.ceremonyTime) {
+          @if (current.venue.townHall || current.venue.ceremonyTime || current.venue.cocktailTime) {
             <p>Cérémonie : {{ ceremonyLabel(current.venue) }}</p>
           }
           @if (current.venue.rsvpDeadline) { <p>Réponses attendues avant le {{ frenchDate(current.venue.rsvpDeadline) }}</p> }

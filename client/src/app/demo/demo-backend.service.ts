@@ -446,6 +446,7 @@ export class DemoBackendService {
         name, address: `${patch.address ?? civil.venue.address}`.trim(), notes: `${patch.notes ?? civil.venue.notes}`.trim(), startsOn, endsOn,
         townHall: `${patch.townHall ?? civil.venue.townHall}`.trim(),
         ceremonyTime: `${patch.ceremonyTime ?? civil.venue.ceremonyTime}`,
+        cocktailTime: `${patch.cocktailTime ?? civil.venue.cocktailTime}`,
         rsvpDeadline: `${patch.rsvpDeadline ?? civil.venue.rsvpDeadline}`,
       };
       return this.civilState();

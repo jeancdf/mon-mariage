@@ -5,7 +5,7 @@ import { PublicCivilComponent } from './public-civil.component';
 
 describe('Public civil wedding page', () => {
   const venue: PublicCivilVenue = { name: 'La Tuilerie de Talouan', address: 'La Fosse Rouge, 89500 Villeneuve-sur-Yonne', startsOn: '2027-04-23', endsOn: '2027-04-25',
-    townHall: '', ceremonyTime: '', rsvpDeadline: '' };
+    townHall: '', ceremonyTime: '', cocktailTime: '', rsvpDeadline: '' };
 
   async function render(civil: PublicCivilVenue) {
     TestBed.configureTestingModule({ providers: [

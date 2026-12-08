@@ -95,9 +95,11 @@ export class CivilInvitationComponent {
     const ceremony = this.ceremonyDay();
     if (!venue?.startsOn || !venue.endsOn || ceremony >= venue.endsOn) return [];
     const time = frenchTime(venue.ceremonyTime);
+    const cocktail = frenchTime(venue.cocktailTime);
+    const after = cocktail ? `puis cocktail à la Tuilerie à partir de ${cocktail}` : 'puis la fête à la Tuilerie';
     return [
       { label: dayLabel(venue.startsOn), text: 'Installation, puis dîner tous ensemble le soir.' },
-      { label: dayLabel(ceremony), text: `Mariage à la mairie${time ? ` à ${time}` : ''}, puis la fête à la Tuilerie.`, main: true },
+      { label: dayLabel(ceremony), text: `Mariage à la mairie${time ? ` à ${time}` : ''}, ${after}.`, main: true },
       { label: dayLabel(venue.endsOn), text: 'Brunch, puis départs.' },
     ];
   });

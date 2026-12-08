@@ -12,7 +12,7 @@ import { CIVIL_ROOMS_SEED, CIVIL_VENUE_SEED } from './civil-seed';
 
 export interface CivilVenue {
   name: string; address: string; notes: string; startsOn: string; endsOn: string;
-  townHall: string; ceremonyTime: string; rsvpDeadline: string;
+  townHall: string; ceremonyTime: string; cocktailTime: string; rsvpDeadline: string;
 }
 /** A room where someone of a household sleeps, as their invitation shows it. */
 export interface HouseholdCivilRoom { name: string; building: string; floor: string; photoId: string | null }
@@ -41,7 +41,8 @@ export const MAX_PHOTO_BYTES = 700 * 1024;
 const toVenue = (venue?: CivilVenueEntity): CivilVenue => ({
   name: venue?.name ?? '', address: venue?.address ?? '', notes: venue?.notes ?? '',
   startsOn: venue?.startsOn ?? '', endsOn: venue?.endsOn ?? '',
-  townHall: venue?.townHall ?? '', ceremonyTime: venue?.ceremonyTime ?? '', rsvpDeadline: venue?.rsvpDeadline ?? '',
+  townHall: venue?.townHall ?? '', ceremonyTime: venue?.ceremonyTime ?? '',
+  cocktailTime: venue?.cocktailTime ?? '', rsvpDeadline: venue?.rsvpDeadline ?? '',
 });
 
 const toRoom = (room: CivilRoomEntity, photoIds: string[]): CivilRoom => ({
@@ -213,6 +214,7 @@ export class CivilService implements OnApplicationBootstrap {
       venue.endsOn = this.date(input?.endsOn ?? venue.endsOn ?? '', 'Fin du séjour');
       venue.townHall = this.text(input?.townHall ?? venue.townHall, 'Mairie');
       venue.ceremonyTime = this.time(input?.ceremonyTime ?? venue.ceremonyTime ?? '', 'Heure de la cérémonie');
+      venue.cocktailTime = this.time(input?.cocktailTime ?? venue.cocktailTime ?? '', 'Heure du cocktail');
       venue.rsvpDeadline = this.date(input?.rsvpDeadline ?? venue.rsvpDeadline ?? '', 'Date limite de réponse');
       if (venue.startsOn && venue.endsOn && venue.endsOn < venue.startsOn) {
         throw new BadRequestException('La fin du séjour doit être le jour du début ou après.');

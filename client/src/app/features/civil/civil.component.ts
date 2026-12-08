@@ -54,7 +54,7 @@ export class CivilComponent {
 
   editingVenue = false;
   venueForm: CivilVenue = {
-    name: '', address: '', notes: '', startsOn: '', endsOn: '', townHall: '', ceremonyTime: '', rsvpDeadline: '',
+    name: '', address: '', notes: '', startsOn: '', endsOn: '', townHall: '', ceremonyTime: '', cocktailTime: '', rsvpDeadline: '',
   };
   addingRoom = false;
   roomForm: CivilRoomInput = emptyRoom();
@@ -227,9 +227,10 @@ export class CivilComponent {
 
   readonly frenchDate = frenchDate;
 
-  /** "Mairie de Sens, à 15 h". */
+  /** "Mairie de Sens, à 15 h · cocktail à 17 h 30". */
   ceremonyLabel(venue: CivilVenue): string {
-    return `${venue.townHall || 'mairie à préciser'}${venue.ceremonyTime ? `, à ${frenchTime(venue.ceremonyTime)}` : ''}`;
+    return `${venue.townHall || 'mairie à préciser'}${venue.ceremonyTime ? `, à ${frenchTime(venue.ceremonyTime)}` : ''}`
+      + (venue.cocktailTime ? ` · cocktail à ${frenchTime(venue.cocktailTime)}` : '');
   }
 
   venueDatesInvalid(): boolean {

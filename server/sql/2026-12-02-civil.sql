@@ -51,5 +51,6 @@ CREATE TABLE IF NOT EXISTS civil_room_photos (
 -- Invitation : mairie, heure de la cérémonie et date limite de réponse, vides tant qu'elles ne sont pas connues.
 ALTER TABLE civil_venue ADD COLUMN IF NOT EXISTS "townHall" text NOT NULL DEFAULT '';
 ALTER TABLE civil_venue ADD COLUMN IF NOT EXISTS "ceremonyTime" text NOT NULL DEFAULT '';
+ALTER TABLE civil_venue ADD COLUMN IF NOT EXISTS "cocktailTime" text NOT NULL DEFAULT '';
 ALTER TABLE civil_venue ADD COLUMN IF NOT EXISTS "rsvpDeadline" text NOT NULL DEFAULT '';
 COMMIT;

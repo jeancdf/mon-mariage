@@ -30,6 +30,10 @@ export class CivilVenueEntity {
   @Column({ type: 'text', default: '' })
   ceremonyTime!: string;
 
+  /** Time the cocktail starts at the venue after the ceremony, "HH:mm", or empty while unknown. */
+  @Column({ type: 'text', default: '' })
+  cocktailTime!: string;
+
   /** Last day to answer the invitation, "YYYY-MM-DD", or empty. */
   @Column({ type: 'text', default: '' })
   rsvpDeadline!: string;

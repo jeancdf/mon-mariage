@@ -212,6 +212,7 @@ const buildCivil = (): Omit<CivilState, 'people'> => ({
     endsOn: shiftDays(CIVIL_DAY, 1),
     townHall: 'Mairie de Dijon',
     ceremonyTime: '15:00',
+    cocktailTime: '17:30',
     rsvpDeadline: shiftDays(CIVIL_DAY, -30),
     notes: 'Deux maisons et deux roulottes, linge fourni.\nArrivée à partir de 16 h, départ avant 11 h.\nParking dans la cour, clés remises par le gardien.',
   },

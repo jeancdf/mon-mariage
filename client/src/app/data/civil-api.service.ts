@@ -6,11 +6,11 @@ import { GuestPerson } from '../shared/wedding-utils';
 
 /**
  * startsOn and endsOn: first and last day of the stay, "YYYY-MM-DD", or empty while unknown.
- * townHall, ceremonyTime ("HH:mm") and rsvpDeadline ("YYYY-MM-DD") are shown on the civil invitation.
+ * townHall, ceremonyTime and cocktailTime ("HH:mm") and rsvpDeadline ("YYYY-MM-DD") are shown on the civil invitation.
  */
 export interface CivilVenue {
   name: string; address: string; notes: string; startsOn: string; endsOn: string;
-  townHall: string; ceremonyTime: string; rsvpDeadline: string;
+  townHall: string; ceremonyTime: string; cocktailTime: string; rsvpDeadline: string;
 }
 /** How quiet the room is; '' when nobody said. */
 export type CivilAmbiance = '' | 'calme' | 'bruyante' | 'passage';

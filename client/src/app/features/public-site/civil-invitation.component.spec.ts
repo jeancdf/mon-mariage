@@ -25,7 +25,7 @@ describe('Civil wedding invitation', () => {
         loadSite: async () => ({ coupleNames: ['Alice', 'Jean'], weddingDate: '2027-07-16', weddingPlace: '', timeZone: 'Europe/Paris', daysRemaining: 1, events: [] }),
         loadCivilVenue: async () => ({
           name: 'La Tuilerie de Talouan', address: 'La Fosse Rouge', startsOn: '2027-04-23', endsOn: '2027-04-25',
-          townHall: 'Mairie de Villeneuve-sur-Yonne', ceremonyTime: '15:30', rsvpDeadline: '2027-03-01',
+          townHall: 'Mairie de Villeneuve-sur-Yonne', ceremonyTime: '15:30', cocktailTime: '17:30', rsvpDeadline: '2027-03-01',
         }),
         loadCivilInvitation: async () => ({ rooms }),
         loadHousehold: async () => {
@@ -56,7 +56,7 @@ describe('Civil wedding invitation', () => {
     expect(text).toContain('du vendredi soir au dimanche.');
     expect([...html.querySelectorAll('.ci-days li')].map(day => [...day.children].map(cell => cell.textContent?.trim()))).toEqual([
       ['Vendredi 23', 'Installation, puis dîner tous ensemble le soir.'],
-      ['Samedi 24', 'Mariage à la mairie à 15 h 30, puis la fête à la Tuilerie.'],
+      ['Samedi 24', 'Mariage à la mairie à 15 h 30, puis cocktail à la Tuilerie à partir de 17 h 30.'],
       ['Dimanche 25', 'Brunch, puis départs.'],
     ]);
     expect(text).toContain('Maison de la Prairie · 2e étage');

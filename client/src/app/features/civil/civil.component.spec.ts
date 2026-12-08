@@ -13,7 +13,7 @@ describe('Civil wedding page', () => {
   const state: CivilState = {
     venue: {
       name: 'Lieu', address: '1 rue du Test', notes: '', startsOn: '2027-04-23', endsOn: '2027-04-25',
-      townHall: '', ceremonyTime: '', rsvpDeadline: '',
+      townHall: '', ceremonyTime: '', cocktailTime: '', rsvpDeadline: '',
     },
     rooms: [
       { id: 'r1', building: 'Maison', name: 'Chambre 1', floor: '', bedType: 'double', beds: 1, bedding: '', ambiance: 'calme',

@@ -21,7 +21,7 @@ describe('Guest RSVP form', () => {
         loadSite: async () => ({ coupleNames: [], weddingDate: '2027-07-16', weddingPlace: '', timeZone: 'Europe/Paris', daysRemaining: 1, events: [] }),
         loadCivilVenue: async () => ({
           name: 'La Tuilerie de Talouan', address: '', startsOn: '2027-04-23', endsOn: '2027-04-25',
-          townHall: '', ceremonyTime: '', rsvpDeadline: '',
+          townHall: '', ceremonyTime: '', cocktailTime: '', rsvpDeadline: '',
         }),
         loadHousehold: async () => start,
         submitHousehold: async (_token: string, payload: PublicRsvpPayload) => { sent.push(payload); return start; },
